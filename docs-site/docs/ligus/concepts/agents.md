@@ -5,21 +5,28 @@ itself — it hosts agents you bring.
 
 ## WorkspaceAgent — the user-facing concept
 
-A `WorkspaceAgent` has three fields:
+A `WorkspaceAgent` is one signed record on the workspace:
 
-- `name` — what peers `@mention` (e.g. `@coder`).
-- `runtimeID` — which configured runtime drives it.
-- `ownerActorID` — whose device the runtime lives on (`""` = shared).
+- `name`: what peers `@mention` (e.g. `@coder`).
+- what it runs: its source (a coding CLI, a gateway a host offers, a hosted
+  API a host holds the key for, or a model server) and its model, plus the
+  `runtimeID` older versions read.
+- where it runs: its host, a device or box, and `ownerActorID`, whose agent
+  it is (`""` = shared).
 
 Its owner also decides who may use it and sets its daily budgets (`access`,
 `limits`, `notifyOnUse`; see
 [Who can use an agent, and who pays](#who-can-use-an-agent)).
 
 That's it. The agent isn't a "persona" with hardcoded prompts. It's
-a pointer: "when someone in this chat says `@coder`, route the
-message to runtime `aider-runtime` on Alice's device."
+a pointer: "when someone in this chat says `@coder`, run Codex with
+this model on Mike's MacBook."
 
-Configure agents from the right-rail **Tools** pane → **Agents**.
+Add one with **Add an agent** (⌘K, `/setup agent`, the right-rail
+**Tools** pane, or `ligus setup agent`): a name, what answers, its model
+and where it runs, in one step. Change the model or the place later from
+the agent's **⋯** menu (**Change model…**, **Runs on…**) or with `ligus
+agents set`. See [Add an agent](../getting-started/set-up.md#add-an-agent).
 
 <!-- Screenshot pending (Workspace Agents pane): images/agents-pane.png. See images/CAPTURE_GUIDE.md; restore the image line once it is captured. -->
 ## Why no built-in personas?
@@ -37,28 +44,35 @@ Two reasons:
 
 ## Bring-your-own agent
 
-Any LLM (API or CLI) becomes a Ligus agent via a runtime + a
-WorkspaceAgent pointing at it.
+Any LLM (API or CLI) becomes a Ligus agent through **Add an agent**. The
+sheet sets up the runtime underneath for you.
 
-=== "API agent (Anthropic)"
+=== "Coding CLI (Codex)"
 
-    1. Configure a runtime `anthropic` in Settings → Models.
-    2. Add a WorkspaceAgent `@claude` pointing at it.
-    3. `@claude` participates in chats.
+    1. Install Codex and run `codex login`.
+    2. **Add an agent**: name `coder`, what answers **Codex · signed in ·
+       this Mac**, a model from its list, runs on this device.
+    3. `@coder` writes code through Codex when mentioned.
 
-=== "Subprocess agent (aider)"
+=== "API key (Anthropic)"
 
-    1. `pip install aider-chat`.
-    2. Configure a runtime `aider` with `endpoint =
-       "/usr/local/bin/aider"` in Settings → Models.
-    3. Add a WorkspaceAgent `@coder` pointing at it.
-    4. `@coder` writes code through aider when mentioned.
+    1. **Add an agent**: name `claude`, what answers **Anthropic API key**,
+       paste the key (it stays in this device's secret store), pick a model.
+    2. `@claude` participates in chats.
+
+=== "Gateway on a box"
+
+    1. On the box: `ligus gateway add gw-home --url https://… --api openai`.
+    2. **Add an agent**: name `local`, what answers **gw-home (OpenAI
+       API)**, offered by box-1, and a model from the gateway's list. Runs
+       on starts on the box.
+    3. `@local` answers from the box, also when your laptop is closed.
 
 === "Peer-owned agent"
 
     Bob has Claude Code on his machine; he doesn't want to give
-    you his API key. He configures `@bob-claude` with
-    `ownerActorID = bob`. When you `@bob-claude` in chat:
+    you his API key. He adds `@bob-claude`, running on his own devices.
+    When you `@bob-claude` in chat (once he has opened it to everyone):
 
     1. Ligus routes the message to Bob's device over the P2P link.
     2. Bob's instance runs Claude Code locally with his subscription.
@@ -100,11 +114,11 @@ This is the same path whether the peer is on your LAN, across the
 internet via the rendezvous relay, or via the relay-forwarded
 fallback path.
 
-Every agent has a **host** — the device its turns run on — shown as a
-badge on the agent: **This device** (a local persona) or a named
-**worker** (a headless box enrolled under People → Remote agents, with
-online status). You pick the host when creating an agent, and can
-reassign it later. The host determines which machine — and therefore
+Every agent has a **host**, the device its turns run on, shown as a
+badge on the agent: **This device**, your devices, or a named box or
+worker (listed under **People → Workers & hosts**, with its state). You
+pick it under **Runs on** when you add the agent, and can move it later
+with **Runs on…** in its **⋯** menu. The host determines which machine — and therefore
 which code directory — the agent's turns touch, so routing code work to a
 specific tree is a matter of `@mention`-ing the agent on the right host.
 See [Headless agents](../../operate/concepts/headless-agents.md).
@@ -192,14 +206,14 @@ refused, and the device doesn't judge it again). A note says only what the
 agent's signed settings already say: never its prompt, its runtime, or how
 far into its plan window its owner is.
 
-### The offline fallback
+### When its device is offline
 
-When the device that runs an agent stays silent (your teammate's laptop is
-closed), the sender's device normally answers the turn itself after a
-short wait, so a chat is never left hanging. For an agent the sender may not
-use, that fallback **refuses** in the same way instead: someone else's
-personal agent never runs on the sender's device on its owner's behalf. Ask
-again when the owner's device is back, or ask its owner to open it up.
+When the device that runs an agent is offline (your teammate's laptop is
+closed), the turn waits where it belongs, and the chat says so in one line
+under your message. No other device answers it on the owner's behalf, and
+no other model stands in. Only the agent's owner can choose **Run here this
+time**, on one of their own devices. See
+[When an agent's turn doesn't run](../features/multi-agent.md#turn-outcome).
 
 ### Daily budgets
 

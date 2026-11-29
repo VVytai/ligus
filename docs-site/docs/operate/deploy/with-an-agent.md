@@ -81,6 +81,7 @@ $L preflight --role serve --data-dir ~/.ligus-serve --json
 $L configure --role serve --data-dir ~/.ligus-serve --admit-to 'ligusaddr1:…' --json   # admits the box by code match: you confirm the code
 $L start --role serve --data-dir ~/.ligus-serve --json
 $L verify --role serve --data-dir ~/.ligus-serve --json
+$L upgrade --role serve --data-dir ~/.ligus-serve --json    # later: upgrade, restart and verify in one step
 $L stop --role serve --data-dir ~/.ligus-serve
 ```
 

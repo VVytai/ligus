@@ -365,10 +365,14 @@ user can read and set `LIGUS_ADMISSION_FILE` to its path, or run
 ## A headless Admin (CI, scripts)
 
 `ligus admit issue` issues an admission from a person's own CLI identity (never
-from a box), confirmed with that person's **recovery key** instead of a
-passkey:
+from a box). Without `--recovery-words-file` it sends the change to that
+person's own desktop or phone and waits (`--timeout`, default 10 minutes):
+they see what it does and a code, and confirm with their passkey. With
+`--recovery-words-file` it is confirmed with the person's **recovery key**
+instead:
 
 ```sh
+ligus admit issue --request 'ligusjoin1:…' --out serve.code       # confirm on your desktop or phone
 ligus admit issue --recovery-words-file ./recovery-words --ttl 2h --out serve.code
 ligus admit issue --recovery-words-file ./recovery-words --request 'ligusjoin1:…'   # sealed to that box
 ligus sync
@@ -399,6 +403,22 @@ same rule as any device). Either way every device then refuses what it signs
 from that point, and the next workspace key rotation leaves it out, so it
 can't read new traffic. A revoked box goes read-only. To bring it back, start
 it from a fresh data dir and admit it again.
+
+### A box that left on its own {#after-leave}
+
+A box can leave by itself with `ligus serve leave --yes`
+([Leaving](serve-box.md#leaving)). On [rules 4](../security/threat-model.md#rules-4)
+that removes it from the workspace at once. Started again, it stays out: it
+writes nothing, publishes no beat, and logs one line:
+
+```text
+This box left acme. To rejoin: ligus admit request (an Admin approves).
+```
+
+To let it back in, run `ligus admit request --to 'ligusaddr1:…'` on the box
+and approve it as above. It comes back as the same member, with the same
+data dir. Below rules 4 a box that left is still a member, shown as
+**asked to leave**, until an Admin removes it.
 
 **Removing a box from the relay roster.** A box bootstrapped from **People →
 Remote agents** has a relay identity of its own (`ligus-box:<id>`), and the

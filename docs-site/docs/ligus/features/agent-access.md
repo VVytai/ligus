@@ -89,10 +89,10 @@ refusals in that window are silent: the turn is still refused, just without
 another note. A reply never says more than the agent's settings already
 show: not its prompt, its runtime or how much of its owner's plan is used.
 
-If your teammate's laptop is closed, your own device would normally answer
-a waiting turn itself after a short wait. For an agent you may not use, it
-refuses in the same way instead, so someone else's personal agent never runs
-on your device.
+If your teammate's laptop is closed, the turn waits for their devices, and
+the chat says so in one line under your message. Your device never answers
+it in their place, so someone else's personal agent never runs on your
+device. See [When an agent's turn doesn't run](multi-agent.md#turn-outcome).
 
 ## Notify me and usage
 

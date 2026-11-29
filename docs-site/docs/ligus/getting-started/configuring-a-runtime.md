@@ -1,11 +1,19 @@
-# Configuring a runtime
+# Runtimes and models (advanced)
+
+!!! tip "Most people don't need this page"
+    To add an agent, use **Add an agent** (⌘K, `/setup agent`, the
+    **Tools** pane, or `ligus setup agent`): a name, what answers, its
+    model and where it runs, then one button. It sets up the runtime
+    underneath for you. Change the model or the place later from the
+    agent's **⋯** menu (**Change model…**, **Runs on…**). See
+    [Add an agent](set-up.md#add-an-agent).
 
 A *runtime* is whatever LLM (or CLI agent) actually generates the
-replies in a chat. Ligus doesn't talk to a single hard-coded provider
-— you configure as many runtimes as you want, and chats pick one per
-session.
+replies. This page is for setting runtimes up by hand: the chat's own
+default (`@ligus`), the providers and their keys, presets, and
+`ligus.config.toml`.
 
-Open **Settings → Models** to add or edit.
+Open **Settings → Models & runtimes** to add or edit.
 
 ![Settings, Models & runtimes: subscription CLIs, providers and the runtimes this workspace uses (demo data)](../images/desktop-settings-models-light.png#only-light){ width="800" loading=lazy }
 ![Settings, Models & runtimes: subscription CLIs, providers and the runtimes this workspace uses (demo data)](../images/desktop-settings-models-dark.png#only-dark){ width="800" loading=lazy }
@@ -108,12 +116,16 @@ export OPENAI_API_KEY="sk-..."
 export OPENROUTER_API_KEY="sk-or-..."
 ```
 
-Environment variables are a convenient fallback — quitting and
-relaunching picks up new ones. Note that a key you paste into
-**Settings → Models** is **saved to disk** in `settings.json` under
-the app data dir (so it persists across launches); it is stored in
-plain text, protected only by your OS account and disk encryption. Use
-the env-var path if you'd rather the key never be written by Ligus.
+Environment variables are a convenient fallback: quitting and
+relaunching picks up new ones. A key you paste into **Settings → Models
+& runtimes** goes to this device's OS secret store (`settings.json` only
+records that one is set), and it never goes to the workspace. See
+[Key storage](../concepts/identity.md#key-storage).
+
+A box or worker doesn't use these. It runs an agent on a key it holds
+itself, declared for the workspace: `ligus secrets set NAME -` reads it
+from stdin. See
+[Workspace secrets on this device](../reference/cli.md#workspace-secrets-on-this-device).
 
 ## Subprocess agents — installing the binary
 
@@ -281,6 +293,6 @@ Settings → **Models & runtimes** offers the same lists on the runtime
 form's model field and on the subscription CLIs' model field, and says when
 a typed model isn't on a complete list.
 
-To have a named agent always use a specific runtime, configure a
-[Workspace Agent](../concepts/agents.md) in **Settings → Models** and
-address it by its `@handle` from the composer.
+To have a named agent with its own model, use
+[Add an agent](set-up.md#add-an-agent) and address it by its `@name` from
+the composer.

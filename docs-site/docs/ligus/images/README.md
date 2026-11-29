@@ -3,7 +3,7 @@
 The screenshots in these docs are of real Ligus apps running on **demo
 data**: the desktop app's fixture backend, lt's demo backend and the phone
 app's demo workspace. No real workspace, person, host or key appears in
-them. They were captured from **Ligus v0.3.0** and **lt v0.3.0**.
+them. They were captured from **Ligus v0.5.0** and **lt v0.5.0**; the phone shots are older.
 
 [`CAPTURE_GUIDE.md`](CAPTURE_GUIDE.md) says how to recapture them.
 
@@ -28,10 +28,11 @@ so each reader sees the one that matches the docs' colour scheme:
 | Files | What it shows | Used by |
 |---|---|---|
 | `desktop-overview-*` | Full window: a chat with agents handing work to each other, the Review pane with a proposal, its diff and votes | `index.md`, `ligus/index.md` |
-| `desktop-onboarding-identity-*` | The earlier first run's name step (kept for old links) | — |
-| `desktop-onboarding-agent-*` | Onboarding: choose your agent | `getting-started/first-launch.md` |
-| `desktop-onboarding-team-*` | The earlier first run's Team & sync step (kept for old links) | — |
-| `desktop-onboarding-appearance-*` | The earlier first run's appearance step (kept for old links) | — |
+| `desktop-onboarding-first-*` | The first run's question: first device, or already use Ligus | `getting-started/first-launch.md` |
+| `desktop-onboarding-identity-*`, `desktop-onboarding-secure-*` | The first run's You and Secure steps | — |
+| `desktop-add-agent-*` | The Add an agent sheet | `getting-started/first-launch.md` |
+| `desktop-link-device-*` | Add a computer: Link a device with a short code | `features/linked-devices.md` |
+| `desktop-setup-checklist-*` | Settings, Set up Ligus | `features/set-up-ligus.md` |
 | `desktop-inbox-*` | The Inbox with every kind of item | `features/inbox.md` |
 | `desktop-review-*` | Review pane: a proposal, its diff, one of two approvals | `features/right-rail.md` |
 | `desktop-tools-*` | Agents & tools pane | `features/right-rail.md` |

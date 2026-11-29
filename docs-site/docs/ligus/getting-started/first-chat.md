@@ -8,13 +8,15 @@ to **Chats** in the sidebar to start a new chat.
 
 The composer is at the bottom. A few affordances worth knowing:
 
-- **Primary runtime select (above the input).** Shows which runtime
-  answers this chat, and lists every configured runtime so you can
-  switch per chat. To address a specific agent or teammate instead,
-  type `@` to bring up the mention popover — candidates are `@ligus`
-  (the default agent; `@primary` still works as an alias), `@all`, your
-  **agents**, and **members** of the chat. (There are no
-  `@file` mentions; attach files with the picker below.)
+- **Who answers.** The route pill under the composer (`→ @ligus · via
+  …`) shows what answers the chat's untagged messages, and lets you switch
+  its runtime or model for this chat (see
+  [Picking the model for a chat](configuring-a-runtime.md#pick-a-model)).
+  To address a specific agent or teammate instead, type `@` to bring up
+  the mention popover: `@ligus` (the default agent; `@primary` still
+  works as an alias), `@all`, your **agents** (such as the one you added
+  in the first run), and **members** of the chat. (There are no `@file`
+  mentions; attach files with the picker below.)
 - **Slash commands.** Type `/` to bring up commands. Selecting one runs
   it instead of sending text: **Summarize conversation**, **Compact
   conversation**, **Insert Linear issues**, **Export chat → Markdown**,
@@ -35,6 +37,11 @@ The composer is at the bottom. A few affordances worth knowing:
 
 Press Enter to send. **Shift+Enter** inserts a newline.
 
+If an agent can't answer yet (its host is offline, say), one quiet line
+under your message says why and what happens next. Nothing else answers
+in its place. See
+[When an agent's turn doesn't run](../features/multi-agent.md#turn-outcome).
+
 ## Auto-renamed titles
 
 After the first assistant reply, Ligus asks the same runtime for a
@@ -45,7 +52,7 @@ time by clicking the pencil glyph next to the title in the chat header.
 
 If your runtime supports tools, the model can call **MCP tools** you've
 configured. MCP servers are **inert until you enable them** — add and
-switch them on under **Settings → Tools**. Until then a chat runs with
+switch them on under **Settings → Tools & MCP**. Until then a chat runs with
 no tools attached.
 
 File access for Claude Code, and for the Google Antigravity (`agy`) and

@@ -196,8 +196,10 @@ it is paired it asks once, "Confirm this phone is *Ana*'s in *workspace*",
 and signs its statement when you choose **Confirm**. Phones added before 0.5
 ask the same.
 
-Without a desktop, `ligus phones certify` does the same on a CLI identity of
-yours with your recovery key ([CLI reference](../reference/cli.md)).
+From a terminal, `ligus phones certify` does the same on a CLI identity of
+yours: it sends the change to your desktop or phone to confirm with your
+passkey and waits (`--recovery-words-file` still works instead; see
+[CLI reference](../reference/cli.md#handoff)).
 
 ### What the phone can do once added
 

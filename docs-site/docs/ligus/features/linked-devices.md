@@ -11,13 +11,18 @@ Ligus is short for *ligustica*, the Italian honeybee.
 
 ## How it works
 
-There are two ways to add a computer. Both end the same way: one passkey
-confirmation on your desktop, and the computer acts as you.
+Type a short code on the new computer: that is the usual way. Pasting the
+approval address, or a request code, is there for older relays and older
+builds. Every way ends the same: you confirm on your desktop with your
+passkey (once per workspace), and the computer acts as you.
 
 ### With a short code {#short-code}
 
 From 0.5 nothing needs to be copied: your desktop shows a short code and the
 new computer types it.
+
+![Add a computer: Link a device with the code K7Q-4MX, how long it works, the same command for a terminal, and Other ways to link (demo data)](../images/desktop-link-device-light.png#only-light){ width="520" loading=lazy }
+![Add a computer: Link a device with the code K7Q-4MX, how long it works, the same command for a terminal, and Other ways to link (demo data)](../images/desktop-link-device-dark.png#only-dark){ width="520" loading=lazy }
 
 1. **On your desktop**, open **Settings → Profile → My devices → Add a
     computer**. It shows **Link a device** with a 6-character code such as
@@ -58,8 +63,10 @@ there.
 
 ### With the approval address (code match) {#code-match}
 
-From 0.4 the computer's request reaches your desktop by itself, and both
-screens show the same 8-symbol code to compare.
+This is what a short code does underneath, and the way to link when the
+relay has no short codes (a relay before 0.5). The computer's request
+reaches your desktop by itself, and both screens show the same 8-symbol
+code to compare.
 
 1. **Copy the approval address.** On your desktop, **Settings → Profile → My
     devices → Add a computer** shows it with **Copy** (it is the same address
@@ -160,7 +167,8 @@ code instead** on the first screen:
     fingerprint: compare it with **This desktop** on your first desktop and
     choose **Yes, link**.
 
-With the approval address, one link brings all your workspaces: see
+With a short code or the approval address, one link brings all your
+workspaces: see
 [All your workspaces at once](#all-workspaces). With a request code, a desktop
 links into the one workspace the code was approved in. To add a workspace that
 didn't come along, copy that workspace's approval address on your first
@@ -263,8 +271,8 @@ this release takes only that workspace, and your desktop adds it nowhere else.
 
 ### On your phone
 
-Approving a computer or a phone from the phone isn't in 0.4: adding a device
-needs the desktop that holds your account key. The phone lists device requests
+Approving a computer or a phone from the phone isn't possible yet: adding a
+device needs the desktop that holds your account key. The phone lists device requests
 read-only, "Approve on your desktop". It can't show their code: the code comes
 from messages sealed to the computer and the approving device only, so neither
 the phone nor the box it goes through can work it out.

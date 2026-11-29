@@ -12,9 +12,9 @@ flowchart LR
 ## What you need
 
 - macOS (Apple Silicon), Windows or Linux.
-- A runtime: the Claude Code CLI signed in to your subscription (the
-  default), Codex, a local Ollama, or an API key. See
-  [Configuring a runtime](../../ligus/getting-started/configuring-a-runtime.md).
+- Something to answer your agent: a coding CLI signed in on this machine
+  (Claude Code, Codex, Copilot and others), a local model server, or an API
+  key. See [Add an agent](../../ligus/getting-started/set-up.md#add-an-agent).
 - A git repository to work in (agents edit isolated git worktrees).
 
 ## 1. Install
@@ -33,23 +33,23 @@ flowchart LR
     [releases page](https://github.com/langstroth-ai/ligus/releases). These
     builds are unsigned; see [First launch](../../ligus/getting-started/first-launch.md#install).
 
-Make sure your runtime works in a terminal first:
+Make sure what answers works in a terminal first:
 
 ```sh
-claude --version        # or: codex --version, ollama list
+claude --version        # or: codex --version, or your model server's own check
 ```
 
 ## 2. First launch
 
 Open **Ligus** and answer **Yes, start here** to "Is this your first device
 with Ligus?". The first run asks for a name, secures your first workspace
-(a passkey and your recovery key) and picks a runtime. No relay is asked.
+(a passkey and your recovery key) and adds your first agent: a name, what
+answers, its model and where it runs, in one sheet. No relay is asked.
 Then pick your project folder from the sidebar.
 See [First launch](../../ligus/getting-started/first-launch.md#first-run).
 
-Expected result: an empty workspace with your folder bound and the runtime
-you picked as the chat's primary runtime. **Settings → Team sync** shows no
-relay.
+Expected result: an empty workspace with your folder bound and your agent
+in the **Tools** pane. **Settings → Team sync** shows no relay.
 
 ## 3. First chat
 

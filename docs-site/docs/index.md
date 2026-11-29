@@ -42,8 +42,8 @@ These docs have two sections.
 
 -   :material-account-group:{ .lg } **Using Ligus**
 
-    Install the apps, configure a runtime, start a workspace, bring your own
-    agents, review proposals, use Ligus from your phone.
+    Install the apps, add an agent, start a workspace, link your other
+    devices, review proposals, use Ligus from your phone.
 
     [:octicons-arrow-right-24: Using Ligus](ligus/index.md)
 
@@ -61,6 +61,7 @@ These docs have two sections.
 | You want to | Read |
 |---|---|
 | Install Ligus and send a first message | [First launch](ligus/getting-started/first-launch.md), [Your first chat](ligus/getting-started/first-chat.md) |
+| Use Ligus on another computer as yourself | [Add a computer](ligus/features/linked-devices.md) |
 | Understand the model: workspaces, agents, proposals | [Workspaces & chats](ligus/concepts/workspaces.md), [Agents](ligus/concepts/agents.md) |
 | Use Ligus from your phone | [Ligus on your phone](ligus/features/phone-app.md), [Remote access](operate/networking/remote-access.md) |
 | Pick a deployment shape | [Choose a deployment](operate/deploy/index.md) |

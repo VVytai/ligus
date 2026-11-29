@@ -37,7 +37,7 @@ Skip this if you already have one. The simplest place is the home server
 itself, in Docker:
 
 ```sh
-docker build -t langstroth-relay https://github.com/langstroth-ai/langstroth-relay.git#v0.3.0
+docker build -t langstroth-relay https://github.com/langstroth-ai/langstroth-relay.git#v0.5.0
 docker run -d --name langstroth-relay --restart unless-stopped \
   -p 127.0.0.1:8443:8443 -v langstroth-relay:/data \
   -e LANGSTROTH_RELAY_DATA_DIR=/data \
@@ -103,7 +103,9 @@ dedicated data dir and keep it private.
 
 On the laptop, open the workspace menu (the workspace name at the top of the
 sidebar; or ⌘K, "Admit a box") and **Copy** the approval address
-(`ligusaddr1:…`). It isn't a secret and grants nothing. On the server:
+(`ligusaddr1:…`). It isn't a secret and grants nothing. Use one of the three
+commands below on the server: each sends the box's join request to your
+Inbox, and nothing is pasted back. By hand:
 
 ```sh
 export LIGUS_DATA_DIR=$HOME/.ligus-serve
@@ -116,8 +118,7 @@ The request appears in your Inbox on the laptop. Open it, check that the
 code matches the server's, choose **Codes match** and confirm with your
 passkey. The server keeps the admission by itself.
 
-The guided flow and the deploy script take the same address, so nothing is
-pasted there either:
+Or with the guided flow, or the deploy script:
 
 ```sh
 ligus setup box --to 'ligusaddr1:…' --label home-server     # also checks the agent sandbox and ligus serve
@@ -128,11 +129,11 @@ deploy/local/ligus-local configure --role serve --data-dir ~/.ligus-serve \
 If the relay has no approval mailbox, both fall back to the paste below and
 say so (exit 4, with the join request).
 
-Without the address, `ligus admit request --label home-server` prints a join
-request (`ligusjoin1:…`) to paste into **Admit a box… → From the box's join
-request**; copy the code it gives you back to the server with
-`ligus admit redeem 'ligusadmit1:…'` (add `LIGUS_RELAY_ACCESS_TOKEN` for a
-gated relay).
+Only for a relay without the approval mailbox: `ligus admit request --label
+home-server` prints a join request (`ligusjoin1:…`) to paste into **Admit a
+box… → From the box's join request**; copy the code it gives you back to the
+server with `ligus admit redeem 'ligusadmit1:…'` (add
+`LIGUS_RELAY_ACCESS_TOKEN` for a gated relay).
 
 The server joins when `ligus serve` starts (next step). See
 [Admitting a box](../ops/admitting-a-box.md).
@@ -175,6 +176,13 @@ ligus serve: listening on http://192.0.2.10:8787 — workspace '…', host 63f2�
 
 and, on its first start, `ligus: joined workspace '…' as its own service
 member (Contributor).`
+
+With Homebrew there is a simpler way: once `deploy/local/ligus-local
+configure --role serve` has written `~/.config/ligus-serve/ligus-serve.env`
+and the box is admitted, `brew services start ligus` keeps `ligus serve`
+running with that env file (at login on macOS, as a systemd user unit on
+Linux). Use it or the unit above, not both: one data dir is one process. See
+[Install with Homebrew](../../ligus/getting-started/homebrew.md).
 
 ### Start at login on macOS (optional) {#start-at-login-on-macos}
 
@@ -293,7 +301,9 @@ ligus admit request --to 'ligusaddr1:…' --label gpu-box   # approve it on the 
 ligus worker --label gpu-box             # syncs first, joins, registers its host
 ```
 
-Then bind an agent to it from the laptop (an Admin's act).
+Then add an agent on the laptop with **Runs on** set to `gpu-box` (placing
+an agent on a box is an Admin's act). See
+[Add an agent](../../ligus/getting-started/set-up.md#add-an-agent).
 
 See [Headless agents](../concepts/headless-agents.md).
 
@@ -314,8 +324,10 @@ says so; add `--not-exclusive` to also run agents with a hosted key. Use
 your choice as the operator. A key is a file on the server
 (`--auth bearer-file PATH`), never stored anywhere else. The running server
 applies the change within a few seconds; restart it with the command `add`
-prints so the laptop lists the gateway, then on the laptop pick the
-gateway on a runtime and bind the agent to the server. See
+prints so the laptop lists the gateway. Then add an agent on the laptop with
+the gateway as what answers: it runs on the server, the one host that offers
+it. From a terminal on the laptop, the same step is
+`ligus setup agent --name coder --source gateway:home-gw --model qwen3-coder`. See
 [Deploying with an LLM gateway](model-gateways.md#outside-kubernetes).
 
 ## Verify the whole thing
@@ -354,5 +366,6 @@ gateway on a runtime and bind the agent to the server. See
   on its own, and a pre-release or development build shows no line.
 - Back up `~/.ligus-serve` (keys, events, phone pairings). See
   [Operations](../ops/operations.md).
-- Lost phone: `ligus phones revoke <name>`. Lost server: an Admin removes its
+- Lost phone: `ligus phones revoke <name>` on the server; your desktop then
+  asks whether to remove the phone from your devices. Lost server: an Admin removes its
   member in **People** (a box is never in My devices). See [Runbooks](../security/runbooks.md).

@@ -20,20 +20,19 @@ described in
 | Component | Secrets it holds | Data it holds | Talks to |
 |---|---|---|---|
 | **Desktop app** | in the OS secret store: account and device key seeds, an X25519 key-agreement seed for receiving rotated keys, every workspace passphrase and delivered epoch key, API keys and MCP tokens you paste, forge tokens of a code host this device connects (read and write kept apart; never synced, never sent to a relay), the contact write key, relay access tokens, the relay issuer key if you set one | `ligus.db`: every event of every workspace it belongs to, in clear | relay, peers (P2P), model providers, MCP servers, GitHub |
-| **`ligus serve`** | in the OS secret store: its device and key-agreement keys, the workspace passphrase and epoch keys, the relay token; on disk: `serve.token`, tunnel host keys, per-phone push keys, `LIGUS_WS_SECRET_*` and MCP tokens from its environment, the host's `gh` login | `ligus.db`, checkouts under `LIGUS_REPOS_DIR` | relay, phones, model providers, MCP servers, GitHub |
-| **`ligus worker`** | in the OS secret store: its device and key-agreement keys, the workspace passphrase and epoch keys; `LIGUS_WS_SECRET_*` and MCP tokens | `ligus.db`, bound checkouts | relay, model providers, MCP servers |
+| **`ligus serve`** | in the OS secret store: its device and key-agreement keys, the workspace passphrase and epoch keys, the relay token; on disk: `serve.token`, tunnel host keys, per-phone push keys, workspace runtime keys (`ligus secrets set` in the secret store, or `LIGUS_WS_SECRET_*` in its environment; used only for names its `host.toml` declares), MCP tokens from its environment, the host's `gh` login | `ligus.db`, checkouts under `LIGUS_REPOS_DIR` | relay, phones, model providers, MCP servers, GitHub |
+| **`ligus worker`** | in the OS secret store: its device and key-agreement keys, the workspace passphrase and epoch keys, workspace runtime keys from `ligus secrets set`; `LIGUS_WS_SECRET_*` and MCP tokens from its environment (runtime keys only for names its `host.toml` declares) | `ligus.db`, bound checkouts | relay, model providers, MCP servers |
 | **Relay** | token-issuer **public** key, hashed access tokens, APNs key (if push), DB password | ciphertext envelopes, keyring blobs, metadata (see [Self-hosting a relay](../networking/self-host.md#what-the-relay-holds)) | every device, Apple (APNs), GitHub API |
 | **Phone app** | the direct-path bearer token and/or its tunnel credential, Noise key and push key, per host profile, in the iOS Keychain | what it has fetched and cached | `ligus serve` (directly or through the relay) |
 | **Model providers, MCP servers** | | whatever a turn sends them: prompts, chat history, and file contents when file tools or a CLI agent read them | |
 
-The desktop and the CLI keep their secrets in the OS secret store (Phase 0,
-Track B): on macOS a dedicated keychain file inside the data dir, unlocked by
+The desktop and the CLI keep their secrets in the OS secret store: on macOS a dedicated keychain file inside the data dir, unlocked by
 a login-keychain item only Ligus can read (on macOS there is no silent
 fallback to files: `LIGUS_SECRET_BACKEND=file` opts in); the Secret Service
 on a Linux desktop; `systemd-creds` on a headless Linux box; mounted Secrets
 on Kubernetes; owner-only `0600` files as a fallback elsewhere, with a
 warning.
-`settings.json` and `config.toml` keep `{"set": true}` placeholders. Agents
+`settings.json` keeps `{"set": true}` placeholders, and `workspaces.json` (and the CLI's older `config.toml`) holds only the relay URL and room. Agents
 can't reach any of it: the data dir, keychain file included, is denied to
 every agent sandbox, even to subscription CLIs that keep login-keychain
 access. `LIGUS_SECRET_BACKEND` (`keychain`, `secret-service`,
@@ -377,6 +376,22 @@ recorded here, each with the date and the page section it affects. The full
 list with status is in
 [Reviewer findings](threat-model.md#reviewer-findings).
 
+**2026-11-28: 0.5.0.**
+
+- [Workspace rules 4](threat-model.md#rules-4): new workspaces start on it.
+  Every device checks what an agent runs and where: a host must exist, be
+  trusted and offer what the agent runs; a Contributor places their own
+  agent on their own computer, and only an Admin places one elsewhere.
+  Leaving removes you, and a box that left stays out until an Admin lets
+  it back in. Builds before 0.5 open such a workspace read-only.
+- A host record counts only when the computer it names signed it, so no
+  member can register a host under someone else's computer.
+- A box or worker resolves only the secret names its `host.toml` declares
+  for a workspace, so an Admin of one workspace on a shared box can't point
+  a runtime at another workspace's key.
+- No silent stand-ins: a turn a device can't run as asked says so, instead
+  of answering on another runtime or from another device.
+
 **2026-11-22: 0.2.0.**
 
 - A proposal comment is by the member who signs it: a comment whose named
@@ -392,15 +407,15 @@ list with status is in
   dash. `ligus doctor`'s relay probe has a timeout and redacts what it
   prints. Sign-in links open only `http` and `https`.
 
-**2026-11-14: Phase 0 Track D (agent interface).**
+**2026-11-14: the agent interface.**
 
 - [Roles](#roles): agents bound to a host sign their replies and tool
   effects with their own certified keys; the Ligus MCP server checks the
   Agent tier before signing.
 - [The 0.1 guards](#guards): the OS sandbox allows exactly one extra path, the
   turn's Ligus MCP socket. CLI agents run with a per-turn home, so they can't
-  persist hooks or MCP servers into your real CLI config (C-9). On macOS the
-  profile also denies Apple Events and the pasteboard (C-13).
+  persist hooks or MCP servers into your real CLI config. On macOS the
+  profile also denies Apple Events and the pasteboard.
 - Implement on a command proposal runs its stored argv exactly, sandboxed and
   offline; the preview shows the same plan the runner uses.
 
@@ -439,7 +454,7 @@ list with status is in
   (`LANGSTROTH_RELAY_WORKSPACE_SCOPE`); the chart's tunnel is off by default. See
   [Self-hosting a relay](../networking/self-host.md).
 
-**2026-11-14: Phase 0, Tracks A, C and E.**
+**2026-11-14: authorization, the agent sandbox and organization sign-in.**
 
 - [Roles](#roles): one authorization engine judges every event at its
   position on the workspace config log; votes count at the signer's role

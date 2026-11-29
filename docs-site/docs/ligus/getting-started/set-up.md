@@ -2,7 +2,8 @@
 
 Seven guided flows set up the parts of Ligus that used to take several
 screens or commands. They are the same in the desktop, in the `ligus` CLI
-and (next) in `lt`, because one engine runs them.
+and in `lt`, because one engine runs them. To see what's done and what's
+left, open [Set up Ligus](../features/set-up-ligus.md).
 
 | Flow | Desktop (⌘K, or `/setup` in the composer) | CLI |
 |---|---|---|
@@ -47,7 +48,7 @@ servers, hosts) offers its flow as its one action.
 
 | Flow | Needs |
 |---|---|
-| Add an agent | Contributor on your own devices; placing it on a host, or defining a workspace runtime for it, needs an Admin |
+| Add an agent | Contributor on your own devices (on rules 4, your own computers too); placing it on another host or a box, or defining a workspace runtime for it, needs an Admin |
 | Connect a tool | Contributor (a tool reaches other people's prompts through shared agents) |
 | Add a code folder | Contributor to bind; Admin to add a repository to the workspace |
 | Add a box | on the desktop: Admin, with a passkey; on the box: nothing (it only asks) |
@@ -121,7 +122,7 @@ see [Changing an agent's model or where it runs](../features/workspace-rules.md#
 Without an agent sandbox on this device a coding CLI can't run here, and
 the flow says what is missing; it never offers to turn the sandbox off.
 For Antigravity, **May run local servers** is offered (off by default; the
-Owner's). See [Configuring a runtime](configuring-a-runtime.md),
+Owner's). See [Runtimes and models](configuring-a-runtime.md),
 [Offline and local models](offline-local-models.md) and
 [Model gateways](../../operate/deploy/model-gateways.md#choosing-a-gateway-for-an-agent).
 
@@ -162,29 +163,43 @@ it. See [Repositories](../features/repositories.md).
 
 ### Add a box
 
-On the box, with its own data dir (never the desktop app's):
+On the box, with its own data dir (never the desktop app's), give it the
+workspace's approval address (`ligusaddr1:…`, not a secret: **Admit a
+box…** in the workspace menu shows it, and so does `ligus admit address`):
 
 ```sh
-LIGUS_DATA_DIR=~/.ligus-serve ligus setup box --label home
+LIGUS_DATA_DIR=~/.ligus-serve ligus setup box --to 'ligusaddr1:…' --label home
 ```
 
-It checks the agent sandbox, prints the box's join request and its
-fingerprint, and stops. On the desktop, **Add a box** opens **Admit a
-box**: paste the request, check the fingerprint matches, approve with a
-passkey, and send the sealed code back. Then, on the box:
+It checks the agent sandbox, sends the box's join request to the
+workspace, and prints a code. Your desktop or phone shows the same code:
+check it matches and approve with your passkey. The box keeps the
+admission once the approval is on the workspace log, then checks that
+`ligus serve` answers. Nothing is pasted. The deploy script does the same
+with `deploy/local/ligus-local configure --admit-to 'ligusaddr1:…'`.
+
+If the relay has no approval mailbox, the box says so and falls back to
+the paste: run `ligus setup box` without `--to`, paste the request it
+prints into **Admit a box** on the desktop, compare the fingerprint,
+approve, and send the sealed code back to the box:
 
 ```sh
 ligus setup box --code - < ./admission
 ```
 
-It keeps the admission and checks that `ligus serve` answers. See
-[Guided setup](../reference/cli.md#setup) and `ligus help box`.
+See [Admitting a box](../../operate/ops/admitting-a-box.md#setup-box-to),
+[Guided setup](../reference/cli.md#setup) and `ligus help box`. When a
+newer release is out, the box's row in **People → Workers & hosts** says
+so ("0.4.1 → 0.5.0 available · how"): run `ligus-local upgrade` on the
+box. Ligus never upgrades a box on its own.
 
 ### Add a phone
 
 The desktop checks this device can pair a phone (a shared workspace, a
-reachable box) and opens **Add a phone**, which shows the pairing code in
-your own window. On a box, `ligus setup phone` checks the box and then asks
+reachable box) and opens **Add a phone**, which shows a code in your own
+window. On the phone, scan it, check the name the phone suggests and
+choose **Add**; confirm on the desktop with your passkey. The phone then
+asks once about notifications. On a box, `ligus setup phone` checks the box and then asks
 you to run `ligus pair` yourself, in your own terminal: it prints a secret
 link, so never in a job or a logged session. See
 [The phone app](../features/phone-app.md).
