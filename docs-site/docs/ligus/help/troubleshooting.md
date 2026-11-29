@@ -188,12 +188,48 @@ notifications (each one says sent, skipped because the app is open,
 rate-limited, or refused by the relay and why). The full checklist is in
 [Troubleshooting push](../features/phone-app.md#troubleshooting-push).
 
+## An agent doesn't answer {#agent-doesnt-answer}
+
+**Read the line under your message.** A turn that can't run says why, in
+one quiet line, and Ligus never answers it with another device or another
+model on its own:
+
+- "@coder runs on build-1, which is offline. It will answer when build-1 is
+  back." The host is offline; the turn waits for it. If the agent is yours
+  and this device can run it, **Run here this time** runs that one turn
+  here.
+- "… can't run here: this device has no key for …" Your device doesn't have
+  the agent's runtime or its key. **Use Claude Code instead** (in the
+  line's **⋯** menu) runs that one turn on Claude Code; to fix it for good,
+  change the agent's model or where it runs (**Change model…**, **Runs
+  on…** in its **⋯** menu).
+- "… runs only Mike's agents." A person's computer runs only its own
+  person's agents unless they turn on **Run other people's agents on this
+  computer** (Settings → Models & runtimes).
+- "… was removed from the workspace. Choose where @coder runs." Place the
+  agent again with **Runs on…**.
+
+The full list is in
+[When an agent's turn doesn't run](../features/multi-agent.md#turn-outcome).
+A reply that started but didn't finish reads **Canceled** or **Failed**,
+with the model and host that ran it.
+
+## Linking a computer or a phone
+
+A short code that "No device is showing" was mistyped, used or older than
+10 minutes: get a new one in **My devices → Add a computer**. A relay before
+0.5 has no short codes: paste the approval address instead. More in
+[Add a computer: Troubleshooting](../features/linked-devices.md#troubleshooting)
+and [If adding the phone fails](../features/phone-app.md#add-phone-troubleshooting).
+
 ## A worker (or serve box) doesn't pick up turns
 
-1. **Is the agent bound to this host?** `ligus agents` and `ligus hosts`
+1. **Is the agent placed on this host?** `ligus agents` and `ligus hosts`
    (or the agent's host badge in the desktop). An agent with no host is
-   answered by its owner's device; `ligus set-agent-host <agent> <host-id>`
-   moves it.
+   answered by its owner's devices; `ligus agents set <agent> --runs-on
+   HOST` (or **Runs on…** in its **⋯** menu) moves it. A host that doesn't
+   offer what the agent runs can't be picked, and one that can't run it
+   says why in the chat.
 2. **Is the worker online?** `ligus queue` shows each queued mention and
    whether its agent's host is online. The worker beats every 30 s; it
    counts as offline after 90 s.
@@ -271,7 +307,7 @@ never touched.
   or `copilot login` on the machine that runs the agent; on a headless host
   `COPILOT_GITHUB_TOKEN` can hold a fine-grained token with *Copilot
   Requests*. **Settings → Models & runtimes → Subscription CLIs → Re-scan**.
-  See [Configuring a runtime](../getting-started/configuring-a-runtime.md#subscription-clis-google-antigravity-and-github-copilot).
+  See [Runtimes and models](../getting-started/configuring-a-runtime.md#subscription-clis-google-antigravity-and-github-copilot).
 - **The turn hangs**: subprocess agents stop after
   `LIGUS_AGENT_TIMEOUT_SECS` (default 300); streaming models after
   `LIGUS_TURN_IDLE_TIMEOUT_SECS` of silence (300); any turn after

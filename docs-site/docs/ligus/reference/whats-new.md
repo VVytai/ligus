@@ -24,13 +24,13 @@ up in one flow, and new workspaces start on rules 4.
   minutes, and the relay sees neither the code nor the address. `ligus
   devices link` shows a code from a terminal. If the relay restarts, the
   desktop posts the same code again and a waiting computer asks again, and
-  both say so. This needs a relay with the short code routes (the relay's next release);
+  both say so. This needs a relay with the short code routes (langstroth-relay 0.5.0 or later);
   with an older relay, Add a computer shows the approval address as before.
   See [With a short code](../features/linked-devices.md#short-code).
 
 - **Upgrade an existing workspace to rules 4.** Settings → Workspace rules
   (Owner only) shows what upgrading changes and the readiness list, naming
-  each device that will go read-only and its build ("lt on zaz-mbp (Ana) is
+  each device that will go read-only and its build ("lt on mike-mbp (Mike) is
   on 0.4.1"), then switches with one passkey; there's no going back. On the
   command line: `ligus workspace rules` and `ligus workspace rules upgrade
   [--dry-run]`, with the passkey handed off to your desktop or phone. After

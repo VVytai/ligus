@@ -210,3 +210,46 @@ Defaults applied to new chats:
   `[retrieval]`) — these are managed in-app, not through this file.
 
 The loader and encoder live in `ligus-core::config`.
+
+## `host.toml`: what this host offers {#host-toml}
+
+A second TOML file, `host.toml` in a device's data dir, says what this
+host lists and runs. It is never synced. The desktop app, `ligus serve`
+and `ligus worker` all read it. Unknown keys are an error, and an invalid
+file stops `ligus serve` and `ligus worker` with the line that's wrong.
+
+```toml
+list_tools = false              # a person's computer: don't list its tools
+run_others_agents = true        # a person's computer: run other people's agents placed here
+
+[[local]]                       # a local model server; the address stays here
+name = "ollama"
+harness = "ollama"              # ollama | openai
+url = "http://127.0.0.1:11434"
+
+[workspaces."<workspace-id>"]
+secrets = ["team-claude"]       # the only secret names this host resolves there
+
+[[workspaces."<workspace-id>".providers]]
+name = "team-claude"
+harness = "anthropic"           # anthropic | openAI | openRouter
+secret = "team-claude"
+```
+
+| Key | Default | Notes |
+|---|---|---|
+| `list_tools` | `true` | `false` empties a person's computer's list of tools (**Settings → Models → List this computer's tools**). Workers and boxes always list theirs |
+| `run_others_agents` | `false` | `true` lets a person's computer run agents other people placed on it (**Settings → Models → Run other people's agents on this computer**). Workers and boxes run any agent placed on them |
+| `[[local]]` | none | a local model server: `name` (what the workspace sees), `harness` (`ollama` or `openai`, default `ollama`) and `url` (never on the workspace) |
+| `[workspaces."<id>"].secrets` | none | the secret names this host resolves for that workspace. A runtime naming any other secret doesn't run here |
+| `[[workspaces."<id>".providers]]` | none | a hosted provider offered by name: `name`, `harness` (`anthropic`, `openAI` or `openRouter`) and `secret` (a name declared above) |
+
+A declared secret's value comes from `LIGUS_WS_SECRET_<name>` (or a file in
+`LIGUS_WS_SECRET_DIR`), else from this device's secret store.
+`ligus secrets set <name> -` stores the value and adds the declaration in one
+step, so you rarely edit this file by hand. A running `ligus serve` or
+`ligus worker` reads it at start: restart it after a change. See
+[What a host offers](../../ligus/reference/cli.md#what-a-host-offers).
+
+Model gateways are in their own file, `model-gateways.json`, written by
+`ligus gateway add` ([Model gateways](../deploy/model-gateways.md#outside-kubernetes)).

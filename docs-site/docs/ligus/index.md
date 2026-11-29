@@ -44,7 +44,7 @@ machine. Ligus flips that:
 
 -   :material-rocket-launch:{ .lg } **Getting started**
 
-    First launch, configuring runtimes, your first chat.
+    First launch, adding an agent, your first chat.
 
     [:octicons-arrow-right-24: Start here](getting-started/first-launch.md)
 
@@ -96,7 +96,7 @@ append-only event log in SQLite; replies stream from your chosen runtime (the
 
 ## Project status
 
-Ligus 0.3.0 is the current release. The macOS app is
+Ligus 0.5.0 is the current release. The macOS app is
 signed and notarized and updates itself; Windows and Linux builds are
 unsigned. The headless `ligus` CLI ships for macOS and Linux through
 Homebrew. See [What's new](reference/whats-new.md).

@@ -108,15 +108,20 @@ of failing silently. Copilot bills premium models at several requests per turn
 — set a cheaper model on the runtime if that matters.
 
 **On `ligus serve` / `ligus worker` hosts.** Install and sign in to the CLI on
-that host, then `ligus setup runtimes` lists it (with sign-in state) and
-`ligus setup runtimes --apply` defines `antigravity` / `copilot` runtimes, or
-`ligus add-runtime copilot "Copilot" copilot <model>`. The worker's tier is
+that host. The host then lists it, with its sign-in state, and **Add an
+agent** offers it under **What answers** ("GitHub Copilot CLI · signed in ·
+build-1"). On the command line: `ligus setup agent --name coder --source
+copilot --model M --runs-on build-1`. On the host, `ligus setup runtimes`
+lists what it can reach, and `--apply` defines keyless workspace runtimes
+by hand. The worker's tier is
 `LIGUS_WORKER_PERMISSION_MODE` (`acceptEdits`, `runCommands`,
 `bypassPermissions`; read-only when unset).
 
 ## Configuring as a runtime
 
-In **Settings → Models → Add runtime**, or directly in TOML:
+For an `@agent` you don't need this: **Add an agent** sets up the runtime
+for you ([below](#adding-it-as-an-agent)). By hand, use **Settings → Models
+& runtimes → Add a runtime**, or TOML:
 
 ```toml
 [[runtimes]]
@@ -155,17 +160,22 @@ helper in `subprocess.rs`). It supports stdin delivery or final-positional-arg
 delivery, and bounds each run with a wall-clock timeout
 (`LIGUS_AGENT_TIMEOUT_SECS`, default 300s).
 
-## Attaching to a workspace agent
+## Adding it as an agent
 
-Configure a `WorkspaceAgent` that points at the runtime — the easiest way is
-the right-rail **Tools** pane → **Agents**:
+Use **Add an agent** (⌘K, `/setup agent`, the right-rail **Tools** pane, or
+`ligus setup agent`):
 
 - Name: `coder` (so peers `@coder` to invoke)
-- Runtime: pick `aider`
-- Owner: this device (for runtimes that need your local binary)
+- What answers: **Aider** on this device (or on a host that has it)
+- Model: from its list, or the CLI's default
+- Runs on: this device (for a CLI installed here)
 
-(Workspace agents aren't in `ligus.config.toml` — they're records in the
-workspace event log, so add them through the UI rather than a config file.)
+One button adds it; you don't add a runtime first. Change the model or the
+place later from the agent's **⋯** menu (**Change model…**, **Runs on…**).
+
+(Workspace agents aren't in `ligus.config.toml`: they're records in the
+workspace event log, so add them with the sheet or `ligus setup agent`
+rather than a config file.)
 
 Peers can now `@coder` in chat; Ligus routes the message through
 aider, captures stdout as the reply, and broadcasts the envelope.
@@ -193,11 +203,8 @@ Default subprocess mode is whole-stdout-on-completion.
 
 ## Peer-owned agents
 
-A workspace agent's `ownerActorID` controls where the runtime
-runs:
-
-- Empty → runs on whichever device handles the chat.
-- Set to a peer's account ID → runs on **that peer's** device.
+Where an agent runs is its **Runs on**: its owner's own devices, or a box
+or worker. A peer's agent runs on **that peer's** devices.
 
 The second mode is the killer feature: Bob has Claude Code on his
 machine with his Pro subscription; you don't have a Claude
@@ -206,8 +213,10 @@ device respond with Claude's output. No credentials cross
 machines.
 
 Bob has to be online for the invocation to complete. When he's
-offline, Ligus surfaces the message as pending and routes it when
-he reconnects.
+offline, the chat says so in one line under your message, and Bob's
+device answers when it's back. No other device or model answers in his
+place. Bob opens the agent to you first (**Who can use this agent**), and
+his computer runs only his own agents.
 
 See [Agents (built-in vs BYO)](../concepts/agents.md) for the
 agent dispatch model in full.

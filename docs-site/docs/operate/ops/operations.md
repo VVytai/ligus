@@ -10,10 +10,10 @@ upgrades. For problems by symptom, see [Troubleshooting](../../ligus/help/troubl
 | Relay | `curl -fsS https://relay.example.com/v1/health` | `ok` (200). `503` = the relay runs but its store doesn't answer |
 | Relay | `GET /metrics` (bearer `LANGSTROTH_RELAY_METRICS_TOKEN` if set) | `hive_relay_requests_total`, `hive_relay_requests_by_class`, `hive_relay_requests_in_flight` |
 | Relay tunnel | `curl -s https://relay.example.com/v1/tunnel/info` | `{"versions":[1],…}`; 404 = tunnel off |
-| `ligus serve` | `curl -s http://<listen>/v1/health` | `{"ok":true,"version":"0.2.0"}`; with the bearer token also `identity.mode` (`owner`, `member`; `pending` or `revoked` means it can't write) |
+| `ligus serve` | `curl -s http://<listen>/v1/health` | `{"ok":true,"version":"0.5.0"}`; with the bearer token also `identity.mode` (`owner`, `member`; `pending` or `revoked` means it can't write) |
 | `ligus serve` relay link | `ligus remote status` (server's env) | `serve: connected for …` |
 | `ligus serve` sync | the dashboard's built-in Ligus section (relay and push status, turns) | |
-| `ligus worker` | the process is running; its host shows **online** in `ligus queue` / the desktop's Review pane | there is no health endpoint |
+| `ligus worker` | with `--health-listen ADDR` (or `LIGUS_WORKER_HEALTH_LISTEN`): `curl -s http://ADDR/v1/ready`; otherwise its host shows **online** in `ligus hosts`, `ligus queue` or the desktop's **Workers & hosts** | `/v1/health` and `/v1/ready` answer 200 |
 | Desktop | the sync item in the status bar | **Live**, with the lock (encrypted) |
 
 A host counts as online while it beats on the relay's presence channel
@@ -67,6 +67,8 @@ any events it hadn't synced yet.
 | `tunnel/` | | serve | host keys, paired phones, relay settings |
 | `repo-bindings.toml`, `repos/` | | serve/worker | per-chat checkouts (the workspace's checkout is in `ligus.db` from 0.5) |
 | `dashboard.toml` | | serve | dashboard config |
+| `host.toml` | yes | yes | what this host lists and runs: `list_tools`, `run_others_agents`, local model servers, and the secret names each workspace may use ([What a host offers](../../ligus/reference/cli.md#what-a-host-offers)). Never synced |
+| `model-gateways.json` | | serve/worker | the model gateways `ligus gateway add` listed ([Model gateways](../deploy/model-gateways.md#outside-kubernetes)). No key: only the paths of credential files |
 | `attachments/` | yes | yes | composer files, verified copies of shared files (`verified/`, private), agents' offered files waiting for approval (`staged/`) |
 
 Since 0.5, `ligus.db` also holds two lists that used to live elsewhere: the
@@ -133,10 +135,13 @@ A relay backup is a convenience, not your only copy.
 |---|---|---|
 | Desktop | updates itself (or `brew upgrade --cask --greedy ligus-app`) | **Settings → Updates & data** shows the version |
 | CLI | `brew upgrade ligus`, then restart services | `ligus --version` |
+| A `ligus serve` or `ligus worker` box | `deploy/local/ligus-local upgrade --role serve --data-dir DIR` upgrades the CLI the way it was installed, restarts the box the way it runs and runs `verify` ([Personal fleet](../deploy/personal-fleet.md#operating-it)) | the box's row in **People** > **Workers & hosts** no longer shows "… available" |
 | Relay | replace binary/image, restart | `/v1/health` → `ok` |
 
-Devices on different 2.x versions sync with each other; the wire protocol is
-kept compatible.
+Devices on different releases sync with each other; the wire protocol is
+kept compatible. One exception: a build before 0.5 opens a
+[rules 4](../security/threat-model.md#rules-4) workspace read-only until it
+is updated. `ligus workspace rules` lists the devices that would be.
 
 ## Housekeeping Ligus does itself
 

@@ -101,7 +101,7 @@ gate who may connect with tokens. Guide:
     optional `langstroth-auth` chart 0.1.0 with its 0.3.0 image. The
     `ligus` chart and image are not published: install the chart from
     `deploy/helm/ligus` in a checkout of this repository and build the image
-    from `deploy/container/Dockerfile`. The Ligus 0.2.0 release ships the
+    from `deploy/container/Dockerfile`. The Ligus 0.5.0 release ships the
     desktop apps and `ligus` CLI binaries only. Expect changes. See
     [Kubernetes (preview)](kubernetes.md).
 
@@ -118,7 +118,7 @@ flowchart TB
     Serve["ligus serve StatefulSet<br/>PVC: keys, ligus.db"]
     Workers["ligus worker StatefulSet<br/>one identity per replica"]
     MCP["MCP server Deployments"]
-    Exec["sandboxed executor Jobs<br/>(template; controller is Phase 3)<br/>no workspace key"]
+    Exec["sandboxed executor Jobs<br/>(template; controller not shipped)<br/>no workspace key"]
   end
   Desks["Members' desktops"] <-->|"E2EE"| Sync
   Phone["Phones"] -.->|"tunnel"| Tun
@@ -139,7 +139,7 @@ ships, the controller that launches them does not yet.
 
 !!! danger "Design, not shipped"
     Nothing on this page section is implemented. It records the intended
-    shape so security reviews can weigh it. See
+    shape so it can be weighed for security. See
     [Keys off the cluster (design)](keys-off-cluster.md).
 
 ```mermaid

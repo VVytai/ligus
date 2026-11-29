@@ -35,7 +35,7 @@ shows **Upgrade workspace rules** with:
 
 - **The readiness list**, one line each:
     - devices whose last report says they run Ligus before 0.5, by name and
-      build: "lt on zaz-mbp (Ana) is on 0.4.1: it goes read-only here until
+      build: "lt on mike-mbp (Mike) is on 0.4.1: it goes read-only here until
       it's updated";
     - devices that haven't said which Ligus they run (older builds don't):
       any of them before 0.5 goes read-only too;

@@ -12,7 +12,7 @@ you (or another participant) mention.
 
 | Mention | Who answers |
 |---|---|
-| `@agent-name` | that workspace agent (runs on its owner's device/runtime) |
+| `@agent-name` | that workspace agent, where it runs: its owner's devices or the host it's placed on ([below](#turn-outcome)) |
 | `@ligus` (alias `@primary`) | the chat's default agent / Primary Runtime |
 | `@all` | broadcast to all humans in the workspace (notification only) |
 | `@you` (in an agent's reply) | the person who asked: whose message started the turn (notification only) |

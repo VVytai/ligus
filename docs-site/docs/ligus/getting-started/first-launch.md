@@ -37,6 +37,9 @@ from source, are unsigned, so first launch needs a nudge:
 The first run opens on one question: **Is this your first device with
 Ligus?**
 
+![Welcome to Ligus: Is this your first device with Ligus? with Yes, start here and I already use Ligus on another device (demo data)](../images/desktop-onboarding-first-light.png#only-light){ width="488" loading=lazy }
+![Welcome to Ligus: Is this your first device with Ligus? with Yes, start here and I already use Ligus on another device (demo data)](../images/desktop-onboarding-first-dark.png#only-dark){ width="488" loading=lazy }
+
 - **I already use Ligus on another device**: this computer becomes one
   more of your devices, not a new you (starting again would make a second
   you, with its own name and keys). It asks no name and makes no workspace.
@@ -48,8 +51,10 @@ Ligus?**
   **Link** when this computer asks **Link this computer as Ana?**. Your
   workspace and your profile come from your other device. If your relay
   can't carry the request, choose **Use a request code instead** (see
-  [From a second desktop](../features/linked-devices.md#desktop)). **Back**
-  returns to the question.
+  [From a second desktop](../features/linked-devices.md#desktop)). One link
+  brings every workspace your other device can add it to (see
+  [All your workspaces at once](../features/linked-devices.md#all-workspaces)).
+  **Back** returns to the question.
 - **Yes, start here**: three steps, counted off by the dots at the top.
 
 1. **You**: a display name (prefilled from git) and, optionally, a
@@ -69,8 +74,8 @@ Ligus?**
    commands"** checkbox sets the permission mode. One button adds the agent
    (see [Add an agent](set-up.md#add-an-agent)).
 
-![Onboarding, the agent step: Claude Code detected, other harnesses and API keys listed (demo data)](../images/desktop-onboarding-agent-light.png#only-light){ width="560" loading=lazy }
-![Onboarding, the agent step: Claude Code detected, other harnesses and API keys listed (demo data)](../images/desktop-onboarding-agent-dark.png#only-dark){ width="560" loading=lazy }
+![The Add an agent sheet: the coding CLIs on this device with their sign-in state, a local model or a gateway on a host, then a name, a model and a test turn (demo data)](../images/desktop-add-agent-light.png#only-light){ width="460" loading=lazy }
+![The Add an agent sheet: the coding CLIs on this device with their sign-in state, a local model or a gateway on a host, then a name, a model and a test turn (demo data)](../images/desktop-add-agent-dark.png#only-dark){ width="460" loading=lazy }
 
 The project folder, the relay and your team come up when they first mean
 something: pick a folder from the sidebar, and invite people or join a
@@ -83,11 +88,13 @@ preselected there). The theme is in **Settings → Appearance**. See
 
 After the first run:
 
-- The app data dir `ai.ligus.desktop/` — the event store `ligus.db`
-  (every workspace's signed events), your account + device records
-  (public bits) in `identity.json`, private key seeds under `keys/`, and
-  `settings.json` (runtime/provider config, including any API keys and the
-  workspace keys you paste into Settings).
+- The app data dir `ai.ligus.desktop/`: the event store `ligus.db`
+  (every workspace's signed events, and the folder you bound to each
+  workspace on this device), your account and device records (public
+  parts) in `identity.json`, and `settings.json` (preferences and
+  connection settings). Private keys, API keys and workspace keys go to
+  the OS secret store, not to these files (see
+  [Key storage](../concepts/identity.md#key-storage)).
 - `<workspace>/ligus.config.toml` — optional file-based runtime +
   transport config.
 - `<workspace>/.ligus/` — per-chat git worktrees (`worktrees/`), saved
@@ -108,9 +115,10 @@ people compare with the code they see for you (see
 
 - **More devices** join your account from **Settings → Profile → My
   devices** (**Add a phone**, **Add a computer**). They don't sign in
-  anywhere. A computer asks to join from the desktop app's first run (**I
-  already use Ligus**), from `lt` (**Link to my devices**) or with `ligus
-  devices request`. Don't invite yourself from another computer: that makes
+  anywhere. **Add a computer** shows a short code, and the computer types
+  it in the desktop app's first run (**I already use Ligus on another
+  device**), in `lt` (**Add to my devices**) or with `ligus devices request
+  --code`. Don't invite yourself from another computer: that makes
   a second member. See [Add a computer](../features/linked-devices.md).
 - **Commits** Ligus makes on your behalf are attributed to the commit email
   in your profile.
@@ -142,6 +150,8 @@ data directory is:
 
 ## Next steps
 
-- [Configure additional runtimes](configuring-a-runtime.md)
 - [Start your first chat](first-chat.md)
+- [Add another agent](set-up.md#add-an-agent), or change an agent's model
+  or where it runs from its **⋯** menu
+- [See what's left to set up](../features/set-up-ligus.md)
 - [Set up a relay so peers can find you](../../operate/networking/self-host.md)

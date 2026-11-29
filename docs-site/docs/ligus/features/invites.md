@@ -129,11 +129,17 @@ for how to run one.
 ## Leaving a workspace
 
 Right-click a workspace in the rail and choose **Leave workspace**. One line
-says what happens: others see you as **asked to leave** until an Admin
-removes you, and this device stops syncing the workspace (on rules 4, below:
-**You'll be removed from** the workspace). **Leaving isn't
-revoking**: your other devices, and anything they already copied, keep their
-keys. Revoke a lost device in
+says what happens, and it depends on the workspace's
+[rules](workspace-rules.md):
+
+- **Rules 4** (every workspace made by 0.5, and older ones an Owner
+  upgraded): "You'll be removed from *workspace*, and this device stops
+  syncing it." You stop being a member straight away (see below).
+- **Rules 3 and older**: "Others see you as asked to leave until an Admin
+  removes you, and this device stops syncing the workspace."
+
+**Leaving isn't revoking**: your other devices, and anything they already
+copied, keep their keys. Revoke a lost device in
 [My devices](linked-devices.md#device-states) instead. When your account
 holds a passkey, the button reads **Leave with passkey** and your passkey
 confirms it.
@@ -144,7 +150,8 @@ computer or phone linked to your account (leave from your main desktop).
 There, **Remove from this device** only takes the workspace off this device:
 you stay a member.
 
-Until an Admin removes a member who asked to leave, they are still a member:
+On rules 3 and older, until an Admin removes a member who asked to leave,
+they are still a member:
 they can still write and still get new keys, so People lists them grey,
 **asked to leave**, with **Remove** in their row menu for Admins. Anyone can
 **Remove from view** to hide them on their own device only (a count at the

@@ -67,10 +67,10 @@ own account made that isn't on this device. An invite for a workspace this
 device already has shows nothing.
 
 The first run persists your settings and identity into the app data dir
-(`ai.ligus.desktop/`): public account/device records as JSON, private
-key seeds under `keys/`, and `settings.json` (including any API key you
-paste). (Key seeds are files, not in the OS keystore — see
-[Identity & devices](../concepts/identity.md).)
+(`ai.ligus.desktop/`): public account and device records as JSON, and
+`settings.json`. Private keys, and any API key you paste, go to the OS
+secret store; `settings.json` only records that one is set (see
+[Key storage](../concepts/identity.md#key-storage)).
 
 ## What's left after the first run
 

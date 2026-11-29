@@ -26,7 +26,7 @@ curl -fsSL https://raw.githubusercontent.com/langstroth-ai/ligus/main/install.sh
 
 Both put the prebuilt `ligus` binary on your `PATH`. The installer puts it
 in `$HOME/.local/bin` (set `LIGUS_INSTALL_DIR` to change that, or
-`LIGUS_VERSION=v0.2.0` to pin a release) and checks it against the
+`LIGUS_VERSION=v0.5.0` to pin a release) and checks it against the
 release's `ligus-<target>.sha256`, refusing to install on a missing or
 mismatched checksum. Or build from source:
 `cargo install --path crates/ligus-cli`.
@@ -131,27 +131,29 @@ identity under **People → Relay members** later removes the
 box from the workspace too and rotates the key without it. See
 [Right Rail — People](../../ligus/features/right-rail.md).
 
-**Manual path.** Or wire it by hand. Instead of hand-exporting four env vars,
-paste the workspace's `hivews1:` invite (the same one the app shares) —
-`ligus enroll` decodes the relay URL, room, and E2EE key and saves them to
-`$LIGUS_DATA_DIR/config.toml`:
+**Manual path.** Or wire it by hand. A worker joins as its own service
+member through a box admission, never with a person's invite. With the
+approval address an Admin copies from the desktop (workspace menu, **Admit a
+box…**), the box asks by code match: both screens show the same code and the
+Admin approves with a passkey ([Admitting a box](../ops/admitting-a-box.md)):
 
 ```sh
-ligus enroll --file ./invite --token @./relay-token   # 0600 files; --token only for a membership-enforcing relay
+export LIGUS_DATA_DIR=~/.ligus-worker
+ligus admit request --to 'ligusaddr1:…' --label prod-box
 ```
 
-Then provision the agent's model credential (the §12.5 rule — a detached agent
-uses a **workspace-owned** runtime, never your personal key) and run the
-**worker daemon**, which registers the box as a host and answers every agent
-bound to it:
+Then give the box the agent's model credential (a detached agent uses a
+**workspace-owned** runtime, never your personal key) and run the **worker
+daemon**, which registers the box as a host and answers every agent placed
+on it:
 
 ```sh
-export LIGUS_WS_SECRET_acme=sk-…              # the secret the workspace runtime references
-ligus register-worker --label prod-box        # → this box's host id
-ligus add-agent reviewer ws-claude --host <host-id>
-ligus sync
-ligus worker --label prod-box                 # always-on; @reviewer is now answered here
+ligus secrets set acme - < ./anthropic.key    # the secret the workspace runtime references
+ligus worker --label prod-box                 # always-on; syncs, joins, registers its host
 ```
+
+Then add the agent on the desktop (or with `ligus setup agent`) with **Runs
+on** set to `prod-box`. Placing an agent on a box is an Admin's act.
 
 (You can still set `LIGUS_RELAY_URL` / `LIGUS_WORKSPACE` / `LIGUS_WORKSPACE_KEY` /
 `LIGUS_RELAY_ACCESS_TOKEN` directly — env always overrides the saved config.)
@@ -168,15 +170,17 @@ ligus join <invite-code>    # redeems the code → enrolls this box at the invit
 
 On an open relay none of this is needed; unclaimed workspaces stay tokenless.
 
-The worker *enforces* the §12.5 rule — a detached agent must use a workspace
-runtime, so it never falls back to a personal key. It also **drains queued work**:
+The worker *enforces* this rule — a detached agent must use a workspace
+runtime, so it never falls back to a personal key. An agent it can't run as
+asked (a runtime it doesn't have, or one without its key here) isn't
+claimed: the sender's chat says why. It also **drains queued work**:
 an unanswered `@mention` waits for its agent's host, and the worker answers every
 one bound to it — backlog included — so it catches up on mentions addressed while
 it was down. `ligus queue` shows what's waiting and whether each agent's host is
-online; if a member's device host is offline, `ligus set-agent-host <agent>
-<worker>` reassigns the agent to a worker to drain it ("run on worker instead").
+online; if a member's device host is offline, `ligus agents set <agent>
+--runs-on <worker>` moves the agent to a worker to drain it.
 See the
-[CLI README](https://github.com/langstroth-ai/ligus/blob/main/crates/ligus-cli/README.md#the-worker-daemon-spec-124)
+[CLI reference](../../ligus/reference/cli.md#the-worker-daemon)
 for the full daemon behaviour.
 
 The **desktop app** surfaces the same queue without the CLI: the **Review**
@@ -235,7 +239,7 @@ through the one room.
 
 ## Why a remote agent doesn't need *your* API key
 
-A detached agent runs on a **workspace-owned runtime** (spec §12.5): a
+A detached agent runs on a **workspace-owned runtime**: a
 provider/model the workspace owns, synced to every member and worker, with a
 credential the *workspace* provides. Your personal key never leaves your device.
 
@@ -245,11 +249,13 @@ it:
 ```sh
 ligus add-runtime ws-claude "Team Claude" anthropic claude-sonnet-4-5 --secret-ref acme
 ligus sync                                          # share it with the workspace
-LIGUS_WS_SECRET_acme=sk-…  ligus agent bot --runtime ws-claude
+# on the worker, with its data dir:
+ligus secrets set acme - < ./anthropic.key          # stored in its secret store, declared in host.toml
 ```
 
 - `--secret-ref <name>` keeps the key **off** the synced log — the worker holds
-  it in env `LIGUS_WS_SECRET_<name>`. `ligus runtimes` shows `✓` when it's present.
+  it in its secret store (`ligus secrets set`) or in env
+  `LIGUS_WS_SECRET_<name>`. `ligus runtimes` shows `✓` when it's present.
 - The worker resolves only secret names its `host.toml` declares for the
   workspace ([What a host offers](../../ligus/reference/cli.md#what-a-host-offers)).
   A worker with no `host.toml` declares the names already in its

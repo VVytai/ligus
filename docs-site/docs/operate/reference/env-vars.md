@@ -1,6 +1,6 @@
 # Environment variables
 
-Every `LIGUS_*` variable Ligus 0.2.0 reads, from the code. Variables used
+Every `LIGUS_*` variable Ligus 0.5.0 reads, from the code. Variables used
 only by the test suites are left out.
 
 **Spelling.** Only `LIGUS_*` names are read. A blank value counts as unset. Boolean flags accept `1`/`true`/`on`/`yes` and
@@ -15,17 +15,17 @@ column says which. The relay's own variables are on
 
 | Variable | Default | Read by | Effect |
 |---|---|---|---|
-| `LIGUS_DATA_DIR` | `~/.ligus` | CLI | the CLI's data dir: identity, keys, `ligus.db`, `config.toml`, serve and tunnel state. The desktop always uses its OS app-data dir (`ai.ligus.desktop`) |
-| `LIGUS_RELAY_URL` | from `config.toml` | CLI; desktop on first launch only | relay base URL |
-| `LIGUS_RELAY_ACCESS_TOKEN` | from `config.toml` | CLI; desktop on first launch only | relay access token (`hrt1.…` or opaque). A `name:token` form is accepted and the `name:` dropped |
+| `LIGUS_DATA_DIR` | `~/.ligus` | CLI | the CLI's data dir: identity, keys, `ligus.db`, `workspaces.json`, `host.toml`, serve and tunnel state. The desktop always uses its OS app-data dir (`ai.ligus.desktop`) |
+| `LIGUS_RELAY_URL` | from `workspaces.json` | CLI; desktop on first launch only | relay base URL |
+| `LIGUS_RELAY_ACCESS_TOKEN` | from the secret store | CLI; desktop on first launch only | relay access token (`hrt1.…` or opaque). A `name:token` form is accepted and the `name:` dropped |
 | `LIGUS_WORKSPACE` | `default` | CLI; desktop on first launch only | relay room |
-| `LIGUS_WORKSPACE_KEY` | from `config.toml` | CLI; desktop on first launch only | E2EE workspace passphrase. Sync refuses to run without one |
+| `LIGUS_WORKSPACE_KEY` | from the secret store | CLI; desktop on first launch only | E2EE workspace passphrase. Sync refuses to run without one |
 | `LIGUS_RELAY_ISSUER_KEY` | unset | desktop, first launch only | relay issuer seed for minting agent tokens from the People pane (local only, never synced) |
 | `LIGUS_IDENTITY_MODE` | ignored | desktop and CLI | ignored: every device verifies and folds by the same rules (a set value logs one warning). The founder's account key is pinned from the invite instead |
 | `LIGUS_DISABLE_P2P` | unset | desktop | any value turns off direct peer-to-peer sync (iroh) |
 | `LIGUS_NATIVE_PASSKEYS` | on | desktop | `0`: passkey prompts always use the browser hand-off instead of the macOS or Windows passkey dialog ([native passkeys](../security/native-passkeys.md)) |
 | `LIGUS_WORKSPACE_KEY_FILE`, `LIGUS_RELAY_ACCESS_TOKEN_FILE`, `LIGUS_REMOTE_REG_TOKEN_FILE`, `LIGUS_NTFY_TOKEN_FILE` | unset | CLI | a file holding the secret the variable without `_FILE` would hold (not both); the file is denied to agent processes |
-| `LIGUS_WS_SECRET_DIR` | unset | CLI | a directory of files, each becoming `LIGUS_WS_SECRET_<file name>` (a mounted Secret) |
+| `LIGUS_WS_SECRET_DIR` | unset | CLI | a directory of files, each becoming `LIGUS_WS_SECRET_<file name>` (a mounted Secret); like the variables, each name counts only once `host.toml` declares it |
 | `LIGUS_SECRETS_DIR` | `/var/run/secrets/ligus` with the `k8s` backend | CLI | the `k8s` secret backend's mounted Secret dir; denied to agent processes |
 | `LIGUS_SECRET_BACKEND` | the OS default | desktop, CLI | where secrets live: `keychain`, `secret-service`, `systemd-creds`, `k8s` or `file`. On macOS a keychain that can't be used is an error; `file` is the explicit opt-in to owner-only files ([key storage](../../ligus/concepts/identity.md#key-storage)) |
 
@@ -36,12 +36,12 @@ first time it is created; after that, Settings is the source of truth.
 
 | Variable | Default | Read by | Effect |
 |---|---|---|---|
-| `LIGUS_WS_SECRET_<ref>` | unset | desktop and CLI | the key for a workspace runtime defined with `secretRef = <ref>`. Set it on each host that runs the agent, or keep it in the host's secret store with `ligus secrets set <ref> -`; this variable wins when both are there |
+| `LIGUS_WS_SECRET_<ref>` | unset | desktop and CLI | the key for a workspace runtime defined with `secretRef = <ref>`, used only when the host's `host.toml` declares `<ref>` for that workspace ([What a host offers](../../ligus/reference/cli.md#what-a-host-offers)). Prefer `ligus secrets set <ref> -`, which keeps the value in the host's secret store and declares it, with no variable. When both are there, this variable wins. A box or worker with no `host.toml` declares the names already in its environment on first start |
 | `LIGUS_WORKER_PERMISSION_MODE` | read-only | CLI worker | `acceptEdits`, `runCommands` or `bypassPermissions` lets worker turns of Claude Code and the subscription CLIs edit files / run commands. Edits land in an isolated worktree as a proposal |
 | `LIGUS_WORKER_HEALTH_LISTEN` | unset | CLI worker | address for `GET /v1/health` and `/v1/ready` (same as `ligus worker --health-listen`) |
 | `LIGUS_RUNTIMES_FILE` | `<data dir>/runtimes.toml` | CLI | this host's local runtimes, for example a mounted ConfigMap |
-| `LIGUS_MODEL_GATEWAYS_FILE` | unset | CLI | the operator's [model gateways](../deploy/model-gateways.md); a file that can't be used stops every command with exit 2 |
-| `LIGUS_MODEL_GATEWAYS_EXCLUSIVE` | on when gateways are listed | CLI | `0`: also run turns that don't use a listed gateway |
+| `LIGUS_MODEL_GATEWAYS_FILE` | `<data dir>/model-gateways.json` | CLI | another file for the operator's [model gateways](../deploy/model-gateways.md) (the chart mounts one). Not needed otherwise: `ligus gateway add` writes the file in the data dir. A file that can't be used stops the host with exit 2 |
+| `LIGUS_MODEL_GATEWAYS_EXCLUSIVE` | the gateways file's choice, else on when gateways are listed | CLI | set, it wins over the file: `0` also runs turns that don't use a listed gateway. Prefer `ligus gateway add … --not-exclusive`, which writes the choice into the file |
 | `LIGUS_MODEL_GATEWAY_ATTRIBUTION_KEY_FILE` | generated in the data dir | CLI | attribution key file (32+ bytes, the same on every host of a workspace so pseudonymous ids agree) |
 | `LIGUS_WORKER_TOOLS` | on | CLI worker | give workspace HTTP runtimes on this worker the agent tool loop |
 | `LIGUS_BUILTIN_TOOLS` | on | CLI | offer the built-in file tools (`read_file`, `list_dir`, `search`, and `write_file`/`edit_file` in an isolated worktree) |
@@ -102,7 +102,7 @@ first time it is created; after that, Settings is the source of truth.
 
 | Variable | Default | Effect |
 |---|---|---|
-| `LIGUS_HOST_LABEL` | `$HOSTNAME`, else `this host` | `ligus repos`: this host's label in its messages |
+| `LIGUS_HOST_LABEL` | `$HOSTNAME`, else `this host` | `ligus repos`: this host's label in its messages; `ligus setup box`: the box's label when `--label` isn't given |
 
 `ligus help env` prints every variable the CLI reads; a test keeps it in
 step with the code.
@@ -153,7 +153,7 @@ step with the code.
 
 | Variable | Default | Effect |
 |---|---|---|
-| `LIGUS_VERSION` | latest | release `install.sh` installs: `latest`, or a release tag such as `v0.2.0` (or `0.2.0`); anything else is refused |
+| `LIGUS_VERSION` | latest | release `install.sh` installs: `latest`, or a release tag such as `v0.5.0` (or `0.5.0`); anything else is refused |
 | `LIGUS_INSTALL_DIR` | `$HOME/.local/bin` | where it installs `ligus` |
 
 `install.sh` downloads `ligus-<target>.sha256` next to the binary from the

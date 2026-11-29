@@ -42,6 +42,40 @@ signs, the box goes read-only (`identity.mode` `revoked`), and the next key
 rotation leaves it out. To bring it back, start it from a fresh data dir and
 admit it again.
 
+### Its name {#label}
+
+`--label` (or `LIGUS_SERVE_LABEL`) names the box's device. The box writes it
+only when it changed since the last name it wrote (kept in
+`<data dir>/last_self_label`), and writes its host name only on its first
+start. So a rename made in My devices or People on a desktop stays after a
+restart. To rename it from the box, start it with a new `--label`.
+
+### Leaving {#leaving}
+
+A box can leave its workspace on its own:
+
+```sh
+ligus serve leave            # says what would happen, writes nothing (exit 4)
+ligus serve leave --yes      # leaves
+```
+
+It writes its leave, signed by its device key, and pushes it. From then on it
+publishes no beat and writes no host record, name or offers of its own, also
+after a restart. Stop the box afterwards. Leaving isn't revoking: the box
+keeps the keys and copies it holds until an Admin removes it and rotates the
+workspace key.
+
+- On [rules 4](../security/threat-model.md#rules-4) leaving removes the box at
+  once. Started again, it stays out and logs `This box left <workspace>. To
+  rejoin: ligus admit request (an Admin approves).` An Admin who approves its
+  new request lets it back in as the same member
+  ([A box that left](admitting-a-box.md#after-leave)).
+- Below rules 4 the box stays a member, shown as **asked to leave** in
+  People, until an Admin removes it.
+
+The founder, the last Owner and a member that holds a passkey can't leave
+this way (exit 6): a person leaves from their desktop.
+
 ## Securing the box {#securing-the-box}
 
 - **Prefer the relay tunnel, or a tailnet address, over a LAN bind.** The
@@ -66,9 +100,10 @@ admit it again.
 - **Revoking a direct-path phone means rotating `serve.token`.** Every phone
   on the direct path shares it, so all of them pair again; tunnel phones are
   revoked one by one. See [Lost phone](../security/runbooks.md#lost-phone).
-- **File modes.** The workspace connection, `config.toml` (the workspace key
-  and relay token), is `0600` and keeps the data dir `0700`; key seeds are `0600` in
-  a `0700` key dir. The shipped unit also sets `UMask=0077`.
+- **File modes.** The workspace connection, `workspaces.json` (the relay URL
+  and room; the workspace key and relay token are in the secret store), is
+  `0600`, and the data dir `0700`; key seeds are `0600` in a `0700` key dir.
+  The shipped unit also sets `UMask=0077`.
 - **Agents on the box don't see Ligus's secrets.** Agent CLIs, MCP servers,
   `run_command` and pre-flight tests start with an allow-listed environment
   (no workspace key, relay or tunnel tokens, ntfy tokens, `LIGUS_WS_SECRET_*`,
@@ -104,8 +139,8 @@ admit it again.
 - **Keys follow rotations.** On start the box publishes its key-agreement
   key on the workspace config log, so the next rotation is sealed to it; it
   reads and writes at the newest key version. Its secrets (device keys,
-  passphrase, relay token) are in `systemd-creds` or your keychain, not in
-  `config.toml`.
+  passphrase, relay token) are in the secret store (`systemd-creds`, your
+  keychain, or owner-only files), not in `workspaces.json`.
 
 ## Host liveness
 
@@ -120,7 +155,10 @@ room, sealed under the workspace key so the relay sees only ciphertext. A
 host is online when it has beaten within the last 90 seconds.
 
 The durable host record is written only when something real changes (a new
-host, or a new label, kind or owner), and a restart writes nothing.
+host, or a new label, kind or owner), and a restart writes nothing. What the
+host offers, how ready each offer is and its Ligus version ride the beat
+too, sealed and signed by the host's own device, never the shared log (see
+[What a host offers](../../ligus/reference/cli.md#what-a-host-offers)).
 
 ### The workspace coordinator
 

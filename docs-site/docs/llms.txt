@@ -13,12 +13,12 @@ Documentation: https://docs.langstroth.ai/ — pages below are the canonical ref
 
 ## Using Ligus: Getting started
 
-- [Install with Homebrew](https://docs.langstroth.ai/ligus/getting-started/homebrew/): Installing the Ligus desktop app and CLI.
-- [First launch](https://docs.langstroth.ai/ligus/getting-started/first-launch/): First run, data directories, and resetting local data.
-- [Configuring a runtime](https://docs.langstroth.ai/ligus/getting-started/configuring-a-runtime/): Setting up LLM providers and CLI coding agents (claude, aider, pi, codex, Google Antigravity, GitHub Copilot).
-- [Offline setup with local models](https://docs.langstroth.ai/ligus/getting-started/offline-local-models/): llama.cpp behind an OpenAI-compatible gateway, which model for which job, tools and MCP, compaction and retrieval for small local models.
+- [Install with Homebrew](https://docs.langstroth.ai/ligus/getting-started/homebrew/): Installing the Ligus desktop app and CLI, and `brew services` for an always-on box.
+- [First launch](https://docs.langstroth.ai/ligus/getting-started/first-launch/): The first run (first device, or link to your other devices), data directories, and resetting local data.
 - [Your first chat](https://docs.langstroth.ai/ligus/getting-started/first-chat/): Sending a message and getting a first agent reply.
-- [Set up](https://docs.langstroth.ai/ligus/getting-started/set-up/): The guided setup flows (agent, tool, folder, box, phone, invite, relay) in the desktop and `ligus setup`.
+- [Set up (add an agent and more)](https://docs.langstroth.ai/ligus/getting-started/set-up/): Add an agent in one step (what answers, its model, where it runs) and the other guided flows (tool, folder, box, phone, invite, relay) in the desktop, `lt` and `ligus setup`.
+- [Offline setup with local models](https://docs.langstroth.ai/ligus/getting-started/offline-local-models/): llama.cpp behind an OpenAI-compatible gateway, which model for which job, tools and MCP, compaction and retrieval for small local models.
+- [Runtimes and models (advanced)](https://docs.langstroth.ai/ligus/getting-started/configuring-a-runtime/): The runtimes under an agent: LLM providers and CLI coding agents (claude, aider, pi, codex, Google Antigravity, GitHub Copilot), and picking a chat's runtime and model.
 
 ## Using Ligus: Concepts
 
@@ -52,6 +52,9 @@ Documentation: https://docs.langstroth.ai/ — pages below are the canonical ref
 - [Collaborative editing](https://docs.langstroth.ai/ligus/features/collaboration/): Real-time collaboration behavior.
 - [Onboarding](https://docs.langstroth.ai/ligus/features/onboarding/): The first-run onboarding flow.
 - [Workspace guards](https://docs.langstroth.ai/ligus/features/guards/): Guards that keep a workspace inside safe bounds, whatever runtime the agents use.
+- [Workspace rules](https://docs.langstroth.ai/ligus/features/workspace-rules/): Rules 4 (new workspaces start on it): who may place an agent where, changing an agent's model or where it runs, and upgrading an existing workspace.
+- [Add a computer](https://docs.langstroth.ai/ligus/features/linked-devices/): Linking another device as you with a short code, one link for all your workspaces, device states, and the passkey hand-off.
+- [Set up Ligus](https://docs.langstroth.ai/ligus/features/set-up-ligus/): One checklist on every surface (desktop, `ligus setup`, `lt`, the phone's Health) and Clean up.
 - [People, contacts & DMs](https://docs.langstroth.ai/ligus/features/collaborators/): Reaching people through shared workspaces or a contact card, presence, and direct messages.
 - [Linked accounts](https://docs.langstroth.ai/ligus/features/linked-identities/): Telling workspace members which forge account is also you.
 
@@ -77,7 +80,7 @@ Documentation: https://docs.langstroth.ai/ — pages below are the canonical ref
 
 - [What's new](https://docs.langstroth.ai/ligus/reference/whats-new/): Changes in each release, with links.
 - [CLI](https://docs.langstroth.ai/ligus/reference/cli/): Every `ligus` command and flag.
-- [Settings](https://docs.langstroth.ai/ligus/reference/settings/): `settings.json` keys, CLI `config.toml`, and what the workspace config log carries.
+- [Settings](https://docs.langstroth.ai/ligus/reference/settings/): `settings.json` keys, the CLI's `workspaces.json`, and what the workspace config log carries.
 - [Runtime matrix](https://docs.langstroth.ai/ligus/reference/runtime-matrix/): The first-class runtimes and how each is tested before a release.
 
 ## Operating Langstroth: Start here
@@ -95,7 +98,7 @@ Documentation: https://docs.langstroth.ai/ — pages below are the canonical ref
 - [Kubernetes (preview)](https://docs.langstroth.ai/operate/deploy/kubernetes/): The published relay chart and image, the ligus Helm chart (preview, build the image yourself), what each pod holds, and known limits.
 - [Keys off the cluster (design)](https://docs.langstroth.ai/operate/deploy/keys-off-cluster/): A cluster that runs only the relay and executors; not shipped.
 - [Multi-tenant (design)](https://docs.langstroth.ai/operate/deploy/multi-tenant/): Three authorization layers for hosting many organisations; not implemented.
-- [Deploying with an LLM gateway](https://docs.langstroth.ai/operate/deploy/model-gateways/): Route serve and worker agents through an operator-listed LLM gateway (LiteLLM, kgateway, Envoy AI Gateway, Inference Extension pools): chart allow-list, ServiceAccount-token, API-key and mTLS auth, credential injection, attribution headers.
+- [Deploying with an LLM gateway](https://docs.langstroth.ai/operate/deploy/model-gateways/): Route serve and worker agents through an operator-listed LLM gateway (LiteLLM, kgateway, Envoy AI Gateway, Inference Extension pools): `ligus gateway add` on a box, the chart allow-list, ServiceAccount-token, API-key and mTLS auth, credential injection, attribution headers.
 
 ## Operating Langstroth: Relay and auth
 
@@ -108,16 +111,16 @@ Documentation: https://docs.langstroth.ai/ — pages below are the canonical ref
 
 ## Operating Langstroth: Hosts: ligus serve and worker
 
-- [Running ligus serve](https://docs.langstroth.ai/operate/ops/serve-box/): the box as its own service member, host liveness, Apply on a host (one applier per proposal).
-- [Admitting a box](https://docs.langstroth.ai/operate/ops/admitting-a-box/): admit a serve or worker box as its own service member from the desktop, the phone, a Kubernetes Secret or a headless Admin.
-- [Headless agents & setups](https://docs.langstroth.ai/operate/concepts/headless-agents/): Enrolling a headless agent/worker on a remote box via the CLI.
+- [Running ligus serve](https://docs.langstroth.ai/operate/ops/serve-box/): the box as its own service member, its name, leaving with `ligus serve leave`, host liveness, Apply on a host (one applier per proposal).
+- [Admitting a box](https://docs.langstroth.ai/operate/ops/admitting-a-box/): admit a serve or worker box as its own service member by matching a code (`ligus admit request --to`, `ligus setup box --to`, `ligus-local configure --admit-to`), with a pasted request only as a fallback, a Kubernetes Secret or a headless Admin; letting a box back in after it left.
+- [Headless agents & setups](https://docs.langstroth.ai/operate/concepts/headless-agents/): Where a headless agent or worker runs and how it reaches the workspace: box admission, workspace-owned runtimes and declared secrets.
 - [Repos on the home host](https://docs.langstroth.ai/operate/ops/serve-repos/): The git checkouts agents on a `ligus serve` box work on, picked from the phone.
 - [Remote access for your phone](https://docs.langstroth.ai/operate/networking/remote-access/): The relay tunnel, `ligus pair`, `ligus phones`, `ligus remote`, self-hosted relays and push.
 - [The Linux agent sandbox](https://docs.langstroth.ai/operate/ops/linux-sandbox/): The three sandbox tiers for agent processes on Linux and the optional AppArmor profile for bubblewrap.
 
 ## Operating Langstroth: Operations
 
-- [Operations](https://docs.langstroth.ai/operate/ops/operations/): Health endpoints, logs, backups and restore of data dirs, upgrades.
+- [Operations](https://docs.langstroth.ai/operate/ops/operations/): Health endpoints, logs, what's in a data dir, backups and restore, upgrades (`ligus-local upgrade` for a box).
 - [Building the dist](https://docs.langstroth.ai/operate/ops/build/): Building the desktop app.
 
 ## Operating Langstroth: Security
@@ -130,7 +133,7 @@ Documentation: https://docs.langstroth.ai/ — pages below are the canonical ref
 ## Operating Langstroth: Reference
 
 - [Environment variables](https://docs.langstroth.ai/operate/reference/env-vars/): Every `LIGUS_*` variable, its default and who reads it.
-- [Configuration (TOML)](https://docs.langstroth.ai/operate/reference/config-toml/): The `ligus.config.toml` reference.
+- [Configuration (TOML)](https://docs.langstroth.ai/operate/reference/config-toml/): The `ligus.config.toml` reference, and `host.toml` (`list_tools`, `run_others_agents`, local model servers, declared secrets).
 - [CLI conventions](https://docs.langstroth.ai/operate/reference/cli-conventions/): The `ligus.checks.v1` report, exit codes 0 to 7, the `ligus.error.v1` error shape and common flags shared by `ligus` and the deploy scripts.
 - [Serve HTTP API](https://docs.langstroth.ai/operate/reference/serve-api/): Every `ligus serve` route, auth, limits and the SSE stream.
 - [Invite payload format](https://docs.langstroth.ai/operate/reference/invite-payload/): The invite/enroll payload structure.

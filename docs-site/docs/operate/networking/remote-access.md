@@ -27,14 +27,16 @@ and timing. The full protocol is
   [Headless agents](../concepts/headless-agents.md#install-the-cli)). Check it
   with `ligus --version`.
 - The box admitted to your workspace as its own service member: run `ligus
-  admit request` on it, approve the request on the desktop (workspace menu,
-  **Admit a box…**) with your passkey, and `ligus admit redeem` the sealed
-  code on the box (see [Admitting a box](../ops/admitting-a-box.md)). The
-  workspace needs a relay (**Settings → Team sync → Relay URL**).
-- **The box is its own member.** Everything you send from the phone shows
+  admit request --to 'ligusaddr1:…'` on it with the approval address from
+  the desktop (workspace menu, **Admit a box…**), check that both screens
+  show the same code, and approve with your passkey (see
+  [Admitting a box](../ops/admitting-a-box.md)). The workspace needs a relay
+  (**Settings → Team sync → Relay URL**).
+- **The box is its own member.** What the phone signs with its own key
+  (messages, votes, answers) shows as you; what the box writes itself shows
   under the box's name (its `--name`, else its `--label`, else its host
-  name), and its votes never count as your approval. `ligus pair` and `ligus
-  serve --pair` print a reminder.
+  name), and the box's own votes never count as your approval. See
+  [Who the box acts for](../../ligus/features/phone-app.md#who-the-box-acts-for).
 - For the relay tunnel: a relay with the tunnel turned on. It is **off by
   default**; see [Using your own relay](#using-your-own-relay).
 
@@ -59,6 +61,8 @@ ligus serve --listen 127.0.0.1:8787 --label home-box
 - `--label` / `LIGUS_SERVE_LABEL` is the host name other members see
   (default: the machine's host name). The box also
   uses it as its display name unless `--name` / `LIGUS_SERVE_NAME` sets one.
+  It writes the name only when `--label` changed since it last wrote one, so
+  a rename on a desktop stays after a restart ([Its name](../ops/serve-box.md#label)).
 - `LIGUS_SERVE_PUBLIC_URL` is the URL the phone should use for the direct path
   when it differs from `http://<listen>` (a DNS name, say).
 
@@ -94,10 +98,13 @@ This creates the box's host keys and saves the relay in
 ## 3. Pair the phone
 
 The box pairs only phones it knows as certified to a person. Add the phone
-from the desktop (**Settings → Profile → My devices → Add a phone → Show
-code**, scanned with the
-app's **Settings → This phone → Add to my devices**; see
-[Add your phone](../../ligus/features/phone-app.md#add-this-phone)). A
+from the desktop in one flow: **Settings → Profile → My devices → Add a
+phone → Show code** on the desktop, **Scan the code** on the phone's Connect
+screen (it reads both the desktop's code and the one `ligus pair` prints),
+check the name the phone suggests, and choose **Add**. That one
+confirmation also signs the phone's statement that it is yours. On builds
+that can push, the phone then asks once about notifications. See
+[Add your phone](../../ligus/features/phone-app.md#add-this-phone). A
 brand-new phone can do this through the box before it is certified: through
 the relay the box gives it a provisional connection that reaches only the
 add-a-phone routes, and on the direct path it uses the box's token. Once the
@@ -175,6 +182,16 @@ holds that too; every phone that uses the direct path must then pair again.
 `--keep-token` skips the rotation. The box can't remove the phone from its
 person's devices (only the person can, with their passkey), so their desktop
 asks them: "box-1 unpaired your phone …" in the Inbox, with **Remove**.
+
+Unpairing works from the phone too. **Forget host** in the app tells the box
+first: the box stops notifying the phone, the relay forgets its push
+registration, and your desktop asks "Your phone … forgot box-1. Remove the
+device?" with **Remove** (your passkey) or **Keep the device**. The phone's
+pairing then shows as `unpaired` in `ligus phones list`.
+
+Renaming the phone: in My devices on your desktop, or on the phone itself
+(**Settings → This phone → Rename**) in a rules 4 workspace. Adding a phone
+again under a new name renames it for every device.
 
 ## Check the link
 

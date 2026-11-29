@@ -38,8 +38,9 @@ flowchart LR
 - The host **advertises the gateway names** (and their wire, `openai` or
   `anthropic`) to the workspace on its host record. Never a URL, a path or a
   secret.
-- An Admin points an agent at a gateway by name, on a workspace runtime, and
-  binds the agent to a host that offers it.
+- An Admin adds an agent with the gateway as what answers (by name), and it
+  runs on a host that offers that gateway. See
+  [Choosing a gateway for an agent](#choosing-a-gateway-for-an-agent).
 - Credentials (a projected ServiceAccount token, an API key or a client
   certificate) are files the host process reads. Agent processes never see
   them: the egress proxy adds them to each request.
@@ -532,7 +533,7 @@ is refused. It prints no secret; exit status 0 means every check passed.
 
 | Message (in the chat or the host log) | Meaning |
 |---|---|
-| this runtime uses the model gateway '`X`', which this host doesn't offer | The agent's runtime names a gateway this host's operator didn't list. Bind the agent to a host that offers it, or add it to that host's `modelGateways`. |
+| this runtime uses the model gateway '`X`', which this host doesn't offer | The agent's runtime names a gateway this host's operator didn't list. Move the agent (**Runs on…**, or `ligus agents set <agent> --runs-on HOST`) to a host that offers it, or add it to this host's list (`modelGateways`, or `ligus gateway add`). |
 | this host sends model traffic only through its operator's model gateways | Exclusive mode: the runtime has no gateway and its endpoint isn't a listed gateway. Set the runtime's gateway, or set `modelGatewaysExclusive: false` (outside Kubernetes: `ligus gateway add NAME ... --not-exclusive`). |
 | this host's model gateways file is invalid, so every model turn is refused | The file changed while the host ran and the host can't use it. `ligus gateway list` shows why; fix it or `ligus gateway remove` the entry. |
 | the `<CLI>` CLI has no base-URL setting Ligus can point at a model gateway | pi, Antigravity and Copilot can't be pointed at a gateway. Use Claude Code (Anthropic-wire gateway), Codex, Aider or Hermes, or an HTTP model runtime. |

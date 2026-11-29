@@ -14,7 +14,7 @@ There are two ways in, and both reach the same router:
 |---|---|---|
 | **Direct** | plain HTTP to `LIGUS_SERVE_LISTEN` (default `127.0.0.1:8787`) | `Authorization: Bearer <token>`: the phones' token in `<data dir>/serve.token` (or `LIGUS_SERVE_TOKEN_FILE`), one for every direct-path phone, or the **operator token** in `<data dir>/serve.operator.token`. Both are 64 hex characters, created 0600 at first start, compared in constant time |
 | **Relay tunnel** | the phone's Noise session through the relay (`hive-tunnel/1`) | the phone's own paired key and `hpc1` credential. Any `Authorization` header is stripped. Each request re-checks that the phone isn't revoked |
-| **Provisional tunnel** (0.1.1) | a Noise session through the relay for a phone that isn't certified yet (`relay-tunnel.md` §7.2.1, E3b) | the box's pairing secret and the phone's own device key, proved at enrollment. Reaches only the three [Add a phone](#phone-enroll) routes, for at most 5 minutes; everything else is 404 |
+| **Provisional tunnel** (0.1.1) | a Noise session through the relay for a phone that isn't certified yet (`relay-tunnel.md` §7.2.1) | the box's pairing secret and the phone's own device key, proved at enrollment. Reaches only the three [Add a phone](#phone-enroll) routes, for at most 5 minutes; everything else is 404 |
 
 - Only `GET /v1/health` answers without a token.
 - **Two bearer tokens.** `serve.token` goes to phones (in the pairing link,
@@ -246,7 +246,7 @@ request of the caller holding the most is dropped); at most 30 accepted per
 minute. A provisional connection may send at most 8 requests, all for its
 own device; at most 4 are open at once per box, and a fifth enrollment is
 closed with `4043 provisional_busy` (retry in a minute; the attempt counts
-against the pairing link). E3b is specified in
+against the pairing link). The provisional tunnel is specified in
 [`docs/relay-tunnel.md`](https://github.com/langstroth-ai/ligus/blob/main/docs/relay-tunnel.md)
 §7.2.1.
 
@@ -426,7 +426,7 @@ voter's account, so they never act as the person (see
 | `POST /v1/workspace-repos/rescan` | | Owner. Scan the repos dir and scan roots again |
 | `PUT /v1/chats/{id}/workspace-repo` | `{repoId \| null, baseBranch?}` | Contributor, owner. The chat's repository (a removed one is refused). The answer is the chat's `workspaceRepo` |
 
-**Owner** (repos review F12): the request comes from a phone certified to
+**Owner**: the request comes from a phone certified to
 the account of the Admin who admitted this box, over its own pairing, or
 with the operator token (`serve.operator.token`) on a box whose listener is
 loopback. The phones' `serve.token` never counts, on any listener. Anything

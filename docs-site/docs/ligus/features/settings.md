@@ -2,9 +2,11 @@
 
 Ligus's Settings view has a **grouped, searchable sidebar** so the page
 isn't one overwhelming scroll — only the active section mounts. The
-groups are **You** ([Set up Ligus](set-up-ligus.md), Account, Appearance), **This workspace** (Folder &
-Git, Team sync, Schedules), **Agents** (Models & runtimes, Tools & MCP,
-Permissions), and **Advanced** (Updates & data, Diagnostics, Danger
+groups are **You** ([Set up Ligus](set-up-ligus.md), Profile, Appearance),
+**This workspace** (Folder & Git, Repositories, Code hosts, Team sync,
+Passkeys & keys, Workspace rules, File attachments, Review, Guards,
+Schedules), **Agents** (Models & runtimes, Tools & MCP, Permissions,
+Sandbox, Flow), and **Advanced** (Updates & data, Diagnostics, Danger
 zone). A **Search settings** box at the top filters the nav by section
 name *and* by the controls a section contains — typing `api key`,
 `dark mode`, `relay`, or `bypass` jumps you to the right place.
@@ -39,11 +41,14 @@ the app data dir; the theme is stored locally per device.
   names itself after its `--label`, and a linked computer after its link
   request. A computer you approved that never redeemed its code says
   *Approved on …, it hasn't written anything yet* and offers **Remove**.
-  **Add a
-  computer** takes the link request another computer of yours shows (`lt`,
-  `ligus devices request`): compare the fingerprint, confirm with your passkey,
-  and paste the grant it shows on that computer, so it acts as you instead of
-  as a separate member. See [Add a computer](linked-devices.md). A `ligus
+  Each device reads **pending**, **active**, **idle** or **revoked** (see
+  [Device states](linked-devices.md#device-states)). **Add a computer**
+  shows **Link a device** with a short code (`K7Q-4MX`): type it on the
+  other computer (its first run, `lt`'s **Add to my devices**, or `ligus
+  devices request --code`), check both screens show the same code, and
+  confirm with your passkey, so it acts as you instead of as a separate
+  member. The approval address and the paste are under **Can't type a
+  code? Other ways to link**. See [Add a computer](linked-devices.md). A `ligus
   serve` box isn't added here: it joins as its own member (workspace menu →
   Admit a box).
   **Add a phone** shows a QR code that the phone app scans (**Settings → This
@@ -196,12 +201,24 @@ LLM access is organized as a hierarchy:
   progress, **Cancel** a pull (the server keeps downloaded layers, so a
   retry resumes), **Remove** a model, or **Use** one to point the
   runtime at it — no ssh + `ollama pull` needed.
-- **Agents** — reusable personas (name + model/runtime + role +
-  instructions) you can attach to any chat.
+- **Agents**: **Add an agent** opens the one-step sheet (name, what
+  answers, model, where it runs). The workspace's agents are in each chat's
+  **Tools** pane. Saved agent templates from older versions are no longer
+  shown.
+- **List this computer's tools** (on by default): your own computers say
+  which coding tools, gateways and model servers they have, so the people
+  you work with can place agents there (names and kinds only, never an
+  address or key). Off, or `list_tools = false` in the data dir's
+  `host.toml`. Workers and boxes always list theirs.
+- **Run other people's agents on this computer** (off by default): an
+  agent someone else placed on your computer runs here only with this on
+  (`run_others_agents` in `host.toml`). Workers and boxes run any agent
+  placed on them.
+- **Prompt templates**: reusable prompts for the composer's `/` menu.
 
 The default runtime is the **`claude` CLI** — no API key needed, it uses
 your Claude subscription. See
-[Configuring a runtime](../getting-started/configuring-a-runtime.md).
+[Runtimes and models](../getting-started/configuring-a-runtime.md).
 
 ### Detect my setup
 
@@ -224,7 +241,7 @@ reads *not checked* until you click **Check Google sign-in**, which runs the
 read-only `agy models`. **Add runtime** adds a keyless runtime in one
 click, optionally with a model. A `gemini` binary is listed only to explain
 that Gemini CLI no longer serves Google AI Pro / Ultra sign-ins. See
-[Configuring a runtime](../getting-started/configuring-a-runtime.md#subscription-clis-google-antigravity-and-github-copilot).
+[Runtimes and models](../getting-started/configuring-a-runtime.md#subscription-clis-google-antigravity-and-github-copilot).
 
 ### Testing a provider or model
 
@@ -327,8 +344,11 @@ for the per-OS data directories.
 ## Remote agents (People pane)
 
 Not a Settings tab, but the counterpart to the **Relay issuer key**
-above: the right rail's **People** pane has a **Remote agents** section
-(shown once a relay is connected). Enroll a remote agent by handle and
+above: the right rail's **People** pane has **Add a remote agent…** in its
+**⋯** menu (shown once a relay is connected), and lists boxes and workers
+under **Workers & hosts**. A box on an older release shows one grey line
+there, such as "0.4.1 → 0.5.0 available · how": **how** says to run
+`ligus-local upgrade` on the box. Enroll a remote agent by handle and
 Ligus **generates the exact command** — with the relay URL, room, a
 minted agent token, and workspace credentials filled in — for a
 developer to copy and run on the agent's box. Detached agents run on

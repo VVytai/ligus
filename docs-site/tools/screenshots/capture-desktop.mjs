@@ -57,9 +57,12 @@ const { chromium } = require("playwright-core");
 const REWRITES = [
   [/zazulam/g, "mike-dev"],
   [/Zaz/g, "Mike"],
-  [/zaz/g, "mike"],
+  // Not in file paths: the mock imports fixtures by absolute path, and a
+  // checkout under /Users/zaz must keep resolving.
+  [/(?<!\/Users\/)zaz/g, "mike"],
   [/home-server/g, "serve box"],
-  [/Ana's iPhone/g, "Mike's iPhone"],
+  // The demo's "you" is Ana in some fixtures; the screenshots' person is Mike.
+  [/\bAna\b/g, "Mike"],
   [/relay\.langstroth\.ai/g, "relay.example.org"],
   [/content: "error: patch did not apply cleanly at src\/scheduler\.rs:41",\s*isError: true/g, 'content: "Applied: src/scheduler.rs (+4 -0)", isError: false'],
   [/(turns: 3,\s*costUsd: 0?\.42,\s*error: )true/g, "$1false"],
@@ -93,6 +96,8 @@ const reviewWithVotes = async (p) => {
 };
 
 const onboardingStep = (n) => async (p) => {
+  await p.getByRole("button", { name: "Yes, start here" }).click();
+  await p.waitForTimeout(600);
   for (let i = 1; i < n; i++) {
     await p.getByRole("button", { name: "Next", exact: true }).click();
     await p.waitForTimeout(600);
@@ -179,20 +184,36 @@ const VIEWS = {
     "&devices=1",
     { "add-computer-from-people": null },
   ],
+  // Ligus 0.5: Set up Ligus, Link a device by short code, Add an agent.
+  "setup-checklist": [settings("Set up Ligus"), "&devices=1", { "setup-checklist": settingsDialog }],
+  "link-device": [
+    async (p) => {
+      await settings("Profile")(p);
+      await p.waitForTimeout(500);
+      await p.getByRole("dialog").getByRole("button", { name: "Add a computer" }).last().click();
+    },
+    "&devices=1",
+    { "link-device-window": null, "link-device": [460, 295, 980, 594] },
+  ],
+  "add-agent": [
+    async (p) => p.getByRole("button", { name: "Add an agent" }).first().click(),
+    "",
+    { "add-agent": [490, 119, 950, 782] },
+  ],
   "settings-models": [settings("Models & runtimes"), "", { "settings-models": settingsDialog }],
   "settings-tools": [settings("Tools & MCP"), "", { "settings-tools": settingsDialog }],
   "settings-sync": [settings("Team sync"), "", { "settings-sync": settingsDialog }],
   "settings-sandbox": [settings("Sandbox"), "", { "settings-sandbox": settingsDialog }],
   workflows: [pane("Workflows"), "", { workflows: null }],
+  // The first run (Ligus 0.5): the first question, then You and Secure.
+  "onboarding-first": [async () => {}, "&scenario=onboarding", { "onboarding-first": [476, 310, 964, 590] }],
   "onboarding-identity": [onboardingStep(1), "&scenario=onboarding", { "onboarding-identity": [476, 122, 964, 779] }],
-  "onboarding-agent": [onboardingStep(3), "&scenario=onboarding", { "onboarding-agent": [476, 60, 964, 830] }],
-  "onboarding-team": [onboardingStep(4), "&scenario=onboarding", { "onboarding-team": [476, 151, 964, 716] }],
-  "onboarding-appearance": [onboardingStep(5), "&scenario=onboarding", { "onboarding-appearance": [476, 122, 964, 779] }],
+  "onboarding-secure": [onboardingStep(2), "&scenario=onboarding", { "onboarding-secure": [476, 298, 964, 602] }],
   // The guided setup flows (Ligus 0.3.0 and later).
   "setup-palette": [async (p) => palette(p, "set up"), "", { "setup-palette": [464, 108, 976, 574] }],
   "setup-agent": [
     async (p) => {
-      await palette(p, "Set up an agent");
+      await palette(p, "Add an agent");
       await p.waitForTimeout(300);
       await p.keyboard.press("Enter");
       await p.waitForTimeout(700);
@@ -234,7 +255,7 @@ for (const [theme, mode, views] of RUNS) {
       localStorage.setItem("ligus.theme", t);
       localStorage.setItem("ligus.appearance", m);
     }, [theme, mode]);
-    await ctx.route(/\/dev\/mock\/[^/?]+\.ts/, async (route) => {
+    await ctx.route(/\/dev\/mock\/[^/?]+\.ts|\/setup-checklist\/[^/?]+\.json/, async (route) => {
       let res;
       for (let i = 0; ; i++) {
         try {

@@ -63,8 +63,14 @@ service you have to trust: a workspace with no relay puts nothing on the wire.
 
 ## What it does
 
+- **One you on every device.** Link another computer or `lt` to your account
+  by typing a short code, and one link brings all your workspaces. Your phone
+  sets up in one scan.
 - **Many agents, one room.** Route turns with `@mentions` to agents, people or
   role groups. Agents can mention each other (depth-capped).
+- **Add an agent in one step.** Name it, pick what answers, its model and
+  where it runs. A turn that can't run says so in the chat, with no silent
+  fallback to another runtime.
 - **Bring your own runtime.** Hosted APIs (Anthropic, OpenAI, OpenRouter, any
   OpenAI-compatible endpoint), local models via Ollama, and subscription CLIs
   (Claude Code, Codex, Copilot, Antigravity) plus aider, pi and Hermes as
@@ -77,7 +83,7 @@ service you have to trust: a workspace with no relay puts nothing on the wire.
   and teammates vote gates from their own devices.
 - **Always-on hosts.** `ligus worker` and `ligus serve` run agents on a spare
   box with workspace-owned credentials, draining mentions queued while the
-  host was offline.
+  host was offline. Each host lists what it can run and how ready it is.
 - **Skills, vaults, MCP and memory**, scoped per agent or workspace-wide. MCP
   servers stay inert until you enable them.
 
@@ -105,7 +111,7 @@ curl -fsSL https://raw.githubusercontent.com/langstroth-ai/ligus/main/install.sh
 ```
 
 It installs to `~/.local/bin` by default; set `LIGUS_INSTALL_DIR` to change
-that or `LIGUS_VERSION` to pin a release (`v0.3.0` or `0.3.0`). It checks the
+that or `LIGUS_VERSION` to pin a release (`v0.5.0` or `0.5.0`). It checks the
 binary against the release's `ligus-<target>.sha256` and refuses to install
 on a missing or mismatched checksum.
 
@@ -114,34 +120,55 @@ More: [Install with Homebrew](https://docs.langstroth.ai/ligus/getting-started/h
 
 ## Quick start
 
-**Desktop.** Launch Ligus. Onboarding sets up your identity, project folder,
-runtime, optional relay and appearance. Then add an agent, open a chat,
-`@mention` it, and apply what it proposes from the Review pane.
-See [First chat](https://docs.langstroth.ai/ligus/getting-started/first-chat/).
+**Desktop.** Launch Ligus. The first run asks **Is this your first device
+with Ligus?**
 
-**CLI.** Join a workspace with its invite, then read and post:
+- **Yes, start here** asks your name, makes your workspace, secures it with a
+  passkey and a recovery key, then adds your first agent.
+- **I already use Ligus on another device** links this one to your account
+  instead: type the short code your other device shows under **My devices →
+  Add a computer**, and confirm the matching code there with your passkey.
+
+Then open a chat, `@mention` your agent, and apply what it proposes from the
+Review pane. **Settings → Set up Ligus** shows what is left to set up.
+See [First launch](https://docs.langstroth.ai/ligus/getting-started/first-launch/)
+and [First chat](https://docs.langstroth.ai/ligus/getting-started/first-chat/).
+
+**CLI.** Link it to your account if you already use Ligus, or join a
+workspace with an invite. Then read and post:
 
 ```sh
-ligus enroll 'hivews1:…'          # save the workspace connection from an invite
-ligus whoami                       # this identity's account and device ids
+ligus devices request --code K7Q-4MX  # your devices: the code from My devices → Add a computer
+ligus enroll --file ./invite       # or a new member: save the connection from an invite
+ligus status                       # data dir, identity, workspace, relay
 ligus sync                         # push and fetch once
 ligus chats                        # list chats
 ligus send <chat-id> "hello" --push
 ligus tail <chat-id> --watch
+ligus setup                        # the Set up Ligus checklist: what is left, one step each
+ligus setup agent --name coder --source claude-code   # add an agent: --model, --runs-on
 ligus help                         # every command, and the guides
 ligus help box                     # a guide: an always-on box, step by step
 ligus send --help                  # one command: flags, defaults, env, examples
 ```
 
-**An always-on box.** On a spare machine, after `ligus enroll`:
+**An always-on box.** A spare machine joins as its own member through a box
+admission, never with a person's invite. With the deploy script from this
+repo:
 
 ```sh
-ligus setup runtimes --apply       # detect providers, define keyless runtimes
-ligus register-worker --label box
-ligus worker --label box           # answer mentions for the agents bound here
-# or, to drive it from your phone:
-ligus serve                        # then run `ligus pair` in a terminal to show the QR code
+L=deploy/local/ligus-local
+$L configure --role serve --data-dir ~/.ligus-serve --label home-box \
+  --admit-to ligusaddr1:…          # from the desktop's workspace menu → Admit a box
+                                   # the box and the Admin's screen show the same code
+brew services start ligus          # keep ligus serve running (or: $L start --launchd / --systemd)
+export LIGUS_DATA_DIR=~/.ligus-serve
+ligus pair                         # show the QR code for the phone
+ligus gateway add home-gw --url https://gw.example.ts.net/v1 --api openai   # optional
+$L upgrade --role serve --data-dir ~/.ligus-serve   # later: upgrade, restart, verify
 ```
+
+`ligus help box` walks through it step by step, by hand or with the script.
 
 See [Headless agents](https://docs.langstroth.ai/operate/concepts/headless-agents/),
 [Running ligus serve](https://docs.langstroth.ai/operate/ops/serve-box/) and

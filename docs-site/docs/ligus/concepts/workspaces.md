@@ -26,10 +26,12 @@ Account ──── Device ──── Ligus instance
 
 - **Account** — a human (Alice). Stable identity, persists across devices.
 - **Device** — a single machine (Alice's MacBook). Has its own Ed25519
-  signing key, stored as a file seed in the app data dir (`keys/`) — see
-  [Identity & devices](identity.md).
+  signing key, kept in the OS secret store; see
+  [Identity & devices](identity.md#key-storage).
 - **Ligus instance** — the running app + its config.
-- **Workspace** — a folder; one workspace per `ligus.config.toml`.
+- **Workspace** — a folder; one workspace per `ligus.config.toml`. Each
+  workspace has a rules version that every device enforces; new workspaces
+  start on rules 4 (see [Workspace rules](../features/workspace-rules.md)).
 - **Chat** — a conversation; many per workspace.
 
 ## The event log

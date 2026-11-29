@@ -1,7 +1,7 @@
 # Recapturing the screenshots
 
 The screenshots are captured by scripts, not by hand, from tagged releases
-(currently **Ligus v0.3.0** and **lt v0.3.0**), on demo data. Recapturing is
+(currently **Ligus v0.5.0** and **lt v0.5.0**), on demo data. Recapturing is
 one command per app; the output overwrites the files in this folder with the
 names listed in [`README.md`](README.md).
 
@@ -12,7 +12,7 @@ The desktop app's web UI runs in a browser against its fixture backend
 starts the mock server itself:
 
 ```bash
-git worktree add ../ligus-v0.3.0 v0.3.0 && cd ../ligus-v0.3.0
+git worktree add ../ligus-v0.5.0 v0.5.0 && cd ../ligus-v0.5.0
 (cd web && bun install)
 node docs-site/tools/screenshots/capture-desktop.mjs --out /tmp/ligus-shots
 cp /tmp/ligus-shots/png/desktop-*-light.png /tmp/ligus-shots/png/desktop-*-dark.png docs-site/docs/ligus/images/
@@ -32,7 +32,7 @@ backend; the script lives in the ligus-term repository:
 
 ```bash
 git clone https://github.com/langstroth-ai/ligus-term && cd ligus-term
-git checkout v0.3.0
+git checkout v0.5.0
 scripts/capture-screenshots.sh /tmp/lt-shots   # every view, Pollen light and dark: SVG, PNG, WebP
 cp /tmp/lt-shots/png/lt-chats-light.png /tmp/lt-shots/png/lt-chats-dark.png docs-site/docs/ligus/images/
 ```

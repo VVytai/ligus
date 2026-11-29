@@ -4,8 +4,8 @@ Ligus distinguishes three layers of identity:
 
 | Layer    | Stable? | Where it lives                                            |
 |----------|---------|-----------------------------------------------------------|
-| Account  | yes     | public records as JSON in the app data dir; private seed in `keys/` |
-| Device   | yes per device | public in the device roster; private Ed25519 seed in `keys/` |
+| Account  | yes     | public records as JSON in the app data dir; private seed in the OS secret store |
+| Device   | yes per device | public in the device roster; private Ed25519 seed in the OS secret store |
 | Workspace member | per workspace | the SQLite event store, as `memberAdded` events |
 
 The app data directory is `ai.ligus.desktop` (e.g. on macOS
@@ -23,8 +23,12 @@ public (not a GitHub or other forge id, not an email, not a handle), and it
 never changes after first launch. More devices join your account from
 Settings → Profile → **My devices**: **Add a phone**, and **Add a computer**
 for a second computer (see [Add a computer](../features/linked-devices.md)),
-never by signing in somewhere. Your account key stays on the desktop that made
-it; a linked computer acts as you without it.
+never by signing in somewhere. A new computer types the short code your
+desktop shows, and one link adds it to every workspace your desktop can add
+it to. Your account key stays on the desktop that made it; a linked computer
+acts as you without it. When something there needs your passkey, it sends
+the change to your desktop or phone to confirm (see
+[Steps that need your passkey](../features/linked-devices.md#passkey-hand-off)).
 
 ## Profile
 

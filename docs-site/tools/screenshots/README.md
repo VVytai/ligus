@@ -6,7 +6,7 @@ langstroth.ai and the READMEs. Run it from the root of a checkout of the
 release you are documenting:
 
 ```bash
-git worktree add ../ligus-v0.3.0 v0.3.0 && cd ../ligus-v0.3.0
+git worktree add ../ligus-v0.5.0 v0.5.0 && cd ../ligus-v0.5.0
 (cd web && bun install)
 node docs-site/tools/screenshots/capture-desktop.mjs --out /tmp/ligus-shots
 ```
@@ -34,5 +34,5 @@ script) so no shot shows a real person, account or machine, and one failed
 tool call in the hero shows as succeeded. Look at every image before you
 commit it.
 
-The current images were captured from Ligus v0.3.0. lt's screenshots come
+The current images were captured from Ligus v0.5.0. lt's screenshots come
 from `scripts/capture-screenshots.sh` in langstroth-ai/ligus-term.
