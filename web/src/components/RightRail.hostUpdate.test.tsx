@@ -5,7 +5,7 @@ import type { WorkspaceHostDto } from "@/bindings/WorkspaceHostDto";
 
 vi.mock("@/lib/ipc", () => ({ openExternal: vi.fn(async () => {}) }));
 
-import { HostRow, HOST_UPGRADE_HOW } from "./RightRail";
+import { BoxRow, HOST_UPGRADE_HOW } from "./RightRail";
 
 const host = (over: Partial<WorkspaceHostDto> = {}): WorkspaceHostDto => ({
   id: "h1",
@@ -26,7 +26,7 @@ const host = (over: Partial<WorkspaceHostDto> = {}): WorkspaceHostDto => ({
 const row = (h: WorkspaceHostDto) =>
   render(
     <ul>
-      <HostRow host={h} />
+      <BoxRow box={{ key: h.id, label: h.label, host: h, runs: [] }} />
     </ul>,
   );
 
@@ -45,8 +45,8 @@ describe("Update available on a box row", () => {
     expect(HOST_UPGRADE_HOW).toMatch(/never upgrades a box on its own/);
   });
 
-  it("says nothing when the box is current, unreported, or a desktop", () => {
-    for (const h of [host({ upgradeTo: "" }), host({ build: "" }), host({ kind: "device" })]) {
+  it("says nothing when the box is current or unreported", () => {
+    for (const h of [host({ upgradeTo: "" }), host({ build: "" })]) {
       const { unmount } = row(h);
       expect(screen.queryByTestId("host-update")).toBeNull();
       unmount();

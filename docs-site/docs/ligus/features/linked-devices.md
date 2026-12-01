@@ -369,8 +369,8 @@ key.
 
 If you joined a workspace from `lt` (or the `ligus` CLI) with an invite, that
 computer is a **separate member**: People lists it next to you (for example
-"Alex" from the desktop and "Alex (lt)" from `lt`), and Workers & hosts lists
-its host ("lt on studio-mini"). To make it one of your devices and leave one
+"Alex" from the desktop and "Alex (lt)" from `lt`), with its host ("lt on
+studio-mini") nested under it. To make it one of your devices and leave one
 "you":
 
 1. **On the desktop**, find it: in **People**, a member that looks like you on
@@ -422,8 +422,8 @@ already on the workspace log and from presence (nothing new is written):
 - **Revoked**: see below.
 
 **Remove** on a Pending or Idle device is a revocation, confirmed with your
-passkey: every member stops accepting what it writes. **Workers & hosts** in
-People shows a host idle for 30 days grey, as **idle**.
+passkey: every member stops accepting what it writes. **People** shows a
+device or box idle for 30 days with a hollow dot, and a box as **idle**.
 
 A phone gets its name when it is added: the one it chose, or **Phone ·
 added 24 Nov** when it chose none. The name syncs, so every desktop and box

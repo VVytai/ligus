@@ -4,6 +4,21 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
+## 0.6.0 (upcoming)
+
+### Changed
+
+- **People shows one members list, grouped by owner.** **You** has your
+  name and role as your profile shows it, with your devices nested under
+  it, each with a status dot and "runs @agent" when agents run there.
+  **Boxes** lists each box once ("home-server · online · offers rdna"),
+  with its role in its **⋯** menu, and **Other people** has each person
+  with their devices. The separate Workers & hosts list and the
+  "device", "worker" and "service" tags are gone, and the relay
+  membership note is a **?** by the title, shown only in a team on a
+  relay that doesn't check membership. See
+  [Right rail](../features/right-rail.md).
+
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one
