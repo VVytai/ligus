@@ -18,7 +18,9 @@ use std::collections::BTreeMap;
 
 use ligus_runtime::vm::{self, Readiness, RunIn};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
+#[cfg(target_os = "macos")]
+use tauri::Manager;
 
 use crate::AppState;
 
