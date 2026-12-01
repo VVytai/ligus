@@ -38,13 +38,13 @@ changes workspace settings.
 | `ligus_propose_workflow` | `definition` | A workflow, validated now and added only when a person approves it |
 | `ligus_open_alternatives` | `question`, `body?`, `taskClass?`, `agentQuorum?`, `options[2..6]` | A [proposal set](../features/proposal-sets.md). `agentQuorum` can only raise the default |
 | `ligus_assess` | `setId`, `alternative`, `score 0-100`, `rationale` | A scout's assessment |
-| `ligus_handoff` | `to`, `keyFiles?`, `decisions?`, `ruledOut?`, `notes?` | A hand-off card with a context parcel. **The receiving agent's turn starts right away**, on whatever host runs it. A hand-off to a person notifies them |
-| `ligus_mark` / `ligus_unmark` | `kind: claim\|lock\|review`, `path`, `lines?`, `note?` / `id?\|path?\|kind?` | Workspace marks (an agent clears only its own) |
+| `ligus_handoff` | `to`, `keyFiles?`, `decisions?`, `ruledOut?`, `notes?` | A hand-off with hand-off notes. **The receiving agent's turn starts right away**, on whatever host runs it. A hand-off to a person notifies them |
+| `ligus_mark` / `ligus_unmark` | `kind: claim\|lock\|review`, `path`, `lines?`, `note?` / `id?\|path?\|kind?` | [Working notes](../features/working-notes.md): `claim` is Working on, `lock` is Don't touch, `review` is Please review (an agent clears only its own) |
 | `ligus_react` | `messageId?`, `emoji` | A reaction |
 | `ligus_list_chats` | `channel?`, `limit ≤ 50` | The workspace's chats |
 | `ligus_read_chat` | `chatId?`, `sinceMessageId?`, `limit ≤ 100` | Messages from **any chat in the workspace** whose egress is no stricter than this one's |
 | `ligus_read_proposals` | `chatId?`, `status?`, `setId?`, `archived?` | Proposals in the inbox; `archived: true` adds archived ones and ones hidden on this device |
-| `ligus_read_board` | | Marks, hand-offs and open questions |
+| `ligus_read_board` | | Working notes, hand-offs and open questions |
 | `ligus_ask_person` | `question ≤ 500`, `options` (2 to 5, each ≤ 60) or `yesNo`, `allowText?`, `to?: requester\|<member id>`, `timeoutSecs 10-3600` | A [decision card](#asks) for one person: by default the one who started this turn. **The turn pauses** until they answer, say Not now, or the timeout passes |
 | `ligus_ask_room` | as `ligus_ask_person`, with `minRole?: contributor\|admin\|owner` and `quorum? 1-5` instead of `to` | A decision card for anyone at or above `minRole`, or a quorum of them who must pick the same option |
 | `ligus_ask_human` | `question`, `options? ≤ 6`, `timeoutSecs ≤ 3600` | The older question tool, unchanged: anyone at Contributor or above answers, the first answer wins (else `{"error":"no_answer"}`). Prefer the two above |

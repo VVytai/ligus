@@ -20,6 +20,7 @@ what's left over, and nothing is removed until you confirm it.
 ✓ Box          box-1 · 0.4.1 (0.5.0 out)                                  How to upgrade
 ✓ Agents       @coder on box-1 · @reviewer on your devices
 ✓ Workspace    Team · rules 3 · Upgrade available                         Upgrade
+• Workspace home  This device starts chats from dev; home uses main       Review
 • Clean up     1 member who asked to leave · 1 device never finished      Clean up
 ```
 
@@ -33,6 +34,7 @@ what's left over, and nothing is removed until you confirm it.
 | **Box** | the workspace's always-on boxes and workers, their release, a newer one when there is one, and offline | **Add a box** (optional), **How to upgrade** when a newer release is out: run `ligus-local upgrade` on the box. Nothing upgrades a box on its own |
 | **Agents** | each agent and where it answers: a host's name, "your devices", or a teammate's devices; why one doesn't answer ("offline", "host removed") | **Add an agent** when there are none, **Review** when none of them would answer now |
 | **Workspace** | the workspace's name and its rules version | **Upgrade** for Owners when this build supports a newer rules version (Settings > Passkeys & keys) |
+| **Workspace home** | shown only when this device's relay or base branch differs from the workspace home an Admin published, and how | **Review** opens Settings → Folder & Git → **Workspace home**, where an Admin can also publish this device's setup as home |
 | **Clean up** | how many leftovers there are, by kind | **Clean up** |
 
 The marks:

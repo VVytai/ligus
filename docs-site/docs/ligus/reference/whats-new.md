@@ -4,6 +4,42 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
+## 0.6.0 (unreleased)
+
+### Changed
+
+- **Flow is spread into the places you already look.** The Flow pane and
+  its settings page are gone; an old link to either opens Review.
+  Hand-offs are one quiet line under the message ("→ @scout · test ·
+  2 files · tests passed · notes ▸"). The top of **Review** says when
+  changes back up, with a one-click **Ask reviewers**, and lists
+  **Unassigned work** (failing tests and Please review notes) to hand to an
+  agent from its **⋯**. Marks are now **Working on**, **Don't touch** and
+  **Please review** notes, shown as a dot on the file in the file tree and
+  editor tab, as a line in their chat, and under Review. Path zones are
+  **Review rules by path** in Settings → Workspace rules. The queue limit
+  and **Ask agents to finish open work first when the queue is full** are
+  in Settings → Review. The workspace home is in Settings → Folder & Git,
+  and Set up Ligus shows a row when this device's relay or base branch
+  differs from it. A full review queue no longer posts a note in the chat.
+  See [Review: what waits for you](../features/approvals.md),
+  [Working notes](../features/working-notes.md) and
+  [Where Flow went](../features/flow.md).
+- **Automatic assignment is an experiment, off by default.** Picking an
+  agent for a message that names nobody (once "routing", with its shadow
+  mode) is under **Settings → Experimental**, off for everyone, and records
+  nothing while off. When on, each reply it picked says so, and its
+  reports show there. See
+  [Experimental: automatic assignment](../features/experimental-assignment.md).
+- **Hand-off notes and working notes reach agents wherever they run**,
+  including workers and `ligus serve`, and worktree reuse is always on
+  there too (no setting).
+
+### Removed
+
+- **Take queued stages when idle.** Use **Run here this time** on a queued
+  turn instead.
+
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one

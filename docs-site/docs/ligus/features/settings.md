@@ -6,8 +6,8 @@ groups are **You** ([Set up Ligus](set-up-ligus.md), Profile, Appearance),
 **This workspace** (Folder & Git, Repositories, Code hosts, Team sync,
 Passkeys & keys, Workspace rules, File attachments, Review, Guards,
 Schedules), **Agents** (Models & runtimes, Tools & MCP, Permissions,
-Sandbox, Flow), and **Advanced** (Updates & data, Diagnostics, Danger
-zone). A **Search settings** box at the top filters the nav by section
+Sandbox), and **Advanced** (Updates & data, Diagnostics, Experimental,
+Danger zone). A **Search settings** box at the top filters the nav by section
 name *and* by the controls a section contains — typing `api key`,
 `dark mode`, `relay`, or `bypass` jumps you to the right place.
 
@@ -96,6 +96,12 @@ typing/pasting a path. The section also shows a one-line git status
 (current **branch** + **changed-file count**) and an **Open in editor**
 shortcut.
 
+**Workspace home** below it shows the relay and base branch an Admin
+published as the workspace's home, and where this device differs (then
+[Set up Ligus](set-up-ligus.md#the-rows) shows a row too). An Admin
+publishes this device's setup as home from there; it shares the relay
+address and branch name, never a token or passphrase.
+
 The folder link is **per workspace and local to this device** — it's
 never synced, so teammates in the same workspace each point it at their
 own clone. Switching workspaces switches the folder the editor/terminal/
@@ -160,7 +166,9 @@ What every device accepts on this workspace. Below rules 4 the Owner sees
 count; members with no account; model server addresses kept on the
 workspace), **What changes** behind a disclosure, and one button that asks
 for the passkey once and can't be undone. On rules 4, agents that still name
-a runtime are listed with **Pin**. See [Workspace rules](workspace-rules.md).
+a runtime are listed with **Pin**. Below that, on any rules version,
+**Review rules by path**: Stricter review or Lighter review for a folder,
+file or glob. See [Workspace rules](workspace-rules.md).
 
 ## Schedules
 
@@ -300,22 +308,28 @@ type** (Claude Code is not the only agent that edits files):
   **enabled** on the Tools & MCP tab — an installed-but-disabled server
   is inert, so nothing runs until you turn it on.
 
-## Flow
+<a id="flow"></a>
 
-Per-device settings for [Flow](flow.md):
+## Review and experimental options
 
-- **Routing**: route un-addressed messages **Off**, in **Shadow** (the
-  default: log what the router would pick, the primary still answers) or
-  **Live**; the outcome half-life; the cool-down after a failure (15 min,
-  0 = never); the exploration share bounds (5–30 %).
-- **Review queue**: the queue limit (5) and long-wait threshold (2 h); the
-  stop-upstream note (**On**, **A/B** in half the chats, or **Off**); **Ask
-  more reviewers** and **Take queued stages when idle** (both off by
-  default).
-- **Task board**: let agents pick up work on their own (off by default).
-- **Workspace marks**: show marks in agent context (on).
-- **Worktrees**: reuse turn worktrees (on).
-- **Hand-offs**: hand-off cards and context parcels (on).
+Per-device choices (workers and `ligus serve` use the defaults):
+
+- **Settings → Review → When reviews back up**: the queue limit (5) that
+  shows a line at the top of Review, and **Ask agents to finish open work
+  first when the queue is full** (on). The long-wait time (2 h) is under
+  **More options**. See [When reviews back up](approvals.md#when-reviews-back-up).
+- **Settings → Review → Working notes**: **Show working notes to agents**
+  (on). See [Working notes](working-notes.md).
+- **Settings → Experimental → Automatic assignment** (off). See
+  [Experimental: automatic assignment](experimental-assignment.md).
+
+A workspace setting, not a device one: **Settings → Workspace rules →
+Review rules by path** (Admins change it). See
+[Review rules by path](workspace-rules.md#review-rules-by-path). The
+workspace home is in **Settings → Folder & Git**.
+
+Hand-offs are always recorded, and worktree reuse is always on: neither has
+a setting any more.
 
 ## Updates & data
 
