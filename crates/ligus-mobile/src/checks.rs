@@ -222,3 +222,32 @@ pub fn check_assertion_locally(
     let k = PasskeyKey { alg: key.alg, public_key: key.public_key, recovery: false };
     verify_get(&a, &k, &challenge, &policy).map_err(|e| CoreError::refused(e.0))
 }
+
+/// A checked phone label (`deviceLabelSet`): its event, its log and lamport.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CheckedLabel {
+    pub event_id: String,
+    pub session_id: String,
+    pub lamport: u64,
+}
+
+/// Check the box's draft of this phone's own name (`POST /v1/phone-label/prepare`):
+/// exactly `deviceLabelSet` naming this phone under its person as `label`,
+/// on the workspace config log, with no presence.
+#[uniffi::export]
+pub fn check_phone_label(preimage: Vec<u8>, workspace_id: String, phone_device_id: String, account_id: String, label: String) -> CoreResult<CheckedLabel> {
+    let workspace = uuid_arg("workspace id", &workspace_id)?;
+    let event = ligus_core::phone_action::check_phone_label_preimage(
+        &preimage,
+        workspace,
+        uuid_arg("phone device id", &phone_device_id)?,
+        uuid_arg("account id", &account_id)?,
+        &label,
+    )
+    .map_err(CoreError::refused)?;
+    Ok(CheckedLabel {
+        event_id: event.to_string(),
+        session_id: ligus_core::workspace_config_session_id(workspace).to_string(),
+        lamport: checked_lamport(&preimage),
+    })
+}
