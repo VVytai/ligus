@@ -4,6 +4,20 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
+## 0.6.0
+
+### Changed
+
+- **Dearth mode is now Guarded mode.** Same switch, plainer name: Settings →
+  Guards shows a **Guarded mode · Off** card with one **Turn on** button and
+  the effects as a short list, dimming any that doesn't apply right now (the
+  two-Admin rule in a workspace with one Admin). The banner reads **Guarded
+  mode is on**, on the desktop and the phone, and refusals that used to say the workspace was "in lockdown"
+  now say Guarded mode is on, so they no longer read like a
+  [chat lockdown](../features/guards.md#chat-lockdown). Settings, events and
+  `LIGUS_*` names don't change. See
+  [Guarded mode](../features/guards.md#guarded-mode).
+
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one

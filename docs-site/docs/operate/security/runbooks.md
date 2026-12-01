@@ -396,5 +396,5 @@ host id with the new one in `LANGSTROTH_RELAY_TUNNEL_HOSTS`.
 
 - Check each device's guard log (the `guard_signals` table in `ligus.db`) for
   ingest rejections around the time of the incident.
-- Consider turning on [dearth mode](../../ligus/features/guards.md#dearth-mode) while
+- Consider turning on [Guarded mode](../../ligus/features/guards.md#guarded-mode) while
   you clean up: new members and devices then need two Admins.

@@ -17,7 +17,7 @@ export function CliUserConfigPanel() {
   return (
     <Section
       title="Your own agent setup"
-      info="Claude Code turns get only what Ligus gives them: Ligus's tools, the chat's MCP servers and the built-in file, shell and web tools. Turn this on to also load your own Claude Code settings, hooks, plugins and skills in this workspace. Cloud routines, scheduled tasks, background monitors and push notifications stay off either way, and this is ignored while a chat is locked down or the workspace is in dearth mode."
+      info="Claude Code turns get only what Ligus gives them: Ligus's tools, the chat's MCP servers and the built-in file, shell and web tools. Turn this on to also load your own Claude Code settings, hooks, plugins and skills in this workspace. Cloud routines, scheduled tasks, background monitors and push notifications stay off either way, and this is ignored while a chat is locked down or Guarded mode is on."
     >
       <Hint>If on, your hooks and plugins run inside the turn&apos;s sandbox.</Hint>
       {q.isError && <ErrorState text="Couldn't load this setting." onRetry={() => void q.refetch()} />}

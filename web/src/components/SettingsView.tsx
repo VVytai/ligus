@@ -88,7 +88,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: "rules", label: "Workspace rules", icon: <IconLock size={16} />, keywords: ["rules", "rules 4", "upgrade", "read-only", "readiness", "older devices", "pin", "model choice", "workspace"] },
       { id: "attachments", label: "File attachments", icon: <IconFile size={16} />, keywords: ["attachment", "file", "upload", "share", "quarantine", "blocklist", "hash", "malware", "scan", "policy"] },
       { id: "review", label: "Review", icon: <IconFile size={16} />, keywords: ["proposals", "archive", "auto-archive", "archived", "settled", "inbox", "dismiss"] },
-      { id: "guards", label: "Guards", icon: <IconLock size={16} />, keywords: ["dearth", "security", "lockdown", "entrance", "approval", "throttle", "lease", "sandbox", "egress", "network", "preset", "registries", "npm", "connectors"] },
+      { id: "guards", label: "Guards", icon: <IconLock size={16} />, keywords: ["guarded", "dearth", "security", "lockdown", "entrance", "approval", "throttle", "lease", "sandbox", "egress", "network", "preset", "registries", "npm", "connectors"] },
       { id: "schedules", label: "Schedules", icon: <IconActivity size={16} />, keywords: ["cron", "recurring", "timer", "automation"] },
     ],
   },

@@ -516,10 +516,10 @@ async fn the_duplicate_member_moves_to_a_linked_device() {
     let forged = LinkRequest::new(&new_key, &ka.public_key_bytes(), "lt", now_ms(), Some((stored.account.id, &ligus_core::crypto::SigningKeypair::generate().unwrap())));
     assert!(mac.svc.preview_computer_link(ws, &forged).unwrap().previous_member.is_none());
 
-    // Lockdown refuses.
+    // Guarded mode refuses, and says so (not "lockdown": that's a chat's).
     mac.svc.set_dearth_mode(ws, dearth(true)).unwrap();
     let err = mac.svc.issue_computer_link(ws, &req, &mac.conn(room), now_ms()).unwrap_err().to_string();
-    assert!(err.contains("lockdown"), "{err}");
+    assert!(err.contains("Guarded mode is on") && !err.contains("lockdown"), "{err}");
     mac.svc.set_dearth_mode(ws, dearth(false)).unwrap();
 
     let grant = mac.svc.issue_computer_link(ws, &req, &mac.conn(room), now_ms()).unwrap();

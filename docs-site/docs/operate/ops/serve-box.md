@@ -168,7 +168,7 @@ box's device key on the same presence channel. If a second `ligus serve` box
 serves the same workspace, it leaves the role to the first while that one
 beats, and takes it over (with a higher lease epoch) only after the holder has
 been silent for two lease periods (three minutes). `GET /v1/guards` reports
-the current holder and epoch, along with dearth mode and locked chats. See
+the current holder and epoch, along with Guarded mode and locked chats. See
 [Workspace guards](../../ligus/features/guards.md).
 
 ### What the phone reads from the box (0.1)
@@ -176,7 +176,7 @@ the current holder and epoch, along with dearth mode and locked chats. See
 | Endpoint | What |
 |---|---|
 | `GET /v1/proposal-sets`, `GET /v1/proposal-sets/{id}`, `GET /v1/chats/{id}/proposal-sets` | Proposal sets with standings, posted assessments and pre-flight results (read-only; a vote on an alternative is the `vote` [phone action](../reference/serve-api.md#phone-actions)) |
-| `GET /v1/guards` | Dearth mode, locked chats, the coordinator, and whether this box's identity may clear a lockdown |
+| `GET /v1/guards` | Guarded mode, locked chats, the coordinator, and whether this box's identity may clear a lockdown |
 | `POST /v1/chats/{id}/lockdown/clear` | Gone (410): the phone clears a lockdown with the `clearLockdown` [phone action](../reference/serve-api.md#phone-actions) and your passkey |
 | `GET /v1/flow` | Board, review queue and alert, marks, routing summary |
 | `GET /v1/chats/{id}/handoffs` | A chat's hand-off cards |

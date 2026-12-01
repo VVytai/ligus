@@ -2,36 +2,52 @@
 
 Ligus keeps a workspace inside safe bounds with a few guards that work the
 same whatever runtime your agents use. You find them in **Settings → Guards**.
-The names come from beekeeping: a colony posts more guards and narrows its
-entrance in a dearth.
 
-## Dearth mode
+<a id="dearth-mode"></a>
 
-Dearth mode is a workspace-wide **tight entrance** for hostile periods: an
+## Guarded mode {#guarded-mode}
+
+Guarded mode is a workspace-wide **tight entrance** for a risky stretch: an
 invite link that leaked, an untrusted repository being processed, a new worker
-host you're not sure of yet. An Admin or Owner switches it on with a short
-reason; every member then sees a banner at the top of the window until it is
-switched off. When a chat's lockdown needs that banner, dearth mode shows in
-the status bar instead: the window never stacks more than one banner.
+host you're not sure of yet. An Admin or Owner turns it on with **Turn on** on
+the **Guarded mode · Off** card, with a short reason if they like; every
+member then sees a **Guarded mode is on** banner at the top of the window
+until it is turned off. When a chat's lockdown needs that banner, Guarded mode
+shows in the status bar instead: the window never stacks more than one
+banner.
+
+It is not the same as a [chat lockdown](#chat-lockdown): an Admin chooses
+Guarded mode for the whole workspace, while a lockdown switches on by itself,
+for one chat, when an agent turn there shows a sign of trouble.
+
+!!! note "Why "guarded""
+    The name comes from the hive. When nectar runs short (beekeepers call it a
+    *dearth*), robbing gets common, so a colony turns defensive: more guard
+    bees stand at its entrance and check every bee that tries to come in.
+    Guarded mode does the same for a workspace. Older versions of Ligus called
+    it *dearth mode*, and that is still its name in code, settings, events and
+    `LIGUS_*` variables.
 
 While it is on:
 
 - **New members need two Admins.** Joining with an invite on your own is
   suspended. An Admin adds the person, and a second, different Admin approves
   them under *Waiting for a second approval*. Until then they are not a
-  member on any device.
+  member on any device. In a workspace with only one Admin nobody new can
+  join while it is on, so the card shows this rule dimmed, with that reason.
 - **New devices need a second approval.** A device a member certifies for
   themselves (say a new `ligus serve` box) only counts once an Admin of
   another account approves it. Until then every device holds its events, in
   every identity mode, along with any event no certified device vouches for;
   held events apply once the device is approved. Devices already trusted when
-  dearth mode began are unaffected.
-- **Agents reach only allow-listed MCP servers.** Everything else is closed:
+  Guarded mode began are unaffected. Linking a new computer is refused with
+  "Guarded mode is on: no device can be added until an Admin turns it off".
+- **Agents reach only allowed MCP servers.** Everything else is closed:
   no web fetch or search, no shell, no MCP server outside the list. Runtimes
   Ligus can't confine from outside (aider, pi, Hermes, Antigravity, Copilot)
   are refused with a note in the chat. See
   [the sandbox envelope](../concepts/security.md#the-sandbox-envelope-around-every-agent-turn).
-- **Protected (brood) paths need a human.** A proposal that changes a
+- **Protected paths need a person.** A proposal that changes a
   protected path applies only after a human member approves it themself, even
   if its quorum is met. The gate reads the paths in the diff itself, not the
   file list the proposal declares, and matches case-insensitively (on macOS
@@ -40,17 +56,23 @@ While it is on:
   pre-flight and apply wait for the approval, and a low-bar path zone can't
   lower its review bar. The default list covers CI and deployment config
   (`.github/**`, `.gitlab-ci.yml`, `.circleci/**`, `Jenkinsfile`, `deploy/**`,
-  `infra/**`, ...); edit it as globs, one per line.
+  `infra/**`, ...); edit it under **More options**, as globs, one per line.
+  (In code and settings these are the *brood paths*: the brood is the part of
+  the hive a colony protects most.)
+- **Everyone sees a banner.**
+
+The card lists these effects and dims any that doesn't apply right now, with a
+short reason.
 
 The **Entrances** list shows every way outside content or traffic reaches an
-agent in this workspace and what dearth mode does to each.
+agent in this workspace and what Guarded mode does to each.
 
 Every one of these rules is checked again on every device when the change
-syncs in, so a member who edits their own client can't switch dearth mode
+syncs in, so a member who edits their own client can't turn Guarded mode
 off, approve their own join, or vote as someone else: those events are
 dropped everywhere.
 
-Switching dearth mode off returns to normal rules, and anyone still waiting
+Turning Guarded mode off returns to normal rules, and anyone still waiting
 for a second approval is admitted.
 
 ## Chat lockdown

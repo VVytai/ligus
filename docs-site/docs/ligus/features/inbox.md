@@ -117,5 +117,5 @@ never at the top:
 - **N need you**, when the sidebar is hidden.
 
 Only a state that blocks work gets a banner across the top, and only one at
-a time: a **lockdown** of the open chat, or else **dearth mode**. While both
-apply, the lockdown takes the banner and dearth mode shows in the status bar.
+a time: a **lockdown** of the open chat, or else **Guarded mode**. While both
+apply, the lockdown takes the banner and Guarded mode shows in the status bar.

@@ -2353,7 +2353,7 @@ export const listGuardSignals = (afterRow?: number, kind?: string, limit?: numbe
     limit: limit ?? null,
   });
 
-// ── Workspace guards: dearth mode ──
+// ── Workspace guards: Guarded mode (dearth, in code) ──
 export type { DearthStateDto } from "@/bindings/DearthStateDto";
 export type { PendingJoinDto } from "@/bindings/PendingJoinDto";
 export type { EntranceDto } from "@/bindings/EntranceDto";
@@ -2361,7 +2361,7 @@ export type { EntranceDto } from "@/bindings/EntranceDto";
 export const getDearthState = () =>
   invoke<import("@/bindings/DearthStateDto").DearthStateDto>("get_dearth_state");
 
-/// Switch dearth mode (Admin+). Lists are trimmed; empty entries dropped.
+/// Switch Guarded mode (Admin+). Lists are trimmed; empty entries dropped.
 export const setDearthMode = (
   enabled: boolean,
   reason: string,
@@ -2369,7 +2369,7 @@ export const setDearthMode = (
   allowedMcpServers: string[],
 ) => invoke<void>("set_dearth_mode", { workspaceId: shownWorkspace(), enabled, reason, broodPaths, allowedMcpServers });
 
-/// Approve a member or device waiting on dearth mode's second approval.
+/// Approve a member or device waiting on Guarded mode's second approval.
 export const approveJoin = (subject: string) => invoke<void>("approve_join", { workspaceId: shownWorkspace(), subject });
 
 // ── Sandbox (Phase C): effective policy and signed grants ──
