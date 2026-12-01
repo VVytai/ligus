@@ -4,6 +4,38 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
+## 0.6.0
+
+### Added
+
+- **Agents ask for access on a card.** When the sandbox blocks a site an
+  agent needs, it asks with `ligus_request_access`: one exact public host, a
+  network preset or read-only GitHub, with a short reason. Ligus checks the
+  request first (no private or local addresses, IP addresses, wildcards,
+  telemetry, paste sites, tunnels, webhook catchers, shorteners or dynamic
+  DNS), then shows the person who started the turn an access card: **Allow
+  for this turn**, **Allow for this chat** (that agent's turns you start,
+  on that machine, 7 days at most) or **Not now**, with a 2-second hold, or
+  your passkey for a host the agent found itself; Face ID on the phone.
+  What you allow works at once, public addresses only, and a revoke takes
+  it back at once. See [Agents asking for
+  access](../concepts/security.md#access-requests).
+- **Settings → Guards → Access you've given agents** lists your grants with
+  Revoke, and the grants your device applies for others. **Accept access
+  grants from people using my agents** (off by default;
+  `LIGUS_ACCESS_GRANTS=accept` on a box) decides whether a teammate's turn
+  on your machine can be granted anything.
+- **`ligus access list | revoke | drop`**, and `GET` and `DELETE
+  /v1/access-grants` on `ligus serve` for the phone.
+
+### Security
+
+- Hosts allowed on an access card reach **public addresses only**, checked
+  when the card is posted and at every connection, unlike the hosts of a
+  chat's own MCP servers, which may be on your LAN.
+- A chat grant ends for good on a lockdown or Guarded mode, and answers
+  from older versions never count.
+
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one

@@ -176,14 +176,19 @@ async fn repeated_requests_dont_wear_the_person_down() {
     let first = tokio::spawn(async move { t2.call("ligus_request_access", &json!({"items": [{"host": "docs.rs"}], "reason": "read the crate docs"})).await });
     let st = card(&w).await;
     for _ in 0..20 {
-        let r = turn.call("ligus_request_access", &json!({"items": [{"host": "crates.io"}], "reason": "again"})).await;
+        // Refused at once, never another card to wait on.
+        let r = tokio::time::timeout(Duration::from_secs(5), turn.call("ligus_request_access", &json!({"items": [{"host": "crates.io"}], "reason": "again"})))
+            .await
+            .expect("a second request while one is open is refused, not posted");
         assert_eq!(body(&r)["status"], "too_many_open", "{}", r.text);
     }
     assert_eq!(asks(&w), 1, "one open card, whatever the loop");
     answer(&w, st.ask.ask_id, None, true);
     assert_eq!(body(&first.await.unwrap())["status"], "declined");
     for _ in 0..5 {
-        let r = turn.call("ligus_request_access", &json!({"items": [{"host": "docs.rs"}], "reason": "please"})).await;
+        let r = tokio::time::timeout(Duration::from_secs(5), turn.call("ligus_request_access", &json!({"items": [{"host": "docs.rs"}], "reason": "please"})))
+            .await
+            .expect("a declined item is refused, not posted again");
         assert_eq!(body(&r)["status"], "declined_recently", "{}", r.text);
     }
     assert_eq!(asks(&w), 1);
@@ -204,7 +209,9 @@ async fn repeated_requests_dont_wear_the_person_down() {
         answer(&w, open, None, true);
         task.await.unwrap();
     }
-    let r = turn.call("ligus_request_access", &json!({"items": [{"host": "e.example.org"}], "reason": "x"})).await;
+    let r = tokio::time::timeout(Duration::from_secs(5), turn.call("ligus_request_access", &json!({"items": [{"host": "e.example.org"}], "reason": "x"})))
+        .await
+        .expect("past the hourly cap nothing is posted");
     assert_eq!(body(&r)["status"], "too_many_open", "{}", r.text);
     assert_eq!(asks(&w), 5);
     turn.finish();
