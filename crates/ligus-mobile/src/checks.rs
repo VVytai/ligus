@@ -33,6 +33,16 @@ pub struct CheckedAction {
     pub request_id: Option<String>,
     /// `proposeMemory`: the new memory proposal's id.
     pub memory_proposal_id: Option<String>,
+    /// The event's lamport on its log: the phone's signed-lamport ledger
+    /// refuses to sign below one it already signed there.
+    pub lamport: u64,
+}
+
+/// The lamport of a preimage the core has checked (its layout is then
+/// known: tag, workspace, session, sequence, then the lamport, LE).
+fn checked_lamport(preimage: &[u8]) -> u64 {
+    const AT: usize = 17 + 16 + 16 + 8;
+    u64::from_le_bytes(preimage[AT..AT + 8].try_into().expect("a checked preimage holds a lamport"))
 }
 
 fn assertion_of(json: &str) -> CoreResult<PresenceAssertion> {
@@ -69,6 +79,7 @@ pub fn check_phone_action(
         message_id: c.message_id.map(|u| u.to_string()),
         request_id: c.request_id.map(|u| u.to_string()),
         memory_proposal_id: c.memory_proposal_id.map(|u| u.to_string()),
+        lamport: checked_lamport(&preimage),
     })
 }
 
@@ -91,6 +102,9 @@ pub struct AdmissionTerms {
     pub account_id: Option<String>,
     /// The box device key it is bound to, when bound to one.
     pub device_key: Option<Vec<u8>>,
+    /// The workspace config log the admission goes on, and its lamport there (for the ledger).
+    pub session_id: String,
+    pub lamport: u64,
 }
 
 /// Check a box admission draft (`JoinApproved` on the workspace's config
@@ -115,6 +129,8 @@ pub fn check_admission(
         expires_ms: terms.expires_ms,
         account_id: terms.account_id.map(|a| a.to_string()),
         device_key: terms.device_key,
+        session_id: ligus_core::workspace_config_session_id(workspace).to_string(),
+        lamport: checked_lamport(&preimage),
     })
 }
 

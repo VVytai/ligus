@@ -455,3 +455,35 @@ fn the_push_vector_opens_once_and_only_fresh() {
     assert_eq!(push_open(key[..31].to_vec(), hid.clone(), pid.clone(), ct.clone(), ts, None), Err(PushOpenError::Malformed));
     assert_eq!(push_open(key, hid, pid, format!("{ct}="), ts, None), Err(PushOpenError::Malformed));
 }
+
+/// A checked action names its lamport (the phone's ledger), read from the
+/// same bytes the box's parser read.
+#[test]
+fn checked_actions_carry_their_lamport() {
+    for v in lines("phone_actions_v1.jsonl") {
+        if s(&v, "expect") != "ok" {
+            continue;
+        }
+        let pre = unb64(s(&v, "preimage"));
+        let confirmed = v["challenge"].as_str().map(|c| PresenceConfirmation {
+            challenge: unb64(c),
+            assertion_json: v.get("assertion").filter(|a| !a.is_null()).map(|a| a.to_string()),
+        });
+        let c = check_phone_action(pre.clone(), confirmed, s(&v, "workspaceId").into(), s(&v, "phoneDeviceId").into(), s(&v, "accountId").into(), v["action"].to_string()).unwrap();
+        let p = ligus_core::phone_action::parse_phone_preimage(
+            &pre,
+            uuid::Uuid::parse_str(s(&v, "workspaceId")).unwrap(),
+            uuid::Uuid::parse_str(s(&v, "phoneDeviceId")).unwrap(),
+            None,
+            c_presence(&v).as_ref().map(|(ch, a)| ligus_core::phone_action::Confirmed { challenge: ch, assertion: a.as_ref() }),
+        )
+        .unwrap();
+        assert_eq!(c.lamport, p.lamport, "{}", s(&v, "label"));
+    }
+}
+
+fn c_presence(v: &Value) -> Option<([u8; 32], Option<ligus_core::presence::PresenceAssertion>)> {
+    let ch: [u8; 32] = unb64(v["challenge"].as_str()?).try_into().ok()?;
+    let a = v.get("assertion").filter(|a| !a.is_null()).map(|a| serde_json::from_value(a.clone()).unwrap());
+    Some((ch, a))
+}
