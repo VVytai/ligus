@@ -2214,13 +2214,13 @@
 
 [[redirects]]
   from = "/ligus/images/onboarding-appearance.png"
-  to = "/ligus/images/desktop-onboarding-appearance-light.png"
+  to = "/ligus/images/desktop-onboarding-first-light.png"
   status = 301
   force = true
 
 [[redirects]]
   from = "/images/onboarding-appearance.png"
-  to = "/ligus/images/desktop-onboarding-appearance-light.png"
+  to = "/ligus/images/desktop-onboarding-first-light.png"
   status = 301
   force = true
 
@@ -2250,25 +2250,25 @@
 
 [[redirects]]
   from = "/ligus/images/onboarding-runtime.png"
-  to = "/ligus/images/desktop-onboarding-agent-light.png"
+  to = "/ligus/images/desktop-onboarding-first-light.png"
   status = 301
   force = true
 
 [[redirects]]
   from = "/images/onboarding-runtime.png"
-  to = "/ligus/images/desktop-onboarding-agent-light.png"
+  to = "/ligus/images/desktop-onboarding-first-light.png"
   status = 301
   force = true
 
 [[redirects]]
   from = "/ligus/images/onboarding-team.png"
-  to = "/ligus/images/desktop-onboarding-team-light.png"
+  to = "/ligus/images/desktop-onboarding-secure-light.png"
   status = 301
   force = true
 
 [[redirects]]
   from = "/images/onboarding-team.png"
-  to = "/ligus/images/desktop-onboarding-team-light.png"
+  to = "/ligus/images/desktop-onboarding-secure-light.png"
   status = 301
   force = true
 
