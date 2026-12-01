@@ -4,6 +4,19 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
+## 0.6.0
+
+### Changed
+
+- **The relay docs and the Kubernetes chart follow relay 0.5.** The
+  `ligus` chart's relay dependency, `ligus-k8s` and the Kubernetes check now
+  pin langstroth-relay 0.5.0 (chart 0.5.0, langstroth-auth chart 0.1.4).
+  Self-hosting a relay covers approval mailboxes and short link codes (what
+  the relay holds, the `LANGSTROTH_RELAY_MAILBOXES` setting and its caps),
+  attachment renewal and the relay's built-in backups and `langstroth-relay
+  restore`. See [Self-hosting a relay](../../operate/networking/self-host.md#approval-mailboxes)
+  and [Kubernetes](../../operate/deploy/kubernetes.md).
+
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one
