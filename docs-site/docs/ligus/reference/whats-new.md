@@ -4,22 +4,6 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
-## Unreleased
-
-### Fixed
-
-- **Adding an agent asks for your passkey fewer times, and never in a
-  browser by surprise.** On a rules-4 workspace an agent placed on a host now
-  carries its own source and model, so adding it takes one passkey instead
-  of two (no separate workspace runtime first). Turning on **May run local
-  servers** for agy is still its own confirmation, but the sheet now counts
-  it with the others ("Confirm 2 of 2: Let @agy run local servers") instead
-  of a surprise extra prompt. On the desktop, when the system passkey dialog
-  can't open (often right after the previous one), Ligus tries it again
-  instead of opening your browser; if it still can't, the confirmation sheet
-  offers the browser, your recovery key or Cancel, and the browser opens
-  only when you pick it.
-
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one
