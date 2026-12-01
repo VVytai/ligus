@@ -74,7 +74,7 @@ platform="$os-$arch"
 generate() { # <library> <out-dir> [config]
   local config=()
   [ -n "${3:-}" ] && config=(--config "$3")
-  "$bindgen" generate --library "$1" --language kotlin --out-dir "$2" --no-format "${config[@]}" >/dev/null
+  "$bindgen" generate --library "$1" --language kotlin --out-dir "$2" --no-format ${config[@]+"${config[@]}"} >/dev/null
 }
 
 # Bindings come from debug builds: release builds are stripped, and the
