@@ -104,7 +104,11 @@ pub(crate) fn box_preflight(ctx: &mut Ctx, ops: &dyn SetupOps) {
                     exit::FIXABLE,
                 );
             }
+            let landlock = sb.tier == "landlock";
             ctx.ok("sandbox", "agent sandbox", sb.tier);
+            if landlock {
+                ctx.notes(vec![ligus_core::host_fit::landlock_note()]);
+            }
         }
     }
 }

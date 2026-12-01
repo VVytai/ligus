@@ -25,6 +25,7 @@ pub mod events;
 pub mod flow;
 pub mod git_context;
 pub mod guard;
+pub mod host_fit;
 pub mod identity;
 pub mod identity_link;
 pub mod ids;

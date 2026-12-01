@@ -721,6 +721,19 @@ export function EndpointNotice({
   );
 }
 
+/// One calm line under an agent placed where its harness can't run (agy on
+/// a Mac or a Landlock-only Linux host): why behind the ?, and Move it…
+/// when this person may move it.
+export function PlacementNotice({ agentName, note, onMove }: { agentName: string; note: string; onMove?: () => void }) {
+  return (
+    <div className="flex items-center gap-1.5 px-1 pb-1 text-[11.5px]" style={{ color: "var(--ligus-ink-soft)" }} data-testid={`placement-notice-${agentName}`}>
+      <span className="min-w-0 truncate">Can't run where it's placed.</span>
+      <InfoTip label={`Where @${agentName} runs`} text={note} />
+      {onMove && <LinkButton onClick={onMove}>Move it…</LinkButton>}
+    </div>
+  );
+}
+
 /// Editable agent row (Workspace scope): avatar upload + host badge + remove.
 function AgentRosterRow({
   sessionId,
@@ -837,6 +850,9 @@ function AgentRosterRow({
       </div>
       {rm.menu}
       {endpoint && agent.canManageAccess && <EndpointNotice endpoint={endpoint} agentName={agent.name} rules={rules} onMoved={onChanged} />}
+      {agent.placementNote && (
+        <PlacementNotice agentName={agent.name} note={agent.placementNote} onMove={agent.canManageAccess ? () => setChange("runs-on") : undefined} />
+      )}
       {accessOpen && (
         <Sheet title={`Access for @${agent.name}`} side="center" width={440} onClose={() => setAccessOpen(false)}>
           <AgentAccessEditor sessionId={sessionId} agent={agent} />

@@ -22,6 +22,18 @@ Full release notes are on the
   line: `ligus sandbox vm enable`, `signin agy`, `run-in`, `status`,
   `doctor`. See [Linux sandbox on a Mac](../../operate/ops/mac-linux-sandbox.md).
 
+### Changed
+
+- **Setup won't place agy where it can't run.** Google Antigravity (`agy`)
+  runs only on a Linux host with the bubblewrap sandbox, or a Mac with its
+  Linux sandbox on. Add an agent, Runs on…, `ligus setup agent` and lt now
+  dim a Mac without it or a Landlock-only Linux host for an agy agent, with
+  the reason, and refuse it with the fix: turn on that Mac's Linux sandbox,
+  place it on a Linux host with bubblewrap, or pick another harness. An agy agent
+  already placed on such a host shows one quiet line with **Move it…**, and
+  `ligus doctor --sandbox` on a Landlock-only host says how to get
+  bubblewrap. See [Where agy can run](../addons/byo-agents.md#where-agy-runs).
+
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one

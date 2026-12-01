@@ -113,7 +113,9 @@ pub(crate) fn host_refusals(state: &AppState, workspace: Uuid) -> Vec<AgentRefus
                 return Some(AgentRefusal { agent_id: a.id, kind: RefusalKind::NotAllowed, why });
             }
             match state.resolve_runtime_strict(&a.runtime_id, &here) {
-                Ok(_) => None,
+                // A harness that can't run on this computer at all (agy on
+                // a Mac) is refused with the reason, before any turn.
+                Ok(r) => ligus_runtime::host_offers::platform_refusal(a.id, Some(r.provider)),
                 Err(Why::NoKeyHere { source }) => Some(AgentRefusal {
                     agent_id: a.id,
                     kind: RefusalKind::NoKey,

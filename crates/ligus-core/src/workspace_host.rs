@@ -164,6 +164,15 @@ pub struct HostStatus {
     /// readers ignore it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub refused_agents: Vec<crate::outcome::AgentRefusal>,
+    /// The host's operating system (`macos`, `linux`, `windows`; empty:
+    /// not reported), so a placement picker can tell which harnesses run
+    /// there ([`crate::host_fit`]). Additive; older readers ignore it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub os: String,
+    /// The host's agent sandbox tier (`seatbelt`, `bwrap`, `landlock`,
+    /// `unconfined`; empty: not reported). Additive.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sandbox: String,
 }
 
 /// One offer's readiness and models.
@@ -196,6 +205,8 @@ pub const MAX_REFUSALS: usize = 8;
 pub const MAX_REFUSED_AGENTS: usize = 32;
 /// The longest build string.
 pub const MAX_BUILD: usize = 32;
+/// The longest OS or sandbox tier word a status keeps.
+pub const MAX_PLATFORM_WORD: usize = 16;
 /// A status larger than this (serialized) drops its model lists first, so a
 /// beat stays well inside the relay's presence bound.
 pub const MAX_STATUS_BYTES: usize = 12 * 1024;
@@ -222,6 +233,9 @@ impl HostStatus {
             }
         }
         self.refuses = self.refuses.iter().filter_map(|r| clean(r, MAX_REASON)).take(MAX_REFUSALS).collect();
+        let word = |s: &str| clean(s, MAX_PLATFORM_WORD).filter(|w| w.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())).unwrap_or_default();
+        self.os = word(&self.os);
+        self.sandbox = word(&self.sandbox);
         self.refused_agents.truncate(MAX_REFUSED_AGENTS);
         for r in &mut self.refused_agents {
             r.why = clean(&r.why, MAX_REASON).unwrap_or_default();
@@ -238,6 +252,12 @@ impl HostStatus {
     /// Why this host won't run `agent`, if it said so.
     pub fn refusal_of(&self, agent: uuid::Uuid) -> Option<&crate::outcome::AgentRefusal> {
         self.refused_agents.iter().find(|r| r.agent_id == agent)
+    }
+
+    /// Whether this host can run harness `kind`, from the OS and sandbox
+    /// tier it reported ([`crate::host_fit::can_host_runtime`]).
+    pub fn fit_for(&self, kind: crate::runtime::ModelProviderKind) -> crate::host_fit::HostFit {
+        crate::host_fit::can_host_runtime(kind, &self.os, &self.sandbox)
     }
 
     /// The status of offer `name`.

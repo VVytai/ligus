@@ -39,6 +39,8 @@ const flags = {
   rules3: params.get("rules3") === "1",
   empty: scenario === "empty" || scenario === "onboarding",
   asks: params.get("asks") ?? "",
+  // An agy agent placed on a Mac, where it can't run.
+  agy: params.get("agy") === "1",
 };
 
 type Args = Record<string, unknown> | undefined;
@@ -110,7 +112,7 @@ function handle(cmd: string, args: Args): unknown {
     case "task_state":
       return [];
     case "list_agents":
-      return flags.noAgents ? [] : fx.agents;
+      return flags.noAgents ? [] : flags.agy ? [...fx.agents, fx.agyOnAMac] : fx.agents;
     case "set_agent_access":
       return null;
     case "get_agent_usage":

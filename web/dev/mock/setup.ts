@@ -29,6 +29,18 @@ function models(harness: string) {
   return [];
 }
 
+const AGY_FIX = "Place it on a Linux host with bubblewrap, or pick another harness.";
+// The places the engine dims for agy: this Mac, another Mac, a Landlock-only Linux host.
+const AGY_RUNS_ON = [
+  { value: "here", label: "This device", hint: "agy can't run on macOS", disabled: true, fix: AGY_FIX },
+  { value: "mac-mini-id", label: "mac-mini", hint: "agy can't run on macOS", disabled: true, fix: AGY_FIX },
+  { value: "home-server-id", label: "home-server", hint: "agy needs bubblewrap: Landlock only here", disabled: true, fix: "To fix it on that host: install bubblewrap (bwrap); on Ubuntu 24.04 and later also add the AppArmor profile for bwrap, then restart Ligus. Or place it on a Linux host with bubblewrap, or pick another harness." },
+  { value: "build-1-id", label: "build-1", hint: "signed in" },
+];
+
+// ?agy=1: Add an agent starts on agy, for the Runs on screenshot.
+const AGY_DEMO = new URLSearchParams(window.location.search).get("agy") === "1";
+
 function steps(flow: string, inputs: Record<string, string>) {
   switch (flow) {
     case "agent":
@@ -43,6 +55,7 @@ function steps(flow: string, inputs: Record<string, string>) {
               label: "Harness",
               type: "choice",
               required: true,
+              ...(AGY_DEMO ? { default: "antigravity" } : {}),
               help: "The coding CLI or model the agent runs. It must be installed and signed in on this device.",
               options: [
                 { value: "claude-code", label: "Claude Code", hint: "signed in" },
@@ -60,6 +73,26 @@ function steps(flow: string, inputs: Record<string, string>) {
         },
         { id: "name", title: "Name", kind: "input", fields: [{ id: "name", label: "Name", type: "text", required: true, help: "You @mention it by this name." }] },
         { id: "model", title: "Model", kind: "input", fields: [{ id: "model", label: "Model", type: "suggest", required: false, options: models(inputs.harness ?? ""), help: "Leave it empty for the harness's own default." }] },
+        ...(inputs.harness === "antigravity" || AGY_DEMO
+          ? [
+              {
+                id: "runs-on",
+                title: "Runs on",
+                kind: "input",
+                fields: [
+                  {
+                    id: "runs-on",
+                    label: "Runs on",
+                    type: "choice",
+                    required: true,
+                    note: inputs["runs-on"] === "build-1-id" ? "Turns run on build-1. When it's offline, the agent waits." : "",
+                    help: "Where its turns run.",
+                    options: AGY_RUNS_ON,
+                  },
+                ],
+              },
+            ]
+          : []),
         { id: "test", title: "Test", kind: "input", fields: [{ id: "test-turn", label: "Run a test turn", type: "toggle", required: false, help: "Sends one short message and checks the reply." }] },
         { id: "verify", title: "Ready", kind: "verify" },
       ];

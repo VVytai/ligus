@@ -17,6 +17,7 @@
 //! of 2"; everything else is one confirmation. The agent itself is one
 //! record carrying its name, runtime and host (one event).
 
+use ligus_core::host_fit::{can_host_runtime, harness_kind, short_reason, HostFit};
 use ligus_core::WorkspaceRole;
 
 use super::validate::{agent_name_problem, url_problem, value};
@@ -81,6 +82,9 @@ pub(crate) struct Source {
     pub runs_here: bool,
     /// The other hosts that list it, that the person can place an agent on.
     pub hosts: Vec<HostSourceFact>,
+    /// This device's agent sandbox tier, which decides whether its harness
+    /// can run here at all (agy needs bubblewrap; [`ligus_core::host_fit`]).
+    pub here_tier: String,
 }
 
 /// Where a run goes.
@@ -122,10 +126,55 @@ pub(crate) fn placeable(h: &HostSourceFact) -> bool {
     !h.this_device && (h.host_kind == "worker" || h.mine)
 }
 
+/// Whether `s`'s harness can run at all on a host with `os` and sandbox
+/// `tier` (agy needs a Linux host with bubblewrap).
+fn fit_on(s: &Source, os: &str, tier: &str) -> HostFit {
+    match (s.kind, harness_kind(&s.harness)) {
+        (Kind::Cli, Some(k)) => can_host_runtime(k, os, tier),
+        _ => HostFit::Ok,
+    }
+}
+
+/// The OS and sandbox tier of where `v` (a "Runs on" value) points:
+/// this device's tier, or what a host's beat reported. `None`: a host `s`
+/// doesn't list.
+fn platform_at(s: &Source, v: &str) -> Option<(String, String)> {
+    if v == HERE {
+        return Some((String::new(), s.here_tier.clone()));
+    }
+    s.hosts.iter().find(|h| h.host_id == v).map(|h| (h.os.clone(), h.sandbox.clone()))
+}
+
+/// Whether `s` can run where `v` (a "Runs on" value) says.
+pub(crate) fn fit_at(s: &Source, v: &str) -> HostFit {
+    platform_at(s, v).map(|(os, tier)| fit_on(s, &os, &tier)).unwrap_or(HostFit::Ok)
+}
+
+/// Dim the "Runs on" choices where `s`'s harness can't run at all (agy on
+/// a Mac or a Landlock-only Linux host): kept shown, with why and the fix.
+pub(crate) fn mark_unfit(s: &Source, opts: &mut [Choice]) {
+    let Some(k) = harness_kind(&s.harness).filter(|_| s.kind == Kind::Cli) else { return };
+    for o in opts.iter_mut().filter(|o| !o.disabled) {
+        let Some((os, tier)) = platform_at(s, &o.value) else { continue };
+        if let HostFit::Unsupported { suggestion, .. } = can_host_runtime(k, &os, &tier) {
+            *o = o.clone().unfit(short_reason(k, &os, &tier), suggestion);
+        }
+    }
+}
+
+/// The line under "Runs on" when nowhere listed can run `s`'s harness.
+pub(crate) fn nowhere_note(s: &Source, opts: &[Choice]) -> Option<String> {
+    let unfit = opts.iter().any(|o| o.fix.is_some());
+    (unfit && !opts.iter().any(|o| !o.disabled)).then(|| {
+        format!("Nowhere here can run {}: it needs a Linux host with bubblewrap, or a Mac with its Linux sandbox on (Settings → Sandbox, or ligus sandbox vm enable). Pick another harness, or set up such a host.", s.label)
+    })
+}
+
 /// Every source, in the picker's order: coding CLIs, gateways, hosted APIs
 /// on hosts, a model server, an API key on this device.
 pub(crate) fn sources(ops: &dyn SetupOps) -> Vec<Source> {
     let facts = ops.harnesses();
+    let here_tier = ops.sandbox().tier;
     let hosts: Vec<HostSourceFact> = ops.host_sources().into_iter().filter(placeable).collect();
     let mut out = Vec::new();
     for (id, label) in HARNESSES {
@@ -141,6 +190,7 @@ pub(crate) fn sources(ops: &dyn SetupOps) -> Vec<Source> {
             runs_here: here.as_ref().is_some_and(|f| f.installed),
             here,
             hosts: hosts.iter().filter(|h| h.kind == "cli" && h.name == *id).cloned().collect(),
+            here_tier: here_tier.clone(),
         });
     }
     let named = |kind: &str| {
@@ -165,6 +215,7 @@ pub(crate) fn sources(ops: &dyn SetupOps) -> Vec<Source> {
             here: None,
             runs_here: false,
             hosts: offering("gateway", &g.name),
+            here_tier: here_tier.clone(),
         });
     }
     for p in named("provider") {
@@ -179,6 +230,7 @@ pub(crate) fn sources(ops: &dyn SetupOps) -> Vec<Source> {
             here: None,
             runs_here: false,
             hosts: offering("provider", &p.name),
+            here_tier: here_tier.clone(),
         });
     }
     out.push(Source {
@@ -191,6 +243,7 @@ pub(crate) fn sources(ops: &dyn SetupOps) -> Vec<Source> {
         here: None,
         runs_here: true,
         hosts: Vec::new(),
+        here_tier: here_tier.clone(),
     });
     if ops.keeps_model_keys() {
         for (api, label, provider) in [("anthropic", "Anthropic API key", "anthropic"), ("openai", "OpenAI-compatible API key", "openAI")] {
@@ -204,6 +257,7 @@ pub(crate) fn sources(ops: &dyn SetupOps) -> Vec<Source> {
                 here: None,
                 runs_here: true,
                 hosts: Vec::new(),
+                here_tier: here_tier.clone(),
             });
         }
     }
@@ -295,15 +349,17 @@ pub(crate) fn default_target(s: &Source) -> Option<Target> {
     match s.kind {
         Kind::Local | Kind::Key => Some(Target::Here),
         Kind::Cli => {
-            if usable_here(s) {
+            // Never where the harness can't run at all (agy on a Mac).
+            let here_ok = !fit_at(s, HERE).is_unsupported();
+            if usable_here(s) && here_ok {
                 return Some(Target::Here);
             }
-            let ready: Vec<&HostSourceFact> = s.hosts.iter().filter(|h| h.ready != Some(false)).collect();
+            let ready: Vec<&HostSourceFact> = s.hosts.iter().filter(|h| h.ready != Some(false) && !fit_at(s, &h.host_id).is_unsupported()).collect();
             match ready.as_slice() {
                 [h] => Some(Target::Host((*h).clone())),
                 // Installed here but not signed in, or nowhere at all: the
                 // run says what to do on this device.
-                [] if s.runs_here || s.hosts.is_empty() => Some(Target::Here),
+                [] if here_ok && (s.runs_here || s.hosts.is_empty()) => Some(Target::Here),
                 _ => None,
             }
         }
@@ -333,6 +389,10 @@ fn chosen<'a>(list: &'a [Source], inputs: &Inputs) -> Option<&'a Source> {
 pub(crate) fn target(s: &Source, inputs: &Inputs) -> Result<Option<Target>, String> {
     match inputs.get("runs-on") {
         None => Ok(default_target(s)),
+        Some(v) if fit_at(s, v).is_unsupported() => {
+            let fit = fit_at(s, v);
+            Err(format!("{}. {}", fit.reason(), fit.suggestion()))
+        }
         Some(HERE) if s.runs_here => Ok(Some(Target::Here)),
         Some(HERE) => Err(format!("{} doesn't run on this device", s.label)),
         Some(v) => match s.hosts.iter().find(|h| h.host_id == v) {
@@ -501,10 +561,11 @@ pub(crate) fn steps(ops: &dyn SetupOps, inputs: &Inputs) -> Vec<StepDef> {
                     o.push(Choice::new(h.host_id.clone(), host_name(&h)).hint(format!("doesn't offer {}", s.label)).disabled(true));
                 }
             }
+            mark_unfit(s, &mut o);
             o
         }
     };
-    let name = inputs.get("name").unwrap_or("");
+    let runs_on_line = source.and_then(|s| nowhere_note(s, &host_options)).unwrap_or_else(|| runs_on_note(source, t.as_ref(), inputs.get("name").unwrap_or("")));
     // The first agent gets a test turn by default where a person sees the
     // sheet; the CLI's `--test-turn` stays opt-in (it may spend quota).
     let first = ops.agents().is_empty() && ops.surface() != super::Surface::Cli;
@@ -562,7 +623,7 @@ pub(crate) fn steps(ops: &dyn SetupOps, inputs: &Inputs) -> Vec<StepDef> {
                     Some(Target::Host(h)) => h.host_id.clone(),
                     None => String::new(),
                 })
-                .note(runs_on_note(source, t.as_ref(), name))
+                .note(runs_on_line)
                 .help("Where its turns run: this device for a CLI signed in here; the host that offers a gateway or holds a key. On the command line: here, or a host's id or name.")],
         ),
         StepDef::input(
@@ -673,6 +734,9 @@ pub(crate) fn preflight(ctx: &mut Ctx, ops: &dyn SetupOps) {
     let sb = ops.sandbox();
     if sb.confined() {
         ctx.ok("sandbox", "agent sandbox", sb.tier.clone());
+        if sb.tier == "landlock" {
+            ctx.notes(vec![ligus_core::host_fit::landlock_note()]);
+        }
     } else {
         // Shown, never offered to turn off: an unconfined host refuses CLI
         // agent turns (the source step decides whether that blocks).
@@ -702,6 +766,10 @@ pub(crate) fn run(ctx: &mut Ctx, ops: &mut dyn SetupOps, inputs: &Inputs, secret
     let label = source.label.clone();
     let t = match target(&source, inputs) {
         Ok(Some(t)) => t,
+        Ok(None) if fit_at(&source, HERE).is_unsupported() && !source.hosts.iter().any(|h| !fit_at(&source, &h.host_id).is_unsupported()) => {
+            let fit = fit_at(&source, HERE);
+            return ctx.fail("input.runs-on", "runs on", format!("nowhere here can run {label}: {}", fit.reason()), fit.suggestion().to_string(), exit::USAGE);
+        }
         Ok(None) => {
             let fix = if source.hosts.is_empty() {
                 format!("install {label} here or on a host, or pick another source")
@@ -710,8 +778,11 @@ pub(crate) fn run(ctx: &mut Ctx, ops: &mut dyn SetupOps, inputs: &Inputs, secret
             };
             return ctx.fail("input.runs-on", "runs on", format!("choose where {label} runs"), fix, exit::USAGE);
         }
-        Err(why) => return ctx.fail("input.runs-on", "runs on", why, "pick a host that offers it (ligus hosts lists what each offers)", exit::USAGE),
+        Err(why) => return ctx.fail("input.runs-on", "runs on", why, runs_on_fix(&source, inputs), exit::USAGE),
     };
+    if let HostFit::Warn { reason, suggestion } = fit_at(&source, if t == Target::Here { HERE } else { t.host_id() }) {
+        ctx.warn("runs-on.sandbox", "runs on", reason, Some(suggestion));
+    }
     let endpoint = value(inputs, &fields, "endpoint").unwrap_or(LOCAL_DEFAULT).to_string();
     match (&t, source.kind) {
         (Target::Here, Kind::Cli) => {
@@ -901,6 +972,23 @@ pub(crate) fn run(ctx: &mut Ctx, ops: &mut dyn SetupOps, inputs: &Inputs, secret
         return;
     }
     verify(ctx, ops, inputs, &fields, &runtime_id, &name, &t);
+}
+
+/// The fix for a "Runs on" the source can't take: agy's own (a Linux host
+/// with bubblewrap, or another harness) when that is why, else pick a host
+/// that offers it.
+pub(crate) fn runs_on_fix(s: &Source, inputs: &Inputs) -> String {
+    match inputs.get("runs-on").map(|v| fit_at(s, v)) {
+        Some(HostFit::Unsupported { .. }) => {
+            let fits: Vec<String> = s.hosts.iter().filter(|h| fit_at(s, &h.host_id).is_ok()).map(host_name).collect();
+            if fits.is_empty() {
+                "place it on a Linux host with bubblewrap (ligus doctor --sandbox there says how to get it), or pick another harness".into()
+            } else {
+                format!("pass --runs-on with one of: {}, or pick another harness", fits.join(", "))
+            }
+        }
+        _ => "pick a host that offers it (ligus hosts lists what each offers)".into(),
+    }
 }
 
 /// Only what was given: a surface sends the toggle's default as an input

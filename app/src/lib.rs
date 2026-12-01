@@ -2841,6 +2841,7 @@ fn agent_dto(a: &WorkspaceAgent) -> WorkspaceAgentDto {
         available: true,
         unavailable_reason: None,
         can_manage_access: false,
+        placement_note: None,
     }
 }
 
@@ -2859,7 +2860,34 @@ fn agent_dto_for(svc: &ChatService, workspace_id: Uuid, a: &WorkspaceAgent) -> W
         d.unavailable_reason = why;
     }
     d.can_manage_access = svc.may_manage_agent(workspace_id, a);
+    d.placement_note = placement_note(svc, workspace_id, a);
     d
+}
+
+/// One calm line for an agent placed where its harness can't run (agy on a
+/// Mac or a Landlock-only Linux host), with the fix. An agent on its
+/// owner's devices is judged on this device when it is this person's.
+fn placement_note(svc: &ChatService, workspace_id: Uuid, a: &WorkspaceAgent) -> Option<String> {
+    use ligus_core::host_fit::{can_host_runtime, HostFit};
+    let (os, tier) = if a.host_id.is_empty() {
+        let links = svc.device_links(workspace_id).unwrap_or_default();
+        let me = svc.author().id.clone();
+        let mine = !a.owner_actor_id.is_empty() && (a.owner_actor_id == me || links.person(&a.owner_actor_id) == links.person(&me));
+        if !mine {
+            return None;
+        }
+        ligus_runtime::host_offers::platform()
+    } else {
+        svc.host_platform(&a.host_id)
+    };
+    // Cheap first: a host that runs every harness needs no runtime lookup.
+    if !can_host_runtime(ligus_core::ModelProviderKind::Antigravity, &os, &tier).is_unsupported() {
+        return None;
+    }
+    match can_host_runtime(svc.agent_harness(workspace_id, a)?, &os, &tier) {
+        HostFit::Unsupported { reason, suggestion } => Some(format!("{reason}. {suggestion}")),
+        _ => None,
+    }
 }
 
 fn provider_name(kind: ModelProviderKind) -> &'static str {

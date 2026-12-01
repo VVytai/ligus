@@ -80,7 +80,8 @@ pub struct HarnessFact {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SandboxFact {
-    /// `seatbelt`, `bwrap`, `landlock` or `unconfined`.
+    /// `seatbelt`, `bwrap`, `landlock` or `unconfined`; `linuxvm` on a Mac
+    /// whose Linux sandbox is on and ready.
     pub tier: String,
     pub summary: String,
 }
@@ -92,6 +93,10 @@ impl SandboxFact {
     /// This host's sandbox, as the executor probed it.
     pub fn here() -> Self {
         let s = crate::executor::sandbox_status();
+        // A Mac whose Linux sandbox is on and ready: agy runs there.
+        if crate::vm::readiness() == crate::vm::Readiness::Ready {
+            return SandboxFact { tier: ligus_core::host_fit::LINUX_VM_TIER.into(), summary: format!("{}; agy (and agents set to it) in the Linux sandbox", s.summary) };
+        }
         SandboxFact { tier: s.tier().to_string(), summary: s.summary }
     }
 }
@@ -167,6 +172,11 @@ pub struct HostSourceFact {
     pub models: Vec<String>,
     /// The model list is everything it runs.
     pub complete: bool,
+    /// The host's OS from its beat (`macos`, `linux`; "" when unknown).
+    pub os: String,
+    /// The host's agent sandbox tier from its beat (`bwrap`, `landlock`,
+    /// `seatbelt`; "" when unknown).
+    pub sandbox: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]

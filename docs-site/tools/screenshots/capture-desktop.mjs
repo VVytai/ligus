@@ -222,6 +222,14 @@ const VIEWS = {
     "",
     { "setup-agent-window": null, "setup-agent": [1000, 0, 1440, 900] },
   ],
+  // An agy agent's Runs on: the places it can't run are dimmed, with why.
+  "setup-agent-agy": [
+    async (p) => p.getByRole("button", { name: "Add an agent" }).first().click(),
+    "&agy=1",
+    { "setup-agent-agy": [490, 60, 950, 840] },
+  ],
+  // An agy agent already placed on a Mac: one quiet line in Agents & tools.
+  "tools-agy": [pane("Agents & tools"), "&agy=1", { "tools-agy": [1100, 56, 1440, 520] }],
 };
 // Pollen (the default palette) in both modes for every view; Harbor for the
 // themes shots.

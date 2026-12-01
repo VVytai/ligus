@@ -283,6 +283,7 @@ pub fn select_executor() -> (std::sync::Arc<dyn TurnExecutor>, super::SandboxSta
     match LandlockTier::probe() {
         Ok(l) => {
             notes.extend(l.notes());
+            notes.push(bwrap_hint(&bwrap_err, mode == "landlock"));
             let s = SandboxStatus {
                 kind: ExecutorKind::Landlock,
                 summary: format!("Landlock (ABI {}) + seccomp, without namespaces, because {}", l.abi(), bwrap_err.reason),
@@ -292,6 +293,24 @@ pub fn select_executor() -> (std::sync::Arc<dyn TurnExecutor>, super::SandboxSta
         }
         Err(le) => (Arc::new(super::Unconfined), SandboxStatus::unconfined(format!("{}; and {le}", bwrap_err.reason), notes)),
     }
+}
+
+/// What a Landlock-only host needs for the bubblewrap tier, which agy (an
+/// agent that runs its own helper server) needs: the fix for why bubblewrap
+/// isn't in use here.
+pub fn bwrap_hint(why: &BwrapUnavailable, forced: bool) -> String {
+    let fix = if forced {
+        "unset LIGUS_SANDBOX=landlock".to_string()
+    } else if why.apparmor {
+        format!("add the AppArmor profile for bwrap ({APPARMOR_DOCS}), then restart Ligus")
+    } else if why.reason.contains("not installed") {
+        "install bubblewrap (bwrap), then restart Ligus".to_string()
+    } else if why.reason.contains("namespaces are disabled") {
+        "allow unprivileged user namespaces (sysctl), then restart Ligus".to_string()
+    } else {
+        ligus_core::host_fit::BWRAP_FIX.to_string()
+    };
+    format!("agy needs the bubblewrap tier, which this host lacks: {fix}")
 }
 
 /// Set once `maybe_run_helper` has run in this process and returned: this
@@ -1116,6 +1135,20 @@ mod tests {
         let explicit = t.path().join("explicit");
         let got = resolve_helper_exe(HelperLookup { explicit: Some(explicit.clone()), me: &me, dispatches_helper: true, env: NO_ENV }).unwrap();
         assert_eq!(got, explicit);
+    }
+
+    /// A Landlock-only host says what agy needs and the fix for why
+    /// bubblewrap isn't in use here.
+    #[test]
+    fn a_landlock_host_names_the_bubblewrap_fix() {
+        let apparmor = bwrap_failure("bwrap: setting up uid map: Permission denied", Some("1"), None, None);
+        let h = bwrap_hint(&apparmor, false);
+        assert!(h.starts_with("agy needs the bubblewrap tier") && h.contains(APPARMOR_DOCS), "{h}");
+        let missing = BwrapUnavailable { reason: "bubblewrap (bwrap) is not installed".into(), apparmor: false };
+        assert!(bwrap_hint(&missing, false).contains("install bubblewrap"));
+        let userns = bwrap_failure("", None, Some("0"), None);
+        assert!(bwrap_hint(&userns, false).contains("user namespaces"), "{}", bwrap_hint(&userns, false));
+        assert!(bwrap_hint(&missing, true).contains("unset LIGUS_SANDBOX"));
     }
 
     /// A libtest harness (unit or integration tests, either cargo layout)

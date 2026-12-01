@@ -17,6 +17,7 @@ import {
   setupForm,
   setupRun,
   type SetupCheck,
+  type SetupChoice,
   type SetupConfirming,
   type SetupField,
   type SetupOutcome,
@@ -187,9 +188,11 @@ export function AddAgentSheet({
       <div className="space-y-4" key={secretNonce}>
         {form.data.preflight.some((c) => c.status === "fail") && <Checks checks={form.data.preflight.filter((c) => c.status !== "ok")} />}
         {shown.map((f) => {
-          // Runs on lists only where it can run; the engine keeps the rest
+          // Runs on lists where it can run, plus the places its harness
+          // can't run at all (dimmed, with why); the engine keeps the rest
           // to say why a typed host can't.
-          const field = f.id === "runs-on" ? { ...f, options: (f.options ?? []).filter((o) => !o.disabled) } : f;
+          const field = f.id === "runs-on" ? { ...f, options: runsOnOptions(f.options) } : f;
+          const fix = f.id === "runs-on" ? unfitFix(field.options, inputs[f.id] ?? "") : null;
           return (
             <div key={f.id}>
               <FieldView
@@ -203,6 +206,11 @@ export function AddAgentSheet({
               {f.note && (
                 <p className="mt-1 text-[12px]" style={{ color: "var(--ligus-ink-soft)" }} data-testid={`note-${f.id}`}>
                   {f.note}
+                </p>
+              )}
+              {fix && (
+                <p className="mt-1 text-[12px]" style={{ color: "var(--ligus-ink-soft)" }} data-testid="runs-on-fix">
+                  {fix}
                 </p>
               )}
             </div>
@@ -268,6 +276,22 @@ export function AddAgentSheet({
       {body}
     </Sheet>
   );
+}
+
+/// The "Runs on" choices a picker shows: where it can run, and where its
+/// harness can't run at all (disabled with a fix: agy on a Mac), dimmed.
+export function runsOnOptions(options: SetupChoice[] | undefined): SetupChoice[] {
+  return (options ?? []).filter((o) => !o.disabled || !!o.fix);
+}
+
+/// One line with what to do instead, when some places are dimmed, another
+/// can still be picked, and none is picked yet (when none can be, the
+/// engine's note says so).
+export function unfitFix(options: SetupChoice[] | undefined, value: string): string | null {
+  const opts = options ?? [];
+  if (!opts.some((o) => !o.disabled) || opts.some((o) => !o.disabled && o.value === value)) return null;
+  const fixes = [...new Set(opts.filter((o) => o.disabled && o.fix).map((o) => o.fix as string))];
+  return fixes.length ? fixes.join(" ") : null;
 }
 
 /// What the run said: done in one line, or what failed and how to fix it.

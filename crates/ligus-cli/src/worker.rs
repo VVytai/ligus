@@ -329,7 +329,9 @@ pub fn refusal_for(workspace_id: Uuid, runtimes: &[WorkspaceRuntime], agent: &Wo
         return Some(AgentRefusal { agent_id: agent.id, kind: RefusalKind::SourceNotOffered, why: format!("it doesn't have '{shown}'") });
     }
     match agent_workspace_runtime(workspace_id, runtimes, agent) {
-        Ok(_) => None,
+        // A harness that can't run on this host at all (agy without
+        // bubblewrap) is refused before any claim, with the reason.
+        Ok(_) => ligus_runtime::host_offers::platform_refusal(agent.id, runtime_for(runtimes, agent).map(|r| r.provider)),
         Err(_) => Some(AgentRefusal { agent_id: agent.id, kind: RefusalKind::NoKey, why: format!("it has no key for '{shown}'") }),
     }
 }

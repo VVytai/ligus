@@ -230,6 +230,16 @@ pub(crate) fn unknown_inputs(ctx: &mut Ctx, fields: &[Field], inputs: &Inputs, s
     for f in fields.iter().filter(|f| f.applies(inputs)) {
         let v = inputs.get(f.id);
         if f.required && f.kind != FieldKind::Secret && v.is_none() && f.default.is_none() {
+            // Nowhere can take it (agy with no Linux host with bubblewrap):
+            // the field's own line and the fix, not "is needed".
+            if let FieldKind::Choice { options } = &f.kind {
+                if !options.is_empty() && options.iter().all(|o| o.disabled) {
+                    if let Some(fix) = options.iter().find_map(|o| o.fix.clone()) {
+                        let detail = f.note.clone().unwrap_or_else(|| format!("nothing can be picked for --{}", f.id));
+                        return ctx.fail(&format!("input.{}", f.id), f.label, detail, fix, exit::USAGE);
+                    }
+                }
+            }
             return ctx.fail(
                 &format!("input.{}", f.id),
                 f.label,
@@ -252,7 +262,8 @@ pub(crate) fn unknown_inputs(ctx: &mut Ctx, fields: &[Field], inputs: &Inputs, s
                 }
                 Some(o) if o.disabled => {
                     let why = o.hint.clone().unwrap_or_else(|| "not available".into());
-                    return ctx.fail(&format!("input.{}", f.id), f.label, format!("{}: {why}", o.label), "pick another", exit::USAGE);
+                    let fix = o.fix.clone().unwrap_or_else(|| "pick another".into());
+                    return ctx.fail(&format!("input.{}", f.id), f.label, format!("{}: {why}", o.label), fix, exit::USAGE);
                 }
                 _ => {}
             }

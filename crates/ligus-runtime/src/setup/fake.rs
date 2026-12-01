@@ -431,5 +431,7 @@ pub fn offer(host_id: &str, label: &str, kind: &str, name: &str, wire: &str, rea
         why: if ready == Some(false) { "not signed in".into() } else { String::new() },
         models: models.iter().map(|m| m.to_string()).collect(),
         complete: !models.is_empty(),
+        os: String::new(),
+        sandbox: String::new(),
     }
 }
