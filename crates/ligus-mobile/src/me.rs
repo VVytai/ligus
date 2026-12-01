@@ -43,7 +43,7 @@ pub struct PhoneBinding {
 pub enum MeRefusal {
     /// The box doesn't know this phone's certificate (yet).
     #[error("Add this phone to your devices first (This phone > Add to my devices), then let the box sync.")]
-    NotCertified { message: String },
+    NotCertified { detail: String },
     /// The box described another device than this phone.
     #[error("This box's pairing belongs to another device ({device_id}), not this phone. Add this phone on your desktop, then pair again.")]
     OtherDevice { device_id: String },
@@ -143,8 +143,8 @@ pub fn me_binding(status: u16, body: Vec<u8>, device_id: String, public_key: Vec
     if status == 403 {
         let v: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
         if v.get("error").and_then(Value::as_str) == Some("device_not_certified") {
-            let message = clean(v.get("message").and_then(Value::as_str)).unwrap_or_default();
-            return Err(MeRefusal::NotCertified { message });
+            let detail = clean(v.get("message").and_then(Value::as_str)).unwrap_or_default();
+            return Err(MeRefusal::NotCertified { detail });
         }
     }
     if !(200..300).contains(&status) {
@@ -296,7 +296,7 @@ mod tests {
         assert!(matches!(me_binding(200, tier.into_bytes(), id.clone(), key.clone()), Err(MeRefusal::Malformed { .. })));
         assert_eq!(
             me_binding(403, br#"{"error":"device_not_certified","message":"sync\u202e first"}"#.to_vec(), id.clone(), key.clone()),
-            Err(MeRefusal::NotCertified { message: "sync first".into() })
+            Err(MeRefusal::NotCertified { detail: "sync first".into() })
         );
         assert!(me_binding(500, vec![], id, key).is_err());
     }
