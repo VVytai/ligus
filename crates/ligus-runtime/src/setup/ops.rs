@@ -167,6 +167,11 @@ pub struct HostSourceFact {
     pub models: Vec<String>,
     /// The model list is everything it runs.
     pub complete: bool,
+    /// The host's OS from its beat (`macos`, `linux`; "" when unknown).
+    pub os: String,
+    /// The host's agent sandbox tier from its beat (`bwrap`, `landlock`,
+    /// `seatbelt`; "" when unknown).
+    pub sandbox: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]

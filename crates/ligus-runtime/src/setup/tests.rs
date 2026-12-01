@@ -417,8 +417,9 @@ fn local_servers_are_offered_for_agy_only_and_stay_off_unless_asked() {
     };
     assert_eq!(field("antigravity"), Some((true, None)), "shown for agy, off by default");
     assert_eq!(field("claude-code"), Some((false, None)), "hidden for other harnesses");
-    // Not asked: nothing written but the runtime and the agent.
-    let mut f = Fake::default();
+    // Not asked: nothing written but the runtime and the agent. (agy runs
+    // only where the sandbox is bubblewrap.)
+    let mut f = Fake { sandbox: SandboxFact { tier: "bwrap".into(), summary: String::new() }, ..Fake::default() };
     f.harnesses.push(super::fake::harness("antigravity", true, crate::cli_detect::LoginState::LoggedIn));
     let o = run_(FlowId::Agent, &mut f, &[("harness", "antigravity"), ("name", "gem")]);
     assert_eq!(o.exit, 0, "{:?}", ids(&o));
@@ -429,7 +430,7 @@ fn local_servers_are_offered_for_agy_only_and_stay_off_unless_asked() {
     assert_eq!(f.writes.last().map(String::as_str), Some("set_local_servers gem2 true"), "{:?}", f.writes);
     let gem2 = f.agents.iter().find(|a| a.name == "gem2").unwrap().id;
     assert_eq!(f.local_servers, vec![gem2]);
-    assert!(has(&o, "agent.local-servers.macos", Status::Warn), "a Mac says it has no effect here: {:?}", ids(&o));
+    assert!(!has(&o, "agent.local-servers.macos", Status::Warn), "bubblewrap keeps it loopback-only: {:?}", ids(&o));
     let n = f.writes.len();
     let again = run_(FlowId::Agent, &mut f, &[("harness", "antigravity"), ("name", "gem2"), ("local-servers", "on")]);
     assert_eq!(again.exit, 0);
@@ -442,6 +443,106 @@ fn local_servers_are_offered_for_agy_only_and_stay_off_unless_asked() {
     let o = run_(FlowId::Agent, &mut f, &[("harness", "antigravity"), ("name", "gem"), ("local-servers", "on")]);
     assert_eq!(o.exit, 0, "{:?}", ids(&o));
     assert_eq!(f.local_servers.len(), 2);
+}
+
+/// One agy-capable host and every kind that can't run it, as their beats
+/// report them.
+fn agy_hosts() -> Vec<HostSourceFact> {
+    let host = |id: &str, os: &str, tier: &str| HostSourceFact { os: os.into(), sandbox: tier.into(), ..super::fake::offer(id, id, "cli", "antigravity", "", Some(true), &[]) };
+    vec![host("mac-1", "macos", "seatbelt"), host("ll-1", "linux", "landlock"), host("bw-1", "linux", "bwrap"), host("old-1", "", "")]
+}
+
+fn agy_on_this_mac() -> Fake {
+    let mut f = Fake { host_sources: agy_hosts(), ..Fake::default() };
+    f.harnesses.push(super::fake::harness("antigravity", true, LoginState::LoggedIn));
+    f
+}
+
+fn runs_on(f: &Fake, inputs: &[(&str, &str)]) -> Field {
+    let mut i = Inputs::new();
+    for (k, v) in inputs {
+        i.set(k, *v);
+    }
+    agent::steps(f, &i).into_iter().flat_map(|s| s.fields).find(|x| x.id == "runs-on").unwrap()
+}
+
+fn choices(field: &Field) -> Vec<Choice> {
+    match &field.kind {
+        FieldKind::Choice { options } => options.clone(),
+        _ => Vec::new(),
+    }
+}
+
+#[test]
+fn agy_is_dimmed_where_it_cant_run_with_why_and_the_fix() {
+    let f = agy_on_this_mac();
+    let opts = choices(&runs_on(&f, &[("source", "antigravity")]));
+    let get = |v: &str| opts.iter().find(|o| o.value == v).cloned().unwrap_or_else(|| panic!("{v}: {opts:?}"));
+    let here = get("here");
+    assert!(here.disabled && here.hint.as_deref() == Some("agy can't run on macOS"), "{here:?}");
+    assert_eq!(here.fix.as_deref(), Some(ligus_core::host_fit::AGY_SUGGESTION));
+    let mac = get("mac-1");
+    assert!(mac.disabled && mac.fix.is_some() && mac.hint.as_deref() == Some("agy can't run on macOS"), "{mac:?}");
+    let ll = get("ll-1");
+    assert!(ll.disabled && ll.hint.as_deref().is_some_and(|h| h.contains("Landlock")), "{ll:?}");
+    assert!(ll.fix.as_deref().is_some_and(|f| f.contains("bubblewrap")), "{ll:?}");
+    assert!(!get("bw-1").disabled, "a Linux host with bubblewrap runs it");
+    assert!(!get("old-1").disabled, "a host that hasn't reported its sandbox may be picked");
+    // Another harness is never dimmed for its host's OS.
+    let cc = choices(&runs_on(&f, &[("source", "claude-code")]));
+    assert!(cc.iter().all(|o| o.fix.is_none()), "{cc:?}");
+}
+
+#[test]
+fn agy_is_refused_on_this_mac_and_on_hosts_that_cant_run_it() {
+    for (place, why) in [("here", "macOS"), ("mac-1", "macOS"), ("ll-1", "Landlock")] {
+        let mut f = agy_on_this_mac();
+        let o = run_(FlowId::Agent, &mut f, &[("source", "antigravity"), ("name", "gem"), ("runs-on", place)]);
+        assert_eq!(o.exit, exit::USAGE, "{place}: {:?}", ids(&o));
+        let c = o.report.checks.iter().find(|c| c.id == "agent.input.runs-on").unwrap();
+        assert!(c.detail.contains(why), "{place}: {}", c.detail);
+        assert!(c.fix.as_deref().is_some_and(|x| x.contains("bw-1") || x.contains("bubblewrap")), "{place}: {:?}", c.fix);
+        assert!(!f.writes.iter().any(|w| w.starts_with("add_agent")), "{place}: nothing written: {:?}", f.writes);
+    }
+    let mut f = agy_on_this_mac();
+    let o = run_(FlowId::Agent, &mut f, &[("source", "antigravity"), ("name", "gem"), ("runs-on", "bw-1")]);
+    assert_eq!(o.exit, 0, "{:?}", ids(&o));
+    assert!(!has(&o, "agent.runs-on.sandbox", Status::Warn));
+    // A host that hasn't said: placed, with a warning that says what agy needs.
+    let mut f = agy_on_this_mac();
+    let o = run_(FlowId::Agent, &mut f, &[("source", "antigravity"), ("name", "gem"), ("runs-on", "old-1")]);
+    assert_eq!(o.exit, 0, "{:?}", ids(&o));
+    assert!(has(&o, "agent.runs-on.sandbox", Status::Warn), "{:?}", ids(&o));
+}
+
+#[test]
+fn agy_with_nowhere_to_run_says_so_and_suggests_another_harness() {
+    let mut f = agy_on_this_mac();
+    f.host_sources.retain(|h| h.host_id == "mac-1" || h.host_id == "ll-1");
+    let field = runs_on(&f, &[("source", "antigravity")]);
+    assert!(choices(&field).iter().all(|o| o.disabled), "{:?}", choices(&field));
+    assert!(field.note.as_deref().is_some_and(|n| n.starts_with("Nowhere here can run") && n.contains("another harness")), "{:?}", field.note);
+    assert_eq!(field.default, None, "nothing is picked for the person");
+    let o = run_(FlowId::Agent, &mut f, &[("source", "antigravity"), ("name", "gem")]);
+    assert_eq!(o.exit, exit::USAGE, "{:?}", ids(&o));
+    // On a Linux box with bubblewrap, here is fine.
+    let mut f = agy_on_this_mac();
+    f.sandbox = SandboxFact { tier: "bwrap".into(), summary: String::new() };
+    let here = choices(&runs_on(&f, &[("source", "antigravity")])).into_iter().find(|o| o.value == "here").unwrap();
+    assert!(!here.disabled, "{here:?}");
+}
+
+#[test]
+fn moving_an_agy_agent_dims_the_hosts_that_cant_run_it() {
+    let mut f = agy_on_this_mac();
+    let o = run_(FlowId::Agent, &mut f, &[("source", "antigravity"), ("name", "gem"), ("runs-on", "bw-1")]);
+    assert_eq!(o.exit, 0, "{:?}", ids(&o));
+    let field = runs_on(&f, &[("agent", "gem")]);
+    let opts = choices(&field);
+    assert!(opts.iter().find(|o| o.value == "mac-1").is_some_and(|o| o.disabled && o.fix.is_some()), "{opts:?}");
+    assert!(opts.iter().find(|o| o.value == "bw-1").is_some_and(|o| !o.disabled), "{opts:?}");
+    let o = run_(FlowId::Agent, &mut f, &[("agent", "gem"), ("runs-on", "ll-1")]);
+    assert_eq!(o.exit, exit::USAGE, "{:?}", ids(&o));
 }
 
 #[test]

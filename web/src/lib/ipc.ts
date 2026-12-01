@@ -3026,7 +3026,9 @@ export type SetupFlowDef = {
   minRole: string | null;
   personSteps: boolean;
 };
-export type SetupChoice = { value: string; label: string; hint?: string; disabled?: boolean };
+/// `fix`: a disabled choice a picker keeps shown, dimmed with its hint
+/// (where the harness can't run at all), and what to do instead.
+export type SetupChoice = { value: string; label: string; hint?: string; disabled?: boolean; fix?: string };
 export type SetupField = {
   id: string;
   label: string;

@@ -122,7 +122,9 @@ see [Changing an agent's model or where it runs](../features/workspace-rules.md#
 Without an agent sandbox on this device a coding CLI can't run here, and
 the flow says what is missing; it never offers to turn the sandbox off.
 For Antigravity, **May run local servers** is offered (off by default; the
-Owner's). See [Runtimes and models](configuring-a-runtime.md),
+Owner's), and **Runs on** dims the places agy can't run (a Mac, or a Linux
+host without bubblewrap) with the reason: see
+[Where agy can run](../addons/byo-agents.md#where-agy-runs). See [Runtimes and models](configuring-a-runtime.md),
 [Offline and local models](offline-local-models.md) and
 [Model gateways](../../operate/deploy/model-gateways.md#choosing-a-gateway-for-an-agent).
 

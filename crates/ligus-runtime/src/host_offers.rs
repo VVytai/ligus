@@ -295,7 +295,32 @@ pub fn status_now(offers: &[HostOffer], build: &str, role: HostRole) -> HostStat
         };
         out.push(st);
     }
-    HostStatus { build: build.to_string(), offers: out, refuses: refusals(&cfg, role, gws.exclusive()), refused_agents: Vec::new() }.sanitized()
+    let (os, sandbox) = platform();
+    HostStatus { build: build.to_string(), offers: out, refuses: refusals(&cfg, role, gws.exclusive()), refused_agents: Vec::new(), os, sandbox }.sanitized()
+}
+
+/// This host's OS and agent sandbox tier, as its beat reports them (so a
+/// placement picker elsewhere can tell which harnesses run here).
+pub fn platform() -> (String, String) {
+    (ligus_core::host_fit::this_os().to_string(), crate::executor::sandbox_status().tier().to_string())
+}
+
+/// The refusal this host's beat carries for an agent whose harness can't
+/// run here at all (agy on a Mac or a Landlock-only Linux host), with the
+/// reason in a few words. `None` when it runs here, or the harness isn't
+/// known.
+pub fn platform_refusal(agent_id: Uuid, harness: Option<ModelProviderKind>) -> Option<ligus_core::outcome::AgentRefusal> {
+    let (os, tier) = platform();
+    platform_refusal_on(agent_id, harness, &os, &tier)
+}
+
+/// [`platform_refusal`] for a host with `os` and sandbox `tier`.
+pub fn platform_refusal_on(agent_id: Uuid, harness: Option<ModelProviderKind>, os: &str, tier: &str) -> Option<ligus_core::outcome::AgentRefusal> {
+    let why = ligus_core::host_fit::short_reason(harness?, os, tier);
+    if why.is_empty() {
+        return None;
+    }
+    Some(ligus_core::outcome::AgentRefusal { agent_id, kind: ligus_core::outcome::RefusalKind::Other, why: why.to_string() })
 }
 
 /// A gateway's models (`GET /v1/models` through it, with its own
@@ -361,7 +386,10 @@ pub fn beat_status(workspace: Uuid) -> Option<HostStatus> {
             Some(st.sanitized())
         }
         None if refused.is_empty() => None,
-        None => Some(HostStatus { refused_agents: refused, ..Default::default() }.sanitized()),
+        None => {
+            let (os, sandbox) = platform();
+            Some(HostStatus { refused_agents: refused, os, sandbox, ..Default::default() }.sanitized())
+        }
     }
 }
 
@@ -543,6 +571,7 @@ mod tests {
             ],
             refuses: vec![],
             refused_agents: vec![],
+            ..Default::default()
         };
         assert_eq!(readiness_line(&offers, Some(&st), true), "claude-code ready · codex not signed in");
         assert_eq!(readiness_line(&offers, None, true), "claude-code, codex");

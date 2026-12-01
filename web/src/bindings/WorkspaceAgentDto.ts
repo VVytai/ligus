@@ -59,4 +59,10 @@ unavailableReason: string | null,
  * Whether this device's person may change who may use it, its budgets,
  * and see its usage (its owner; an Admin on a shared agent).
  */
-canManageAccess: boolean, };
+canManageAccess: boolean, 
+/**
+ * One calm line when the agent is placed where its harness can't run
+ * (agy on a Mac or a Landlock-only Linux host), with the fix. Absent
+ * when it runs there or that isn't known.
+ */
+placementNote?: string, };
