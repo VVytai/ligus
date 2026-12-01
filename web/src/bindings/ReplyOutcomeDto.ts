@@ -19,4 +19,11 @@ model: string | null,
 /**
  * The host that ran it, by its label ("this device" for this one).
  */
-host: string | null, };
+host: string | null, 
+/**
+ * Set when the host reports the turn ran without its sandbox (its
+ * person's switch on that device): "off" (nothing confined it) or
+ * "data-dir-guard" (only Ligus's own data was walled off). Self-reported
+ * by the host; it informs and is not a control. Absent: sandboxed.
+ */
+sandbox?: string, };

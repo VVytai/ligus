@@ -1214,7 +1214,8 @@ async fn list_messages(State(s): S, Path(id): Path<String>, Query(page): Query<P
 }
 
 /// A finished reply's `outcome` (workspace model v3, 8.1): `{status, harness,
-/// model, host}`, `host` by label ("this box" for this one). Absent while it
+/// model, host, sandbox?}`, `host` by label ("this box" for this one),
+/// `sandbox` only when its host reports the turn ran unsandboxed. Absent while it
 /// streams, on other messages and on replies from older builds without one.
 pub fn add_outcome(v: &mut Value, m: &ChatMessage, hosts: &[ligus_core::WorkspaceHost], this_host: &str) {
     let label = |h: &str| {

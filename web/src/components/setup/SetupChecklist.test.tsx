@@ -19,6 +19,7 @@ vi.mock("@/lib/ipc", () => ({
   removeAgent: vi.fn(async () => {}),
   revokeMyDevice: vi.fn(async () => {}),
   listUnpairedPhones: vi.fn(async () => []),
+  getSandboxSwitch: vi.fn(async () => null),
 }));
 vi.mock("@/components/Dialog", () => ({ confirmDialog: vi.fn(async () => true) }));
 vi.mock("@/components/Toast", () => ({
@@ -57,6 +58,22 @@ describe("Set up Ligus", () => {
       expect(within(el).queryAllByRole("button").length).toBe(r.action ? 1 : 0);
       if (r.action) expect(within(el).getByRole("button").textContent).toBe(r.action.label);
     }
+  });
+
+  it("shows this desktop's sandbox row after Agents, amber with Review while the sandbox is off", async () => {
+    const dto = {
+      unsandboxed: true, keep: false, sharedWorkspaces: false, setAt: "2026-12-01T10:00:00Z", via: "touch-id", guard: "data-dir-guard",
+      tier: "seatbelt", warning: "w", deviceHasSharedWorkspace: false, limit: "", presence: "touch-id", workspaceRule: "allowed",
+      canSetRule: false, solo: true, reminderDue: false, resetNote: "",
+    };
+    vi.mocked(ipc.getSandboxSwitch).mockResolvedValueOnce(dto);
+    renderPane(settled as ipc.SetupChecklist);
+    const row = await screen.findByTestId("setup-row-sandbox");
+    expect(row.dataset.state).toBe("attention");
+    expect(row.textContent).toContain("off until you quit Ligus · Ligus data guarded");
+    expect(within(row).getByRole("button").textContent).toBe("Review");
+    const ids = rowsOf().map((r) => r.dataset.testid);
+    expect(ids.indexOf("setup-row-sandbox")).toBe(ids.indexOf("setup-row-agents") + 1);
   });
 
   it("reads grey Not set up for what was never chosen, never red", () => {

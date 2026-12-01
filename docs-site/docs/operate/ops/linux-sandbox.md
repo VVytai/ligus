@@ -82,6 +82,25 @@ writable paths, the same egress allow-list. They differ in how.
   Landlock ABI 9 nothing then limits which socket paths an agent connects
   to (no masks without mounts), so leave it off in this tier.
 
+## Running your own agents without the sandbox {#unsandboxed}
+
+A host's person can turn the sandbox off for their own agents' turns
+(`ligus sandbox off`; see
+[Running your own agents without the sandbox](../../ligus/concepts/security.md#unsandboxed)).
+What stays confined depends on the tier:
+
+- **bwrap**: the turn runs in bubblewrap with the whole file system
+  read-write and the host's network, and an empty tmpfs over Ligus's data
+  dir, the other turns' scratch dirs and `$XDG_RUNTIME_DIR` (the session bus
+  and the Secret Service), plus its own PID and IPC namespaces: Ligus's keys
+  and database stay out of reach.
+- **landlock** and **unconfined**: nothing. Landlock rules can only allow,
+  so "everything except the data dir" can't be expressed safely. The switch
+  is then refused while any workspace on the host has another member.
+
+So a box meant to run agents unsandboxed in a shared workspace needs the
+bwrap tier (on Ubuntu 24.04, the profile below).
+
 ## AppArmor profile {#apparmor-profile}
 
 Ubuntu 24.04 sets `kernel.apparmor_restrict_unprivileged_userns=1` and

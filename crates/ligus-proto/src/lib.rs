@@ -140,6 +140,13 @@ pub struct ReplyOutcomeDto {
     /// The host that ran it, by its label ("this device" for this one).
     #[serde(default, serialize_with = "crate::names::ser_clean_opt")]
     pub host: Option<String>,
+    /// Set when the host reports the turn ran without its sandbox (its
+    /// person's switch on that device): "off" (nothing confined it) or
+    /// "data-dir-guard" (only Ligus's own data was walled off). Self-reported
+    /// by the host; it informs and is not a control. Absent: sandboxed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sandbox: Option<String>,
 }
 
 /// Where a turn that doesn't run is (workspace model v3, 5.4).
@@ -1138,6 +1145,7 @@ mod tests {
         // `export_all_to(DIR)` in ts-rs 10).
         let cfg = ts_rs::Config::new().with_out_dir(DIR);
         AppInfo::export_all(&cfg).unwrap();
+        SandboxSwitchDto::export_all(&cfg).unwrap();
         ChatMessageDto::export_all(&cfg).unwrap();
         ToolCallDto::export_all(&cfg).unwrap();
         ToolResultDto::export_all(&cfg).unwrap();

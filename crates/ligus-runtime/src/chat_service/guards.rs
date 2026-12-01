@@ -229,8 +229,40 @@ impl ChatService {
                 }
             }
         }
-        self.append_signed(config_id, workspace_id, SessionEvent::WorkspaceSandboxSet { grants })?;
+        self.append_signed(config_id, workspace_id, SessionEvent::WorkspaceSandboxSet { grants, unsandboxed_turns: None })?;
         Ok(())
+    }
+
+    /// The Owner's rule for turns members' devices run without the sandbox
+    /// (`WorkspaceSandboxSet.unsandboxedTurns`, with the grants in force
+    /// unchanged). Owner + presence; another member's value would be inert
+    /// in every fold, so it is refused here before anything is written.
+    pub fn set_unsandboxed_turns_rule(&mut self, workspace_id: Uuid, rule: ligus_core::sandbox::UnsandboxedTurns) -> Result<()> {
+        if matches!(rule, ligus_core::sandbox::UnsandboxedTurns::Unknown) {
+            return Err(ChatError::Unauthorized("the rule is allowed or forbidden".into()));
+        }
+        let config_id = self.ensure_workspace_config(workspace_id)?;
+        let grants = match self.load_in(workspace_id, config_id)? {
+            Some(cfg) => {
+                if self.local_workspace_id != Some(workspace_id) && self.actor_role(&cfg) != ligus_core::WorkspaceRole::Owner {
+                    return Err(ChatError::Unauthorized("only the workspace Owner sets whether devices may run agents without the sandbox".into()));
+                }
+                cfg.guards.sandbox_grants.clone()
+            }
+            None => Default::default(),
+        };
+        self.append_signed(config_id, workspace_id, SessionEvent::WorkspaceSandboxSet { grants, unsandboxed_turns: Some(rule) })?;
+        Ok(())
+    }
+
+    /// The workspace's rule for unsandboxed turns (`None`: the default,
+    /// allowed). A config this device can't read reads as forbidding them
+    /// (fail closed).
+    pub fn unsandboxed_turns_rule(&self, workspace_id: Uuid) -> Option<ligus_core::sandbox::UnsandboxedTurns> {
+        match self.workspace_guards(workspace_id) {
+            Ok(g) => g.unsandboxed_turns,
+            Err(_) => Some(ligus_core::sandbox::UnsandboxedTurns::Unknown),
+        }
     }
 
     /// Approve a pending join (a member id or a device id) as this Admin.

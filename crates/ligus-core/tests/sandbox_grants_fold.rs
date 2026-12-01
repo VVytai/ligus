@@ -4,7 +4,7 @@
 //! them. The property test runs 256 cases by default (`PROPTEST_CASES=4096`
 //! in release for the gate).
 
-use ligus_core::sandbox::{AgentGrant, SandboxGrants};
+use ligus_core::sandbox::{AgentGrant, SandboxGrants, UnsandboxedTurns};
 use ligus_core::testkit::{Proof, SignedWorld};
 use ligus_core::{ActorKind, SessionEvent, Verdict, WorkspaceRole};
 use proptest::prelude::*;
@@ -22,7 +22,54 @@ fn world() -> SignedWorld {
 }
 
 fn set(g: &SandboxGrants) -> SessionEvent {
-    SessionEvent::WorkspaceSandboxSet { grants: g.clone() }
+    SessionEvent::WorkspaceSandboxSet { grants: g.clone(), unsandboxed_turns: None }
+}
+
+fn rule(g: &SandboxGrants, r: UnsandboxedTurns) -> SessionEvent {
+    SessionEvent::WorkspaceSandboxSet { grants: g.clone(), unsandboxed_turns: Some(r) }
+}
+
+#[test]
+fn the_unsandboxed_turns_rule_is_the_owners_and_sticky() {
+    let mut w = world();
+    assert_eq!(w.config().guards.unsandboxed_turns, None, "allowed by default");
+    assert!(UnsandboxedTurns::allows(None));
+    let bare = w.push_bare("owner", rule(&SandboxGrants::default(), UnsandboxedTurns::Forbidden));
+    assert_eq!(w.verdict(bare), Verdict::Denied, "the Owner needs presence, as for any sandbox set");
+    let by_owner = w.push("owner", rule(&SandboxGrants::default(), UnsandboxedTurns::Forbidden));
+    assert_eq!(w.verdict(by_owner), Verdict::Allowed);
+    assert_eq!(w.config().guards.unsandboxed_turns, Some(UnsandboxedTurns::Forbidden));
+    // An Admin's value is inert, never refused: the event (its path grants)
+    // is accepted exactly as a build without the field accepts it.
+    let g = paths(&["~/data"], &[]);
+    let by_admin = w.push("adm", rule(&g, UnsandboxedTurns::Allowed));
+    assert_eq!(w.verdict(by_admin), Verdict::Allowed);
+    assert_eq!(w.config().guards.sandbox_grants, g);
+    assert_eq!(w.config().guards.unsandboxed_turns, Some(UnsandboxedTurns::Forbidden), "only the Owner changes the rule");
+    // A set without the field (an older Admin's) keeps the rule.
+    let older = w.push("adm", set(&SandboxGrants::default()));
+    assert_eq!(w.verdict(older), Verdict::Allowed);
+    assert_eq!(w.config().guards.unsandboxed_turns, Some(UnsandboxedTurns::Forbidden), "sticky");
+    // The Owner's own set without it (an older build's) keeps it too.
+    let owner_older = w.push("owner", set(&paths(&["~/more"], &[])));
+    assert_eq!(w.verdict(owner_older), Verdict::Allowed);
+    assert_eq!(w.config().guards.unsandboxed_turns, Some(UnsandboxedTurns::Forbidden), "sticky for the Owner too");
+    assert!(!UnsandboxedTurns::allows(w.config().guards.unsandboxed_turns));
+    let lifted = w.push("owner", rule(&SandboxGrants::default(), UnsandboxedTurns::Allowed));
+    assert_eq!(w.verdict(lifted), Verdict::Allowed);
+    assert!(UnsandboxedTurns::allows(w.config().guards.unsandboxed_turns));
+}
+
+#[test]
+fn an_unknown_unsandboxed_turns_value_reads_as_forbidden() {
+    let e: SessionEvent = serde_json::from_str(r#"{"kind":"workspaceSandboxSet","grants":{},"unsandboxedTurns":"laterValue"}"#).unwrap();
+    let SessionEvent::WorkspaceSandboxSet { unsandboxed_turns, .. } = e else { panic!("decodes") };
+    assert_eq!(unsandboxed_turns, Some(UnsandboxedTurns::Unknown));
+    assert!(!UnsandboxedTurns::allows(unsandboxed_turns));
+    let old: SessionEvent = serde_json::from_str(r#"{"kind":"workspaceSandboxSet","grants":{}}"#).unwrap();
+    assert_eq!(old, SessionEvent::WorkspaceSandboxSet { grants: SandboxGrants::default(), unsandboxed_turns: None });
+    // Written without the field when it is absent: the 0.5 bytes.
+    assert_eq!(serde_json::to_string(&old).unwrap(), r#"{"kind":"workspaceSandboxSet","grants":{}}"#);
 }
 
 fn paths(ro: &[&str], rw: &[&str]) -> SandboxGrants {

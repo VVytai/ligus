@@ -76,7 +76,7 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::{canonical, host_paths, plan_env, EgressPlan, EnforcementPlan, ExecutorKind, TurnExecutor};
+use super::{canonical, host_paths, plan_env, EgressPlan, EnforcementPlan, ExecutorKind, OffGuard, TurnExecutor, UnsandboxedGuard};
 use crate::egress::EgressProxy;
 use crate::ligus_mcp::bridge::SANDBOX_TCP_PORT;
 
@@ -516,6 +516,43 @@ pub fn bwrap_args(plan: &EnforcementPlan, cwd: &Path) -> Vec<OsString> {
     a
 }
 
+/// The bubblewrap arguments for a turn this device's person runs without the
+/// sandbox (the data-dir guard): the whole file system read-write and the
+/// host's network (listeners included), with tmpfs over Ligus's data dirs,
+/// the other turns' scratch dirs and `$XDG_RUNTIME_DIR` (the session bus, so
+/// the Secret Service that holds Ligus's keys is out of reach), its token
+/// files read as `/dev/null`, and the turn's own dirs inside those bound
+/// back. Fresh PID and IPC namespaces keep the turn from tracing or
+/// signalling the Ligus process that holds keys in memory. No helper: no
+/// Landlock, no seccomp.
+pub fn unsandboxed_bwrap_args(guard: &UnsandboxedGuard, cwd: &Path) -> Vec<OsString> {
+    let mut a: Vec<OsString> = Vec::new();
+    let mut push = |xs: &[&OsStr]| a.extend(xs.iter().map(|x| x.to_os_string()));
+    push(&["--die-with-parent".as_ref(), "--new-session".as_ref(), "--unshare-pid".as_ref(), "--unshare-ipc".as_ref()]);
+    push(&["--bind".as_ref(), "/".as_ref(), "/".as_ref(), "--dev-bind".as_ref(), "/dev".as_ref(), "/dev".as_ref(), "--proc".as_ref(), "/proc".as_ref()]);
+    let mut deny: Vec<PathBuf> = guard.deny.clone();
+    // Shallow first, so a nested deny isn't hidden under a parent's tmpfs.
+    deny.sort_by_key(|p| p.components().count());
+    for d in &deny {
+        match std::fs::metadata(d) {
+            Ok(m) if m.is_dir() => push(&["--tmpfs".as_ref(), d.as_os_str()]),
+            Ok(_) => push(&["--ro-bind".as_ref(), "/dev/null".as_ref(), d.as_os_str()]),
+            Err(_) => {}
+        }
+    }
+    let mut back: Vec<(&PathBuf, bool)> = guard.reopen_ro.iter().map(|p| (p, false)).chain(guard.reopen_rw.iter().map(|p| (p, true))).collect();
+    back.sort_by_key(|(p, _)| p.components().count());
+    for (p, rw) in back {
+        if !super::unmoved(p) || !p.exists() {
+            continue;
+        }
+        let flag: &OsStr = if rw { "--bind".as_ref() } else { "--ro-bind".as_ref() };
+        push(&[flag, p.as_os_str(), p.as_os_str()]);
+    }
+    push(&["--chdir".as_ref(), cwd.as_os_str()]);
+    a
+}
+
 /// The empty directory (in the turn's scratch dir) that pins missing
 /// protected paths.
 pub fn placeholder_dir(plan: &EnforcementPlan) -> PathBuf {
@@ -589,6 +626,31 @@ impl TurnExecutor for Bwrap {
         }
         // bwrap itself leads a new session/process group too (the inner
         // command gets `--new-session`), so callers can kill the group.
+        super::new_session(&mut c);
+        Ok(c)
+    }
+
+    fn off_guard(&self) -> OffGuard {
+        OffGuard::DataDirGuard
+    }
+
+    fn confine_unsandboxed(
+        &self,
+        program: &OsStr,
+        args: &[OsString],
+        cwd: &Path,
+        plan: &EnforcementPlan,
+        guard: &UnsandboxedGuard,
+        proxy: Option<&EgressProxy>,
+    ) -> io::Result<std::process::Command> {
+        let mut c = ligus_core::process_util::command(&self.bwrap);
+        c.args(unsandboxed_bwrap_args(guard, cwd))
+            .arg("--")
+            .arg(program)
+            .args(args)
+            .current_dir(cwd)
+            .env_clear()
+            .envs(super::unsandboxed_env(plan, proxy));
         super::new_session(&mut c);
         Ok(c)
     }

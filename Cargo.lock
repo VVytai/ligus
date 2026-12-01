@@ -3446,6 +3446,7 @@ version = "0.5.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
+ "block2",
  "dunce",
  "ed25519-dalek 3.0.0",
  "futures",

@@ -406,7 +406,19 @@ pub enum SessionEvent {
     /// an agent's shell grant on or off is the Owner's. Agents never set it
     /// (they hold no presence). Additive (Phase C): an older build decodes it
     /// as `Unknown`, and its agents run without the grants (narrower).
-    WorkspaceSandboxSet { grants: crate::sandbox::SandboxGrants },
+    ///
+    /// `unsandboxed_turns` is the workspace's rule for devices whose person
+    /// runs their own agents without the sandbox
+    /// ([`crate::sandbox::UnsandboxedTurns`]). Optional and sticky: a set
+    /// without it keeps the rule in force, so a build that doesn't know the
+    /// field can't clear it. It counts only from the Owner (fold-local: a
+    /// non-Owner's value is inert, never refused, so every build reaches the
+    /// same verdict on the event).
+    WorkspaceSandboxSet {
+        grants: crate::sandbox::SandboxGrants,
+        #[serde(default, rename = "unsandboxedTurns", skip_serializing_if = "Option::is_none")]
+        unsandboxed_turns: Option<crate::sandbox::UnsandboxedTurns>,
+    },
     /// An infection signal locked a chat down (self-medication): its envelope
     /// closes egress and every proposal needs a human approval until a member
     /// clears it. Config log (so the workspace roster authorizes the clear);
@@ -1419,7 +1431,8 @@ impl ChatSession {
                 self.guards.used_invites.insert(*invite);
                 self.guards.closed_admissions.entry(*invite).or_default().push(*redeemed);
             }
-            SessionEvent::WorkspaceSandboxSet { grants } => {
+            // The rule (`unsandboxed_turns`) folds with its author, below.
+            SessionEvent::WorkspaceSandboxSet { grants, .. } => {
                 self.guards.sandbox_grants = grants.clone();
             }
             SessionEvent::ProposalArchivePolicySet { policy } => {
@@ -2557,6 +2570,17 @@ fn fold_pass(
             if rules_at >= authz::RULES_V4 && !superseded && !enveloped {
                 if let Some(id) = crate::admission::readmission(payload, &session) {
                     session.guards.readmissions.insert(id);
+                }
+            }
+            // The workspace's rule for unsandboxed turns counts only from the
+            // Owner at the event's position, and a set without it keeps the
+            // rule in force (sticky). Fold-local: nobody's event is refused.
+            if !superseded {
+                if let SessionEvent::WorkspaceSandboxSet { unsandboxed_turns: Some(rule), .. } = payload {
+                    let roster = at.unwrap_or(&tracker.state);
+                    if roster.members.get(author).is_some_and(|m| m.role == crate::WorkspaceRole::Owner) {
+                        session.guards.unsandboxed_turns = Some(*rule);
+                    }
                 }
             }
             if !superseded && !enveloped && !crate::guard::fold_authored(&mut session, payload, author) {

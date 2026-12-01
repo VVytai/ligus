@@ -12,10 +12,26 @@ import { Button, Section } from "@/components/ui";
 import { confirmDialog } from "@/components/Dialog";
 import { toast, errMsg } from "@/components/Toast";
 import { BOX_UPGRADE_LINE, batchConfirm, goTo, rowActionTarget, rowMark, rowTone, runCleanup, unpairedItems } from "@/lib/setupChecklist";
+import { useSandboxSwitch } from "@/components/settings/UnsandboxedSwitch";
+import type { SandboxSwitchDto } from "@/bindings/SandboxSwitchDto";
+
+/// A row of this pane: the shared rows, plus this desktop's own.
+type PaneRow = Omit<SetupRow, "id"> & { id: SetupRow["id"] | "sandbox" };
+
+/// This desktop's own row (not one of the shared rows every surface shows):
+/// the sandbox, and whether this device's person turned it off.
+export function sandboxRow(s: SandboxSwitchDto): PaneRow {
+  if (!s.unsandboxed) {
+    return { id: "sandbox", title: "Sandbox", state: "done", detail: `On (${s.tier})` };
+  }
+  const how = s.keep ? "kept off" : "off until you quit Ligus";
+  const guard = s.guard === "data-dir-guard" ? "Ligus data guarded" : "no protection at all";
+  return { id: "sandbox", title: "Sandbox", state: "attention", detail: `Your agents: ${how} · ${guard}`, action: { id: "sandbox", label: "Review" } };
+}
 
 export const SETUP_CHECKLIST_KEY = ["setup-checklist"] as const;
 
-function Mark({ row }: { row: SetupRow }) {
+function Mark({ row }: { row: PaneRow }) {
   return (
     <span aria-hidden className="w-4 shrink-0 text-center text-[13px]" style={{ color: rowTone(row.state) }}>
       {rowMark(row.state)}
@@ -23,7 +39,7 @@ function Mark({ row }: { row: SetupRow }) {
   );
 }
 
-function RowLine({ row, onAction, open }: { row: SetupRow; onAction: (row: SetupRow) => void; open: boolean }) {
+function RowLine({ row, onAction, open }: { row: PaneRow; onAction: (row: PaneRow) => void; open: boolean }) {
   const greyed = row.state === "notSetUp";
   return (
     <div role="listitem" className="flex min-h-[36px] items-center gap-3 py-1.5" data-testid={`setup-row-${row.id}`} data-state={row.state}>
@@ -131,8 +147,19 @@ export function SetupChecklistPane({ initial }: { initial?: Checklist } = {}) {
     void qc.invalidateQueries({ queryKey: ["unpaired-phones"] });
   };
   const cleanup = q.data ? [...q.data.cleanup, ...unpairedItems(unpaired.data ?? [], q.data.cleanup)] : [];
+  const sandbox = useSandboxSwitch();
+  // The shared rows, with this desktop's sandbox row after Agents.
+  const rows: PaneRow[] = (() => {
+    const base = q.data?.rows ?? [];
+    if (!sandbox.data) return base;
+    const at = base.findIndex((r) => r.id === "agents");
+    const out: PaneRow[] = [...base];
+    out.splice(at < 0 ? out.length : at + 1, 0, sandboxRow(sandbox.data));
+    return out;
+  })();
 
-  function act(row: SetupRow) {
+  function act(row: PaneRow) {
+    if (row.action?.id === "sandbox") return goTo({ kind: "settings", tab: "sandbox" });
     const t = rowActionTarget(row.action?.id ?? "");
     if (t.kind === "cleanup" || t.kind === "boxUpgrade") setOpen((o) => (o === t.kind ? null : t.kind));
     else goTo(t);
@@ -147,7 +174,7 @@ export function SetupChecklistPane({ initial }: { initial?: Checklist } = {}) {
       {!q.data && !q.isError && <p className="text-[13px] text-ink-soft">Reading your setup…</p>}
       {q.data && (
         <div role="list" className="divide-y" style={{ borderColor: "var(--ligus-line)" }} data-testid="setup-checklist">
-          {q.data.rows.map((r) => (
+          {rows.map((r) => (
             <div key={r.id}>
               <RowLine row={r} onAction={act} open={(r.id === "cleanup" && open === "cleanup") || (r.id === "box" && open === "boxUpgrade")} />
               {r.id === "box" && open === "boxUpgrade" && (

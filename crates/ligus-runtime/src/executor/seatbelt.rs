@@ -46,7 +46,7 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::Path;
 
-use super::{canonical, plan_env, EgressPlan, EnforcementPlan, ExecutorKind, TurnExecutor};
+use super::{canonical, plan_env, EgressPlan, EnforcementPlan, ExecutorKind, OffGuard, TurnExecutor, UnsandboxedGuard};
 use crate::egress::EgressProxy;
 
 pub const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
@@ -406,6 +406,66 @@ pub fn profile(plan: &EnforcementPlan, proxy_port: Option<u16>) -> String {
     p
 }
 
+/// The profile for a turn this device's person runs without the sandbox
+/// (the data-dir guard): everything allowed (files, the keychain, the
+/// network, listeners, other apps), except reading or writing Ligus's data
+/// dir, its token files and the other turns' scratch dirs; the turn's own
+/// dirs inside those are opened again. Preference writes to Ligus's own
+/// domains are refused too (cfprefsd would write them outside the profile).
+///
+/// ```scheme
+/// (version 1)(allow default)
+/// (deny file-read* file-write* (subpath "<data dir>") (literal "<serve.token>") (subpath "<turns root>"))
+/// (allow file-read* file-write* (subpath "<turn tmp>") (subpath "<worktree>") …)
+/// (allow file-read* (subpath "<checkouts under the data dir>") …)
+/// (allow file-read-metadata (literal "<data dir>") …)
+/// (deny user-preference-write (preference-domain "ai.ligus.desktop") …)
+/// ```
+pub fn unsandboxed_profile(guard: &UnsandboxedGuard) -> String {
+    let mut p = String::from("(version 1)\n(allow default)\n");
+    if !guard.deny.is_empty() {
+        p.push_str("(deny file-read* file-write*");
+        for d in &guard.deny {
+            // A file (a token) by its exact path, a dir with all below it.
+            if d.is_dir() || !d.exists() {
+                p.push_str(&format!(" (subpath {})", q(d)));
+            } else {
+                p.push_str(&format!(" (literal {})", q(d)));
+            }
+        }
+        p.push_str(")\n");
+        // `stat` and `realpath` along the way to the turn's own dirs.
+        p.push_str("(allow file-read-metadata");
+        for d in &guard.deny {
+            p.push_str(&format!(" (literal {})", q(d)));
+        }
+        p.push_str(")\n");
+    }
+    if !guard.reopen_rw.is_empty() {
+        p.push_str("(allow file-read* file-write*");
+        for r in &guard.reopen_rw {
+            p.push_str(&format!(" (subpath {})", q(r)));
+        }
+        p.push_str(")\n");
+    }
+    if !guard.reopen_ro.is_empty() {
+        p.push_str("(allow file-read*");
+        for r in &guard.reopen_ro {
+            p.push_str(&format!(" (subpath {})", q(r)));
+        }
+        p.push_str(")\n");
+    }
+    p.push_str("(deny user-preference-write");
+    for d in LIGUS_PREF_DOMAINS {
+        p.push_str(&format!(" (preference-domain \"{d}\")"));
+    }
+    p.push_str(")\n");
+    p
+}
+
+/// Ligus's own preference domains (the desktop app, the terminal app).
+const LIGUS_PREF_DOMAINS: &[&str] = &["ai.ligus.desktop", "ai.ligus.term", "ai.ligus.cli"];
+
 impl TurnExecutor for Seatbelt {
     fn kind(&self) -> ExecutorKind {
         ExecutorKind::Seatbelt
@@ -418,6 +478,27 @@ impl TurnExecutor for Seatbelt {
         crate::private_file::write_private_atomic(&path, prof.as_bytes())?;
         let mut c = ligus_core::process_util::command(SANDBOX_EXEC);
         c.arg("-f").arg(&path).arg("--").arg(program).args(args).current_dir(cwd).env_clear().envs(plan_env(plan, proxy));
+        super::new_session(&mut c);
+        Ok(c)
+    }
+
+    fn off_guard(&self) -> OffGuard {
+        OffGuard::DataDirGuard
+    }
+
+    fn confine_unsandboxed(
+        &self,
+        program: &OsStr,
+        args: &[OsString],
+        cwd: &Path,
+        plan: &EnforcementPlan,
+        guard: &UnsandboxedGuard,
+        proxy: Option<&EgressProxy>,
+    ) -> io::Result<std::process::Command> {
+        let path = plan.tmp.join(".ligus-sandbox.sb");
+        crate::private_file::write_private_atomic(&path, unsandboxed_profile(guard).as_bytes())?;
+        let mut c = ligus_core::process_util::command(SANDBOX_EXEC);
+        c.arg("-f").arg(&path).arg("--").arg(program).args(args).current_dir(cwd).env_clear().envs(super::unsandboxed_env(plan, proxy));
         super::new_session(&mut c);
         Ok(c)
     }

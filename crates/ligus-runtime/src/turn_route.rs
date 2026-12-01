@@ -333,6 +333,7 @@ pub fn outcome_dto(m: &ligus_core::ChatMessage, host_label: &dyn Fn(&str) -> Str
         harness: some(&o.harness),
         model: some(&o.model),
         host: some(&o.host).map(|h| host_label(&h)),
+        sandbox: some(&o.sandbox),
     })
 }
 

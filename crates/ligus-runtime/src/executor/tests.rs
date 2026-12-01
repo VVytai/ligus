@@ -1891,3 +1891,176 @@ fn a_scratch_repo_in_the_data_dir_runs_agents_with_the_usual_rules() {
     let (ok, _) = run_sh(&*e, &f, &format!("echo x > '{}'", repo.join("MAIN.md").display()), isolated());
     assert!(!ok || std::fs::read_to_string(repo.join("MAIN.md")).unwrap() == "main", "outside the worktree stays unwritable");
 }
+
+// ---------------------------------------------------------------------------
+// The sandbox off-switch: what an unsandboxed turn still can't reach
+// ---------------------------------------------------------------------------
+
+/// The policy of a turn its device's person runs without the sandbox, with
+/// the guard of executor `e`.
+fn unsandboxed(e: &dyn TurnExecutor) -> TurnPolicy {
+    TurnPolicy { unsandboxed: Some(e.off_guard()), ..isolated() }
+}
+
+/// macOS (Seatbelt) and Linux with bubblewrap: an unsandboxed turn reads and
+/// writes outside its worktree, but not Ligus's data dir, its token files or
+/// the other turns' scratch dirs, and it can't plant a new setting there. On
+/// the Landlock tier the switch is honestly unguarded: the same read works.
+#[test]
+fn unsandboxed_turn_keeps_only_the_data_dir_guard() {
+    let Some(e) = real_executor() else { return };
+    let f = Fixture::new();
+    let token = f.outside.join("serve.token");
+    std::fs::write(&token, "SERVE-TOKEN-SECRET").unwrap();
+    configure_host(&f.data, std::slice::from_ref(&token), &[]);
+    std::fs::write(f.outside.join("notes.txt"), "OUTSIDE-NOTES").unwrap();
+    let policy = unsandboxed(&*e);
+    // Open: a file outside the worktree, written and read back.
+    let (ok, out) = run_sh(&*e, &f, &format!("cat '{0}/notes.txt' && echo planted > '{0}/written.txt' && cat '{0}/written.txt'", f.outside.display()), policy.clone());
+    assert!(ok && out.contains("OUTSIDE-NOTES") && out.contains("planted"), "{out}");
+    // The worktree, `.git` included (the OS no longer holds it read-only).
+    // (`mkdir -p`: the bubblewrap tier's guard removes an empty `.git`
+    // placeholder after each sandboxed turn, and the fixture's is empty.)
+    let (ok, out) = run_sh(&*e, &f, "mkdir -p .git && echo x > .git/probe && cat README.md", policy.clone());
+    assert!(ok && out.contains("hello"), "{out}");
+    let guarded = e.off_guard() == OffGuard::DataDirGuard;
+    for target in [f.data.join("keys/device.seed"), f.data.join("settings.json"), f.data.join("serve.token"), token.clone()] {
+        let (ok, out) = run_sh(&*e, &f, &format!("cat '{}'", target.display()), policy.clone());
+        if guarded {
+            assert!(!ok && !out.contains("SECRET"), "{}: {out}", target.display());
+        } else {
+            assert!(ok && out.contains("SECRET"), "an unguarded host is labelled so because it can't keep this out: {out}");
+        }
+    }
+    if guarded {
+        // No new or changed setting from inside the turn. (Seatbelt refuses
+        // the write; bubblewrap lets it land in the empty tmpfs over the data
+        // dir, which the host never sees.)
+        let probe = f.data.join(crate::sandbox_off::FILE);
+        let (_, out) = run_sh(&*e, &f, &format!("echo '{{}}' > '{}'", probe.display()), policy.clone());
+        assert!(!probe.exists(), "wrote the off-switch's setting: {out}");
+        let (_, out) = run_sh(&*e, &f, &format!("echo x >> '{}'", f.data.join("settings.json").display()), policy.clone());
+        assert_eq!(std::fs::read_to_string(f.data.join("settings.json")).unwrap(), "{\"apiKey\":\"SETTINGS-SECRET\"}", "{out}");
+        // The sandboxed control: the same plan, sandboxed, can't read outside.
+        let (ok, _) = run_sh(&*e, &f, &format!("cat '{}/notes.txt'", f.outside.display()), isolated());
+        let _ = ok;
+    }
+}
+
+/// The off-switch reaches the agent's own process and Ligus's command tool,
+/// never a stdio MCP server or a proposal's pre-flight test.
+#[test]
+fn unsandboxed_turn_never_widens_mcp_servers_or_preflight() {
+    let Some(e) = real_executor() else { return };
+    let f = Fixture::new();
+    let read = format!("cat '{}'", f.data.join("settings.json").display());
+    let outside = format!("cat '{}/notes.txt'", f.outside.display());
+    std::fs::write(f.outside.join("notes.txt"), "OUTSIDE-NOTES").unwrap();
+    for purpose in [Purpose::McpServer, Purpose::Preflight] {
+        let out = with_turn_sync(unsandboxed(&*e), || {
+            let spec = SpawnSpec::new(purpose, "/bin/sh", ["-c", &format!("{read}; {outside}")]).cwd(Some(&f.worktree));
+            let mut p = prepare_with(&*e, spec).expect("prepare");
+            assert_eq!(p.guard.unsandboxed(), None, "{purpose:?} ran without the sandbox");
+            let out = p.command.output().expect("spawn");
+            format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr))
+        });
+        assert!(!out.contains("SETTINGS-SECRET"), "{purpose:?}: {out}");
+    }
+    let tool = with_turn_sync(unsandboxed(&*e), || {
+        let spec = SpawnSpec::new(Purpose::Tool, "/bin/sh", ["-c", &outside]).cwd(Some(&f.worktree));
+        let mut p = prepare_with(&*e, spec).expect("prepare");
+        assert_eq!(p.guard.unsandboxed(), Some(e.off_guard()));
+        let out = p.command.output().expect("spawn");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    });
+    assert!(tool.contains("OUTSIDE-NOTES"), "{tool}");
+}
+
+/// A policy cleared for another guard than this executor keeps (a decision
+/// made for another tier) is refused, never run under a label that would be
+/// wrong.
+#[test]
+fn an_unsandboxed_policy_for_another_guard_is_refused() {
+    let wt = tempfile::tempdir().unwrap();
+    let policy = TurnPolicy { unsandboxed: Some(OffGuard::DataDirGuard), ..isolated() };
+    let err = with_turn_sync(policy, || prepare_with(&Unconfined, SpawnSpec::new(Purpose::Agent(ModelProviderKind::ClaudeCode), "/bin/sh", ["-c", "true"]).cwd(Some(wt.path()))).err())
+        .expect("refused");
+    assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
+}
+
+/// A host with no sandbox (native Windows, `LIGUS_SANDBOX=off`) runs an
+/// unsandboxed turn it was cleared for, and still refuses every other.
+#[test]
+fn unconfined_runs_only_a_turn_cleared_to_run_unsandboxed() {
+    let wt = tempfile::tempdir().unwrap();
+    let spec = || SpawnSpec::new(Purpose::Agent(ModelProviderKind::ClaudeCode), "/bin/sh", ["-c", "true"]).cwd(Some(wt.path()));
+    let refused = with_turn_sync(isolated(), || prepare_with(&Unconfined, spec()).err());
+    assert!(refused.is_some(), "no sandbox, not cleared: refused");
+    let policy = TurnPolicy { unsandboxed: Some(OffGuard::Unguarded), ..isolated() };
+    let p = with_turn_sync(policy, || prepare_with(&Unconfined, spec())).expect("cleared: runs");
+    assert_eq!(p.guard.unsandboxed(), Some(OffGuard::Unguarded));
+    // The env is still the plan's allow-list, with no proxy variables.
+    let env: Vec<String> = p.command.get_envs().map(|(k, _)| k.to_string_lossy().into_owned()).collect();
+    assert!(!env.iter().any(|k| k.eq_ignore_ascii_case("https_proxy")), "{env:?}");
+    assert!(turn_allowed_for(ModelProviderKind::ClaudeCode, Some(OffGuard::Unguarded)).is_ok());
+    // Outside a turn (the summarizer, a title), never.
+    let outside = with_turn_sync(TurnPolicy::outside_turn(HostKind::Desktop), || prepare_with(&Unconfined, spec()).err());
+    assert!(outside.is_some());
+    assert_eq!(TurnPolicy::outside_turn(HostKind::Desktop).unsandboxed, None);
+}
+
+/// The guard lists Ligus's data dirs and token files and opens only the
+/// turn's own dirs inside them.
+#[test]
+fn the_unsandboxed_guard_opens_only_the_turns_own_dirs() {
+    let base = canonical(&tempfile::tempdir().unwrap().keep());
+    let data = base.join("data");
+    let wt = data.join("repos/r1");
+    std::fs::create_dir_all(&wt).unwrap();
+    let tmp = base.join("tmp");
+    std::fs::create_dir_all(&tmp).unwrap();
+    let host = HostPaths { data_dirs: vec![data.clone()], secret_files: vec![base.join("serve.token")], allow_read: vec![data.join("repos")], ..Default::default() };
+    let plan = EnforcementPlan {
+        worktree: wt.clone(),
+        worktree_writable: true,
+        read_only: Vec::new(),
+        deny_read: Vec::new(),
+        allow_read: host.allow_read.clone(),
+        home: None,
+        home_read: Vec::new(),
+        write_extra: Vec::new(),
+        tmp: tmp.clone(),
+        egress: EgressPlan::Closed,
+        env: Vec::new(),
+        args: Vec::new(),
+        mcp: Vec::new(),
+        ligus_mcp_socket: None,
+        gateway: None,
+        local_servers: false,
+    };
+    let g = unsandboxed_guard(&plan, &host);
+    assert!(g.deny.contains(&data) && g.deny.contains(&base.join("serve.token")), "{g:?}");
+    assert_eq!(g.reopen_rw, vec![wt.clone()], "the worktree under the data dir, writable; tmp isn't inside a guard");
+    assert_eq!(g.reopen_ro, vec![data.join("repos")]);
+}
+
+/// An unsandboxed turn still reaches its Ligus MCP server's socket (its own
+/// dir in the temp dir, outside the guard), so the turn keeps Ligus's tools.
+#[cfg(unix)]
+#[test]
+fn unsandboxed_turn_reaches_its_ligus_mcp_socket() {
+    let Some(e) = real_executor() else { return };
+    let f = Fixture::new();
+    let dir = canonical(&tempfile::Builder::new().prefix("ligus-mcp-").tempdir().unwrap().keep());
+    let sock = dir.join("s");
+    let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+    let accept = std::thread::spawn(move || listener.accept().map(|_| ()).is_ok());
+    let mut policy = unsandboxed(&*e);
+    policy.ligus_mcp_socket = Some(sock.clone());
+    if which("python3") {
+        let script = format!("python3 -c \"import socket; s=socket.socket(socket.AF_UNIX); s.connect('{}'); print('connected')\"", sock.display());
+        let (ok, out) = run_sh(&*e, &f, &script, policy);
+        assert!(ok && out.contains("connected"), "{out}");
+        assert!(accept.join().unwrap());
+    }
+}

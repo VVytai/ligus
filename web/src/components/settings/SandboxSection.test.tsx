@@ -13,6 +13,9 @@ vi.mock("@/lib/ipc", () => ({
   setSandboxGrants: (g: SandboxGrants) => setGrants(g),
   setSandboxGrantsHere: (a: boolean | null) => setHere(a),
   ackSandboxGrants: () => ack(),
+  getSandboxSwitch: vi.fn(async () => null),
+  setSandboxSwitch: vi.fn(async () => null),
+  setUnsandboxedTurnsRule: vi.fn(async () => null),
 }));
 vi.mock("@/components/Toast", () => ({ toast: { success: vi.fn(), error: vi.fn() }, errMsg: (e: unknown) => String(e) }));
 

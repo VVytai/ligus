@@ -35,6 +35,14 @@ what's left over, and nothing is removed until you confirm it.
 | **Workspace** | the workspace's name and its rules version | **Upgrade** for Owners when this build supports a newer rules version (Settings > Passkeys & keys) |
 | **Clean up** | how many leftovers there are, by kind | **Clean up** |
 
+On the desktop, one more row follows **Agents**: **Sandbox**, ✓ with this
+device's sandbox tier, or a dot while your own agents run
+[without the sandbox](../concepts/security.md#unsandboxed) here (until you
+quit Ligus or kept off, and whether Ligus's own data stays guarded), with
+**Review** to open Settings → Sandbox. It is this desktop's own row: `ligus
+setup`, `lt` and the phone show the shared rows above (`ligus sandbox status`
+on a box).
+
 The marks:
 
 - **✓** done.

@@ -74,6 +74,7 @@ mod rules_cmd;
 mod rules_cmd_tests;
 mod repos;
 mod repos_cmd;
+mod sandbox_cmd;
 mod scratch_cmd;
 mod secret_arg;
 mod secrets_cmd;
@@ -2032,6 +2033,7 @@ async fn cmd_worker(cfg: &Config, label: Option<String>, health_listen: Option<S
     let (mut svc, my_host) = worker_start(&mut cfg, &host_label, admission).await?;
     let cfg = &cfg;
     let ws = uuid_of_room(&cfg.room);
+    sandbox_cmd::configure_switch(&cfg.data_dir, svc.device_id(), "worker");
     println!("worker {my_host} online — draining queued mentions for its agents. Ctrl-C to stop.");
     // Finish replies a previous run was streaming when it stopped (see
     // `worker::recover_interrupted_turns`).
@@ -2410,11 +2412,40 @@ impl DoctorOpts {
 /// The fix for a host without an agent sandbox.
 fn unconfined_fix() -> &'static str {
     if cfg!(windows) {
-        "Windows has no agent sandbox: run CLI agents on a macOS or Linux host (ligus worker / ligus serve)"
+        "native Windows has no agent sandbox: run CLI agents in WSL2 with bubblewrap (a `ligus worker` in WSL2; the steps are under WSL2 below), or on a macOS or Linux host"
     } else if cfg!(target_os = "linux") {
         "install bubblewrap (bwrap) with unprivileged user namespaces, or run Linux 6.7+ for Landlock (ligus help troubleshooting)"
     } else {
         "ligus help troubleshooting"
+    }
+}
+
+/// `ligus doctor --sandbox`: files outside Ligus that make a program run
+/// later as you (login items, autostart and user services, shell start-up
+/// files, programs on PATH) changed while your agents ran without the
+/// sandbox. Best effort: an agent with no sandbox could also hide its
+/// traces.
+fn sandbox_since_check(cfg: &Config, switch: Option<&ligus_runtime::sandbox_off::OffSwitch>, r: &mut checks::Report) {
+    use checks::Check;
+    let now = (time::OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as i64;
+    let window = match (switch, ligus_runtime::sandbox_off::last_off(&cfg.data_dir)) {
+        (Some(sw), _) => Some((sw.set_at_ms, now)),
+        (None, Some(last)) => Some((last.set_at_ms, last.ended_at_ms)),
+        (None, None) => None,
+    };
+    let Some((since, until)) = window else { return };
+    let home = ligus_runtime::executor::home_dir().unwrap_or_default();
+    let path_dirs: Vec<std::path::PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+    let found = ligus_runtime::sandbox_off::persistence_changes(&home, &path_dirs, since, until);
+    if found.is_empty() {
+        r.add(Check::ok("sandbox.since-unsandboxed", "since unsandboxed", "no login items, start-up files or programs on PATH changed while agents ran unsandboxed"));
+    } else {
+        let notes: Vec<String> = found.iter().take(50).map(|p| p.display().to_string()).collect();
+        r.add(
+            Check::warn("sandbox.since-unsandboxed", "since unsandboxed", format!("{} file(s) that run programs as you changed while agents ran unsandboxed", found.len()))
+                .notes(notes)
+                .fix("check each one is yours; remove what you don't recognise"),
+        );
     }
 }
 
@@ -2441,6 +2472,18 @@ fn cmd_doctor(cfg: &Config, o: &DoctorOpts) -> Result<i32> {
         let mut c = c.notes(notes);
         c.detail = format!("{}: {}", s.tier(), s.summary);
         r.add(c);
+        // Windows: WSL2 with bubblewrap is the supported way to run local
+        // agents; say what's there and the exact steps.
+        if cfg!(windows) && unconfined {
+            r.add(sandbox_cmd::wsl_check());
+        }
+        // This device's "run my agents without the sandbox" switch.
+        let svc = open_service(cfg).ok();
+        let switch = sandbox_cmd::status_checks(cfg, svc.as_ref(), &mut r);
+        drop(svc);
+        if o.sandbox {
+            sandbox_since_check(cfg, switch.as_ref(), &mut r);
+        }
         if (o.require_confined || o.turn_test) && unconfined {
             eprintln!("ligus: no agent sandbox on this host: every agent turn that runs local programs would be refused");
             code = legacy(hardening::EXIT_UNCONFINED);
@@ -3102,6 +3145,22 @@ fn run() -> Result<()> {
             }
             Some(other) => bail!("unknown `ligus approvals {other}`: use list|approve"),
         },
+        "sandbox" => {
+            let json = has("--json");
+            match positional.first().map(|s| s.as_str()) {
+                Some("status") | None => sandbox_cmd::cmd_status(&cfg, json),
+                Some("off") => sandbox_cmd::cmd_off(
+                    &cfg,
+                    sandbox_cmd::OffArgs { keep: has("--keep"), shared_workspaces: has("--shared-workspaces"), words: flag_val("--recovery-words-file"), json },
+                ),
+                Some("on") => sandbox_cmd::cmd_on(&cfg, json),
+                Some("rule") => {
+                    let wait = flag_val("--timeout").map(|t| cli_flags::parse_duration(&t)).transpose()?.unwrap_or(handoff::DEFAULT_TIMEOUT);
+                    sandbox_cmd::cmd_rule(&cfg, positional.get(1).map(|s| s.as_str()), flag_val("--recovery-words-file").as_deref(), Some(wait), json)
+                }
+                Some(other) => Err(help::usage_error(&format!("unknown `ligus sandbox {other}`: use status|off|on|rule"))),
+            }
+        }
         "handoff" => {
             let json = has("--json");
             let id = positional.get(1).map(|s| s.as_str());

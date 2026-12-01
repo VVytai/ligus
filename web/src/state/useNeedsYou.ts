@@ -6,6 +6,7 @@ import { useChatAttention } from "@/state/useSessionStates";
 import { useLiveTurns } from "@/state/liveTurns";
 import { usePhoneAlerts } from "@/state/phoneAlerts";
 import { useApprovals } from "@/state/approvals";
+import { useSandboxSwitch } from "@/components/settings/UnsandboxedSwitch";
 
 /// The query key of the unpaired phones (the Inbox refetches it after
 /// Remove or Keep).
@@ -27,6 +28,7 @@ export function useNeedsYou(workspaceId: string): NeedsYouItem[] {
   const unpaired = useQuery({ queryKey: UNPAIRED_KEY, queryFn: listUnpairedPhones, refetchInterval: 30_000, retry: false });
   const phone = usePhoneAlerts();
   const approvals = useApprovals();
+  const unsandboxed = useSandboxSwitch();
   return useMemo(() => {
     const titles = new Map((chats.data ?? []).map((c) => [c.id, c.title]));
     // Only chats of this workspace: a failure elsewhere shows there.
@@ -40,6 +42,7 @@ export function useNeedsYou(workspaceId: string): NeedsYouItem[] {
       phoneAlerts: phone.map((a) => ({ rid: a.rid, otherDeviceId: a.other.deviceId, addedLabel: a.added.label })),
       trustWaiting: (trust.data?.items ?? []).filter((i) => !i.enabled).length,
       sandboxChanged: Boolean(sandbox.data?.changed),
+      unsandboxedReminder: Boolean(unsandboxed.data?.reminderDue),
       // This workspace's requests and facts: the sheet approves in the
       // active workspace only.
       approvals: approvals.requests
@@ -48,7 +51,7 @@ export function useNeedsYou(workspaceId: string): NeedsYouItem[] {
       approvalFacts: approvals.facts.filter((f) => f.workspaceId === workspaceId),
       unpaired: unpaired.data,
     });
-  }, [attention.data, chats.data, live, invites.data, devices.data, trust.data, sandbox.data, phone, approvals.requests, approvals.facts, unpaired.data, workspaceId]);
+  }, [attention.data, chats.data, live, invites.data, devices.data, trust.data, sandbox.data, phone, approvals.requests, approvals.facts, unpaired.data, unsandboxed.data, workspaceId]);
 }
 
 /// Mirror the count on the dock icon (macOS) and the tray tooltip. Zero

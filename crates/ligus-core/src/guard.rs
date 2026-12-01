@@ -140,6 +140,11 @@ pub struct GuardState {
     /// The sandbox grants in force (`WorkspaceSandboxSet`). Config log.
     #[serde(default, skip_serializing_if = "crate::sandbox::SandboxGrants::is_empty")]
     pub sandbox_grants: crate::sandbox::SandboxGrants,
+    /// The workspace's rule for unsandboxed turns (the Owner's, from
+    /// `WorkspaceSandboxSet`; sticky). `None`: the default
+    /// ([`crate::sandbox::UnsandboxedTurns::Allowed`]). Config log.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unsandboxed_turns: Option<crate::sandbox::UnsandboxedTurns>,
     /// Approvals cast through a vote whose stated voter is the event's signed
     /// author (proposal id → voter ids). Approvals carried inside a proposal
     /// snapshot are not here, so they can't satisfy a human gate.

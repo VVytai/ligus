@@ -66,4 +66,13 @@ describe("ReplyOutcomeLine", () => {
     rerender(<ReplyOutcomeLine outcome={{ status: "failed", harness: "claudeCode", model: "opus", host: "build-1" }} />);
     expect(screen.getByRole("note").textContent).toBe("Failed · opus on build-1");
   });
+
+  it("says a reply ran unsandboxed, and where, for every member", () => {
+    const { rerender } = render(<ReplyOutcomeLine outcome={{ status: "ok", harness: null, model: "opus", host: "Ana's mbp", sandbox: "off" }} />);
+    expect(screen.getByRole("note").textContent).toBe("Ran unsandboxed on Ana's mbp");
+    rerender(<ReplyOutcomeLine outcome={{ status: "ok", harness: null, model: null, host: "this device", sandbox: "data-dir-guard" }} />);
+    expect(screen.getByRole("note").textContent).toBe("Ran unsandboxed (Ligus data guarded) on this device");
+    rerender(<ReplyOutcomeLine outcome={{ status: "failed", harness: null, model: "opus", host: "build-1", sandbox: "off" }} />);
+    expect(screen.getByRole("note").textContent).toBe("Failed · opus on build-1 · ran unsandboxed on build-1");
+  });
 });

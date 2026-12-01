@@ -4,6 +4,32 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
+## 0.6.0
+
+### Added
+
+- **Run your own agents without the sandbox, on purpose.** Some agents and
+  tools don't work in the sandbox. **Settings → Sandbox → Run my agents
+  without the sandbox on this device** (off by default; `ligus sandbox off`
+  on a box) runs **your own agents, in turns only you start**, without it on
+  that device, after you confirm it's you: Touch ID or your login password
+  on a Mac, a passkey elsewhere, your recovery key at a box's terminal. It
+  lasts until you quit Ligus, or with **Keep it off** until you turn it back
+  on, with a reminder in the Inbox every 7 days. A teammate's message to
+  your agent, Guarded mode and a locked-down chat keep the sandbox on;
+  workspaces with other members need **Also in shared workspaces**, and
+  their Owner can forbid it (`ligus sandbox rule`). On macOS and Linux with
+  bubblewrap, Ligus's own keys and database stay out of reach; on the
+  Landlock tier and native Windows nothing does, so it works there only
+  while every workspace on the device is yours alone. Every such reply says
+  "Ran unsandboxed on *device*" to everyone in the chat, and the status bar
+  shows **Unsandboxed** while it's on. See
+  [Running your own agents without the sandbox](../concepts/security.md#unsandboxed).
+- **Windows: run local agents in WSL2.** `ligus doctor` on Windows says
+  whether WSL2 is installed and prints the steps for a `ligus worker` in
+  WSL2 with bubblewrap, the supported way to run CLI agents on a Windows PC.
+  See [Windows: WSL2 with bubblewrap](../concepts/security.md#windows-wsl2).
+
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one

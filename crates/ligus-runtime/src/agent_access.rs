@@ -304,6 +304,124 @@ impl ChatService {
         Ok((decide(agent, &owner, people.as_deref(), &role_of, &today), requester))
     }
 
+    /// What decides whether this device's sandbox off-switch covers a turn
+    /// of `agent_id` (`None`: this device's primary `@ligus`) answering
+    /// `trigger` ([`crate::sandbox_off::decide`]). Every part is judged as
+    /// the agent-access gate judges it: the people behind the trigger chain
+    /// and the hand-off cards waking the agent, through device links, never
+    /// a payload's self-asserted identity. Anything unresolved fails closed
+    /// (not this person's).
+    pub fn unsandboxed_turn_facts(&self, workspace_id: Uuid, session_id: Uuid, trigger: Uuid, agent_id: Option<Uuid>) -> Result<crate::sandbox_off::TurnFacts> {
+        self.unsandboxed_turn_facts_for(workspace_id, session_id, trigger, agent_id, None)
+    }
+
+    /// [`Self::unsandboxed_turn_facts`] for `person` (a member id, as device
+    /// links map it) instead of this device's own person: a box's switch is
+    /// for the person who turned it off at its terminal.
+    pub fn unsandboxed_turn_facts_for(
+        &self,
+        workspace_id: Uuid,
+        session_id: Uuid,
+        trigger: Uuid,
+        agent_id: Option<Uuid>,
+        person: Option<&str>,
+    ) -> Result<crate::sandbox_off::TurnFacts> {
+        let mut f = crate::sandbox_off::TurnFacts {
+            agent_is_mine: false,
+            people_all_me: false,
+            solo: false,
+            rule_allows: ligus_core::sandbox::UnsandboxedTurns::allows(self.unsandboxed_turns_rule(workspace_id)),
+            tightened: None,
+            device_has_shared_workspace: self.device_has_shared_workspace(),
+        };
+        let Some(session) = self.load_in(workspace_id, session_id)? else { return Ok(f) };
+        let envelope = ligus_core::sandbox::envelope_for_session(&session);
+        // A lockdown names itself first: it is this chat's own signal.
+        f.tightened = if envelope.tightened_by.contains(&ligus_core::sandbox::TightenedBy::Lockdown) {
+            Some(ligus_core::sandbox::TightenedBy::Lockdown)
+        } else {
+            envelope.tightened_by.first().copied()
+        };
+        if self.is_local_workspace(session.workspace_id) {
+            // One person, never synced: every agent and turn is this device's
+            // person's (and no one else's).
+            f.agent_is_mine = person.is_none();
+            f.people_all_me = person.is_none();
+            f.solo = true;
+            return Ok(f);
+        }
+        let links = self.device_links(session.workspace_id).unwrap_or_default();
+        let me = match person {
+            Some(p) => links.person(p).to_string(),
+            None => links.person(&self.author().id).to_string(),
+        };
+        f.solo = crate::turn_dispatch::human_member_count(&session, &links) <= 1;
+        f.agent_is_mine = match agent_id {
+            // This device's own `@ligus` runs on its person's credentials (a
+            // box's `@ligus` is no person's).
+            None => person.is_none() && self.author().kind != ligus_core::ActorKind::Service,
+            Some(id) => session
+                .workspace_agents
+                .iter()
+                .find(|a| a.id == id)
+                .is_some_and(|a| !a.owner_actor_id.is_empty() && links.person(&a.owner_actor_id) == me),
+        };
+        let trigger = judged_trigger(&session, trigger);
+        let mut people = self.people_behind(workspace_id, session_id, trigger, &links)?;
+        if let Some(id) = agent_id {
+            match self.handoff_card_people_in(workspace_id, session_id, trigger, id)? {
+                Some(cards) => {
+                    if let Some(p) = people.as_mut() {
+                        p.extend(cards.iter().map(|w| links.person(w).to_string()));
+                    }
+                }
+                None => people = None,
+            }
+        }
+        f.people_all_me = people.is_some_and(|p| !p.is_empty() && p.iter().all(|x| *x == me));
+        Ok(f)
+    }
+
+    /// Whether any workspace on this device has a human member other than
+    /// this device's person (fail closed: `true` when it can't tell).
+    pub fn device_has_shared_workspace(&self) -> bool {
+        let Ok(mut ids) = self.store().workspace_ids() else { return true };
+        ids.retain(|id| !self.is_local_workspace(*id));
+        ids.into_iter().any(|ws| {
+            // The roster lives on the config log; a workspace whose config
+            // this device can't read counts as shared (fail closed).
+            let Ok(cfg) = self.load_in(ws, ligus_core::workspace_config_session_id(ws)) else { return true };
+            let Some(cfg) = cfg else { return false };
+            let links = self.device_links(ws).unwrap_or_default();
+            crate::turn_dispatch::human_member_count(&cfg, &links) > 1
+        })
+    }
+
+    /// This device's decision for a turn of `agent_id` answering `trigger`:
+    /// sandboxed unless this device's person turned the sandbox off and the
+    /// switch covers the turn ([`crate::sandbox_off::decide`]). No trigger
+    /// (a turn with no message behind it): sandboxed.
+    pub fn unsandboxed_turn(&self, workspace_id: Uuid, session_id: Uuid, trigger: Option<Uuid>, agent_id: Option<Uuid>) -> crate::sandbox_off::Decision {
+        let Some(switch) = crate::sandbox_off::current() else { return crate::sandbox_off::Decision::Sandboxed };
+        let Some(trigger) = trigger else { return crate::sandbox_off::Decision::Sandboxed };
+        // A box's switch is for the person who turned it off; one who isn't
+        // a member here covers nothing here.
+        let person = match switch.person {
+            Some(account) => match self.member_of_account(workspace_id, account) {
+                Some(m) => Some(m),
+                None => return crate::sandbox_off::Decision::Sandboxed,
+            },
+            None => None,
+        };
+        match self.unsandboxed_turn_facts_for(workspace_id, session_id, trigger, agent_id, person.as_deref()) {
+            Ok(f) => crate::sandbox_off::decide(Some(&switch), &f, crate::executor::off_guard()),
+            Err(e) => {
+                tracing::warn!(target: "sandbox", "couldn't judge whether the off-switch covers a turn ({e}): sandboxed");
+                crate::sandbox_off::Decision::Sandboxed
+            }
+        }
+    }
+
     /// The people behind `trigger`, mapped through `links`, deduplicated,
     /// nearest (the requester) first.
     fn people_behind(&self, workspace_id: Uuid, session_id: Uuid, trigger: Uuid, links: &DeviceLinks) -> Result<Option<Vec<String>>> {

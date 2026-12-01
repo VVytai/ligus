@@ -219,6 +219,31 @@ pub struct AgentGrant {
     pub local_servers: bool,
 }
 
+/// A workspace's rule for turns a device's person runs without the sandbox
+/// (the device-local "Run my agents without the sandbox on this device"
+/// switch). The Owner's, set with a passkey on `WorkspaceSandboxSet`; absent
+/// means [`UnsandboxedTurns::Allowed`]. Even where allowed, a device applies
+/// it only to its own person's agents in turns only that person started, a
+/// workspace with other human members also needs the device's own "also in
+/// shared workspaces" tick, and Guarded mode or a chat lockdown always wins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UnsandboxedTurns {
+    Allowed,
+    Forbidden,
+    /// A value a later build writes: read as forbidden (fail closed).
+    #[serde(other)]
+    Unknown,
+}
+
+impl UnsandboxedTurns {
+    /// Whether devices may run their person's own turns unsandboxed in a
+    /// workspace with this rule (`None`: the default, allowed).
+    pub fn allows(rule: Option<UnsandboxedTurns>) -> bool {
+        matches!(rule, None | Some(UnsandboxedTurns::Allowed))
+    }
+}
+
 /// The sandbox grants in force for a workspace (`WorkspaceSandboxSet`, config
 /// log). Admin + presence to change; turning any agent's shell grant on or off
 /// is the Owner's. Never an agent's: agents can't hold presence.

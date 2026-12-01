@@ -233,9 +233,10 @@ turns refused, where neither is available. The table shows the first.
 - **Codex** runs its commands inside Ligus's sandbox instead of its own
   (Seatbelt and bubblewrap sandboxes can't nest).
 - **No sandbox, no local agents.** Where no sandbox is available
-  (Windows, a Linux host with neither bubblewrap and user namespaces nor
+  (native Windows, a Linux host with neither bubblewrap and user namespaces nor
   Landlock 6.7+, `LIGUS_SANDBOX=off`), Ligus spawns nothing on a model's
-  behalf: every CLI agent turn (read-only ones too), `run_command`, an
+  behalf (unless this device's person [turned the sandbox off](#unsandboxed)
+  for their own turns): every CLI agent turn (read-only ones too), `run_command`, an
   approved proposal's command, a pre-flight test and a stdio MCP server is
   refused, with a note naming the platform and how to get a sandbox. An
   HTTP/API model still answers, as plain chat: it gets no built-in file
@@ -680,9 +681,9 @@ namespaces or Landlock), every CLI agent turn is refused before it starts,
 at any tier, with a note in the chat that names the platform and the fix:
 on Linux, install bubblewrap with unprivileged user namespaces enabled, or
 run Linux 6.7+ for the Landlock tier; on macOS, Seatbelt is built in (check
-`LIGUS_SANDBOX` isn't `off`). **Windows isn't supported for agent turns**
-that run local programs: run CLI agents on a macOS or Linux host (a `ligus
-worker` or `ligus serve` box) and chat from Windows. Commands
+`LIGUS_SANDBOX` isn't `off`). **Native Windows has no agent sandbox**: on
+a Windows PC, run CLI agents in [WSL2 with bubblewrap](#windows-wsl2) (a
+`ligus worker` there), or on a macOS or Linux host, and chat from Windows. Commands
 (`run_command`, an approved proposal's command), pre-flight tests and stdio
 MCP servers are refused the same way. HTTP/API models still answer, without
 local tools.
@@ -704,6 +705,134 @@ for whoever writes in the chat. A Contributor's message shouldn't be able
 to drive a tool that always edits files and runs commands there; Claude
 Code, Copilot and Antigravity drop to read-only instead, but these CLIs
 can't.
+
+## Running your own agents without the sandbox {#unsandboxed}
+
+Some agents and tools don't work in the sandbox (a CLI that runs its own
+helper server, one that needs your real home, a build that wants the whole
+network). For those, a device's own person can turn the sandbox off for
+**their own agents, in turns only they start**, on that device:
+**Settings → Sandbox → Run my agents without the sandbox on this device** on
+the desktop, `ligus sandbox off` on a box. It is off by default, set on the
+device and never synced.
+
+**Who.** The device's own person, confirming it's them on that device: Touch
+ID or the login password on a Mac (macOS LocalAuthentication), a passkey of
+theirs on Linux and Windows, their recovery key on a box
+(`ligus sandbox off --recovery-words-file`, which also needs a terminal).
+A box is its own (service) member and has no person, so there the switch is
+for **the person who turned it off at the box's terminal**: their own
+agents, in turns only they start; a teammate's agent placed on the same box
+stays sandboxed. No
+workspace role is involved: the device is theirs. An agent can't turn it
+off: no tool offers it, and under the sandbox no turn can reach the setting.
+
+**How long.** Until you quit Ligus (on a box: until its `ligus serve` or
+`ligus worker` restarts), or **Keep it off**, which asks a second
+confirmation and puts a reminder in the [Inbox](../features/inbox.md) every
+7 days. A persistent **Unsandboxed** item in the desktop's status bar opens
+the switch; `ligus sandbox status` and `ligus doctor` say so on a box.
+
+**Which turns.** All of these must hold, or the turn runs sandboxed as usual:
+
+- the turn's agent is yours (your own agent, or this device's `@ligus`);
+  another member's agent and a shared agent nobody owns stay sandboxed;
+- every person behind the turn is you: the message's author, every person an
+  @mention cascade or hand-off reaches, the signer of a hand-off card and a
+  workflow run's initiator ([the author gate's walk](#author-gate)). A
+  teammate's message to your agent runs sandboxed;
+- the workspace's Owner allows it (**Members may run their own agents
+  without the sandbox**, on by default; the Owner's, with a passkey;
+  `ligus sandbox rule allowed|forbidden` on a box). A member who isn't the
+  Owner can't change it: their setting counts for nothing on every device;
+- in a workspace with other members, you also ticked **Also in shared
+  workspaces** (`--shared-workspaces`);
+- the chat isn't locked down and the workspace isn't in Guarded mode. Then the
+  turn runs sandboxed and the chat says once "Sandbox back on: this chat is
+  locked down" (or "…: this workspace is in Guarded mode").
+
+Turns that aren't a chat turn (the summarizer, chat titles, a runtime's
+Test) always run sandboxed, and so do stdio MCP servers and a proposal's
+pre-flight test inside your turn.
+
+**What "off" means on each host.**
+
+| Host | What runs | What stays protected |
+|---|---|---|
+| macOS | Seatbelt, allowing everything (files, your keychain and logins, the network, listeners, other apps) except Ligus's data dir, its token files and other turns' scratch dirs; preference writes to Ligus's own domains are refused | Ligus's data dir: its keys, settings and database |
+| Linux with bubblewrap | bubblewrap with your whole file system read-write and the host's network, with an empty tmpfs over Ligus's data dir, the other turns' scratch dirs and `$XDG_RUNTIME_DIR` (so the Secret Service that holds Ligus's keys is out of reach), and its token files read as `/dev/null`; its own PID and IPC namespaces | Ligus's data dir and keys |
+| Linux, Landlock tier | nothing (Landlock rules can only allow, so "everything but the data dir" can't be said safely) | nothing |
+| Native Windows | nothing | nothing |
+
+Where nothing is confined, an unsandboxed turn could read every workspace's
+messages and keys on the device. So on the Landlock tier and native Windows
+the switch applies only while **every** workspace on the device has you as
+its only human member: with a shared workspace on the device it is refused
+(Settings shows why, and `ligus sandbox off` exits 6). Use bubblewrap (on
+Ubuntu 24.04, [the AppArmor profile](../../operate/ops/linux-sandbox.md))
+or, on Windows, [WSL2](#windows-wsl2).
+
+**What stays on everywhere.** The empty environment plus its allow-list (no
+stray keys reach the agent), the CLI flags Ligus sets (Claude Code's
+out-of-turn tools stay denied, `--strict-mcp-config`), the per-turn home
+and scratch dir, the isolated worktree with every edit coming back as a
+proposal (`.git` is no longer read-only to the OS, but Ligus still captures
+the diff and never commits for the agent), secret redaction, the author
+gate and [the shell rule](#owner-only-shell), and the process group killed
+when the turn ends. The egress proxy isn't used (a model gateway's route
+still is).
+
+**Honesty.** The footer of every such reply reads "Ran unsandboxed" (or
+"Ran unsandboxed (Ligus data guarded)") with the device, and every member
+of the chat sees it, on the desktop and the phone. It rides on the reply's
+`MessageCompleted.outcome` as an optional `sandbox` field (`"off"` or
+`"data-dir-guard"`); older builds ignore it. It is **reported by the host
+that ran the turn**: a modified host could leave it out, so it informs and
+is not a control.
+
+**Tampering.** The setting (`sandbox-off.json` in the data dir) is signed
+with a key in Ligus's secret store; one changed outside Ligus reads as
+tampered and the sandbox comes back on, at the next start and at every turn.
+On macOS that key's keychain trusts only Ligus; on Linux and Windows a
+process that can read Ligus's secret store could forge it. Under the
+data-dir guard no turn can reach the file at all.
+
+**What it can't undo.** An unsandboxed turn can leave things behind outside
+Ligus: a login item, a change to your shell start-up files, a program on
+your `PATH`, a process still running. `ligus doctor --sandbox` lists the
+login items (`~/Library/LaunchAgents`), autostart and user services, shell
+start-up files, `~/.gitconfig`, `~/.ssh` config and programs on `PATH` that
+changed while it was off (best effort). The data-dir guard is a speed bump
+for Ligus's own data, not a boundary: an unsandboxed agent could change the
+Ligus app or binary itself. In a shared workspace, a turn only you started
+still reads what your teammates wrote earlier in the chat, so an instruction
+planted there reaches an agent with no sandbox: tick **Also in shared
+workspaces** only where you trust the other members. The switch is read when
+a turn starts: turning the sandbox back on applies from the next turn. Turn
+it on only for agents and repositories you trust.
+
+### Windows: WSL2 with bubblewrap {#windows-wsl2}
+
+Native Windows has no agent sandbox Ligus can use, so the supported way to
+run local agents on a Windows PC is **WSL2**: a `ligus worker` in WSL2 is a
+Linux host with the bubblewrap tier, and the agent's files live in the WSL
+file system. `ligus doctor` on Windows says whether WSL2 is there and prints
+the steps:
+
+1. In PowerShell as Administrator: `wsl --install -d Ubuntu`, then restart
+   and finish the Ubuntu setup (with WSL but no WSL 2 distribution:
+   `wsl --set-default-version 2`, or `wsl --set-version <distro> 2`).
+2. In WSL: `sudo apt-get install -y bubblewrap`.
+3. In WSL: install the Linux `ligus` CLI
+   (`curl -fsSL https://raw.githubusercontent.com/langstroth-ai/ligus/main/install.sh | sh`).
+4. In WSL: `ligus admit request`, have an Admin approve it, then
+   `ligus admit redeem <code>`.
+5. In WSL: `ligus worker`, with your repositories in the WSL file system
+   (`~/src`), and `ligus doctor` to check it says `agent sandbox: bwrap`.
+
+On native Windows, [the switch](#unsandboxed) runs your own agents with no
+protection at all, and only while every workspace on the PC has you as its
+only member.
 
 ## Who can drive a turn: the author gate {#author-gate}
 

@@ -59,6 +59,9 @@ mod memory_ui;
 mod repos_ui;
 mod scratch_ui;
 mod setup_checklist_ui;
+mod sandbox_off_ui;
+#[cfg(target_os = "macos")]
+mod local_auth;
 mod setup_ui;
 mod first_run_ui;
 mod link_code_ui;
@@ -9918,9 +9921,22 @@ async fn run_prepared_turn_inner(
             return Err(reason);
         }
     }
+    // This device's person may have turned the sandbox off for their own
+    // agents: it covers this turn only when it is their own agent and only
+    // they are behind it, where the workspace allows it
+    // (`sandbox_off::decide`). A lockdown or Guarded mode keeps it on, with
+    // a note once per chat.
+    let off = state.service.lock().unwrap().unsandboxed_turn(workspace_id, session_id, reply_to, responder.agent_id);
+    if let ligus_runtime::sandbox_off::Decision::SandboxBack(note) = &off {
+        if ligus_runtime::sandbox_off::note_once(session_id) {
+            let _ = state.service.lock().unwrap().post_system_note(session_id, workspace_id, note.clone());
+        }
+    }
+    let unsandboxed = off.guard();
     // No OS sandbox on this host: a CLI agent turn is refused at any tier
-    // (its own tools would read this device's data unconfined).
-    if let Err(reason) = ligus_runtime::executor::turn_allowed(responder.runtime.provider) {
+    // (its own tools would read this device's data unconfined), unless its
+    // person cleared it to run without one, above.
+    if let Err(reason) = ligus_runtime::executor::turn_allowed_for(responder.runtime.provider, unsandboxed) {
         let mut svc = state.service.lock().unwrap();
         let _ = svc.post_system_note(session_id, workspace_id, format!("A {:?} turn was not run: {reason}", responder.runtime.provider));
         return Err(reason);
@@ -9982,6 +9998,7 @@ async fn run_prepared_turn_inner(
     let mut sandbox_policy =
         crate::guards::turn_child_policy(state, session, &envelope, &gate_plan, false, &scope.catalog.mcp, shell_allowed, grants.paths_for(responder.agent_id));
     sandbox_policy.denials = child_policy.denials.clone();
+    sandbox_policy.unsandboxed = unsandboxed;
     // Honor the Stop button on every dispatch path (send_message,
     // maybe_respond, workflow stages): the engine races the stop signal.
     // This turn's own signal, registered while it runs.
@@ -13438,6 +13455,10 @@ fn build_state_in(app: &AppHandle, data_dir: PathBuf) -> Result<AppState, String
     // Agent processes never read this device's data dir (keys, settings,
     // the database).
     ligus_runtime::executor::configure_host(&data_dir, &[], &[]);
+    // "Run my agents without the sandbox on this device": a setting from
+    // before this start ("until I quit Ligus") is over, and one that doesn't
+    // verify is removed.
+    sandbox_off_ui::configure(&data_dir, stored.device.id);
     // This computer's host.toml: whether it lists its tools, its local
     // model servers (workspace model v3, 5.1).
     if let Err(e) = ligus_runtime::host_config::init_host(&data_dir) {
@@ -17190,6 +17211,10 @@ pub fn run() {
             guards::hand_over_workflow_run,
             guards::list_guard_signals,
             guards::get_dearth_state,
+            sandbox_off_ui::get_sandbox_switch,
+            sandbox_off_ui::set_sandbox_switch,
+            sandbox_off_ui::ack_sandbox_reminder,
+            sandbox_off_ui::set_unsandboxed_turns_rule,
             guards::get_egress_presets,
             guards::get_sandbox_policy,
             guards::set_sandbox_grants,

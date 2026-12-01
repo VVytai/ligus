@@ -22,6 +22,7 @@ Most urgent first:
 | **You said Not me to a request from “laptop”. Nothing was written.** | **My devices** opens the list where you can revoke that device if you didn't ask for the change; Not me revokes nothing by itself. Kept for a day |
 | **Linking “lt on mbp” didn't finish. Nothing was added.** | you matched the codes, but the computer didn't confirm within 2 minutes, so nothing was signed or published and no key left this device. Start again from the computer. Kept for a day |
 | **This workspace's sandbox grants changed** | **Review** opens Settings → Sandbox; **Dismiss** marks it seen ([guards](guards.md)) |
+| **Your agents still run without the sandbox on this device** | you chose **Keep it off** for [running your own agents without the sandbox](../concepts/security.md#unsandboxed); this comes back every 7 days. **Turn the sandbox on**, or **Keep it off** from its menu until the next reminder |
 | **This workspace wants to run N commands** | **Review** lists each command the repository ships; nothing runs until you enable it ([Trust this workspace](../concepts/security.md#workspace-trust)) |
 | **builder asks you** | one row per [question](agent-questions.md) you can answer. Opening it opens the card in its chat, where you answer it with the conversation on screen; nothing is answered from the Inbox. The agent's turn waits until the card is settled. Questions for others show only when nothing else needs you |
 | **Your vote: …** | **Review** opens the chat on its Review pane, with the change on screen. You can't approve from the Inbox |
@@ -115,6 +116,9 @@ never at the top:
 - **Errors** you haven't looked at: click to open Recent errors.
 - **Update available**: click for Download, Later or Skip this version.
 - **N need you**, when the sidebar is hidden.
+- **Unsandboxed**, for as long as your own agents run
+  [without the sandbox](../concepts/security.md#unsandboxed) on this
+  device: click to open the switch.
 
 Only a state that blocks work gets a banner across the top, and only one at
 a time: a **lockdown** of the open chat, or else **dearth mode**. While both

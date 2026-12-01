@@ -39,6 +39,8 @@ const flags = {
   rules3: params.get("rules3") === "1",
   empty: scenario === "empty" || scenario === "onboarding",
   asks: params.get("asks") ?? "",
+  // This device's person turned the sandbox off (`&unsandboxed=1`).
+  unsandboxed: params.get("unsandboxed") === "1",
 };
 
 type Args = Record<string, unknown> | undefined;
@@ -206,6 +208,30 @@ function handle(cmd: string, args: Args): unknown {
     case "set_sandbox_grants":
     case "set_sandbox_grants_here":
     case "ack_sandbox_grants":
+      return null;
+    case "get_sandbox_switch":
+    case "set_sandbox_switch":
+    case "set_unsandboxed_turns_rule":
+      return {
+        unsandboxed: flags.unsandboxed,
+        keep: false,
+        sharedWorkspaces: false,
+        setAt: flags.unsandboxed ? "2026-12-01T09:30:00Z" : "",
+        via: flags.unsandboxed ? "touch-id" : "",
+        guard: "data-dir-guard",
+        tier: "seatbelt",
+        warning:
+          "Agents will run without the sandbox on this Mac. Your own agents, in turns you start, could read and change any of your files, use your keychain and logins, reach your network and other machines, and leave programs running after the turn. Ligus keeps its own keys and database out of their reach on this Mac. Agents still can't commit, and their edits still come back as proposals. Other people's agents, and turns other people start, always stay sandboxed. Turn this on only for agents and repositories you trust.",
+        deviceHasSharedWorkspace: true,
+        limit: "",
+        presence: "touch-id",
+        workspaceRule: "allowed",
+        canSetRule: true,
+        solo: false,
+        reminderDue: false,
+        resetNote: "",
+      };
+    case "ack_sandbox_reminder":
       return null;
     case "get_dearth_state":
       return fx.dearth(flags.dearth);

@@ -2406,6 +2406,26 @@ export type SandboxPolicyDto = {
 
 /// The effective sandbox policy on this device (for one agent, or every
 /// runtime the workspace's agents use) and the signed grants in force.
+/// This device's "Run my agents without the sandbox on this device" switch.
+export const getSandboxSwitch = () => invoke<import("@/bindings/SandboxSwitchDto").SandboxSwitchDto>("get_sandbox_switch");
+
+/// Turn the sandbox off (Touch ID or the login password on a Mac, a passkey
+/// elsewhere: this device's own person) or back on (nothing to confirm).
+export const setSandboxSwitch = (o: { unsandboxed: boolean; keep?: boolean; confirmKeep?: boolean; sharedWorkspaces?: boolean }) =>
+  invoke<import("@/bindings/SandboxSwitchDto").SandboxSwitchDto>("set_sandbox_switch", {
+    unsandboxed: o.unsandboxed,
+    keep: o.keep ?? false,
+    confirmKeep: o.confirmKeep ?? false,
+    sharedWorkspaces: o.sharedWorkspaces ?? false,
+  });
+
+/// The weekly "still unsandboxed" reminder was seen (Keep it off).
+export const ackSandboxReminder = () => invoke<void>("ack_sandbox_reminder");
+
+/// The workspace Owner's rule for unsandboxed turns (a passkey).
+export const setUnsandboxedTurnsRule = (forbidden: boolean) =>
+  invoke<import("@/bindings/SandboxSwitchDto").SandboxSwitchDto>("set_unsandboxed_turns_rule", { forbidden });
+
 export const getSandboxPolicy = (agentId?: string | null) =>
   invoke<SandboxPolicyDto>("get_sandbox_policy", { agentId: agentId ?? null });
 

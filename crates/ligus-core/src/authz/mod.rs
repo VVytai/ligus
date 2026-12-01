@@ -658,7 +658,7 @@ pub fn authorize(env: &SessionEventEnvelope, ctx: &Ctx<'_>) -> Decision {
     // and only the Owner turns an agent's shell or local-servers grant on or
     // off (those are the Owner's; path grants are an Admin's). Presence
     // below.
-    if let SessionEvent::WorkspaceSandboxSet { grants } = &env.payload {
+    if let SessionEvent::WorkspaceSandboxSet { grants, .. } = &env.payload {
         if !on_config {
             return Decision::deny("the sandbox grants are set on the workspace config log");
         }

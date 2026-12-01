@@ -445,3 +445,155 @@ fn a_silent_refusal_is_remembered() {
     let third = post(&fx, "con", "@scout three");
     assert!(fx.host.gate_agent_turn(fx.chat, fx.wid, third, fx.scout.id).unwrap().is_ok());
 }
+
+// ---------------------------------------------------------------------------
+// The sandbox off-switch: which turns are this device's person's own
+// ---------------------------------------------------------------------------
+
+#[test]
+fn the_off_switch_covers_only_the_owners_own_turns_of_their_own_agent() {
+    let mut fx = fixture();
+    let own = fx.host.post_user_message(fx.chat, fx.wid, "@scout fix the build").unwrap().id;
+    let f = fx.host.unsandboxed_turn_facts(fx.wid, fx.chat, own, Some(fx.scout.id)).unwrap();
+    assert!(f.agent_is_mine && f.people_all_me, "{f:?}");
+    assert!(!f.solo, "three human members");
+    assert!(f.rule_allows && f.tightened.is_none());
+    // This fixture's members are on the chat, not a config roster: the
+    // workspace is shared through `solo` (an unguarded host refuses either).
+    assert_eq!(
+        crate::sandbox_off::decide(Some(&off_switch()), &f, crate::executor::OffGuard::Unguarded),
+        crate::sandbox_off::Decision::Sandboxed
+    );
+    // This device's primary `@ligus` is its person's own too.
+    assert!(fx.host.unsandboxed_turn_facts(fx.wid, fx.chat, own, None).unwrap().agent_is_mine);
+    // A teammate's mention of the owner's agent (opened to everyone, so it
+    // would run) is never covered.
+    open(&mut fx);
+    let con = post(&fx, "con", "@scout fix the build");
+    let f = fx.host.unsandboxed_turn_facts(fx.wid, fx.chat, con, Some(fx.scout.id)).unwrap();
+    assert!(f.agent_is_mine && !f.people_all_me, "{f:?}");
+    // Nor a cascade a teammate started, even when the owner's device signs
+    // the relaying reply.
+    let mut relay = WorkspaceAgent::new("relay", "rt");
+    relay.owner_actor_id = "u1".into();
+    fx.host.add_agent(fx.chat, fx.wid, relay.clone()).unwrap();
+    let ask = post(&fx, "con", "@relay ask scout");
+    let via_host = agent_reply(&mut fx.host, (fx.chat, fx.wid), &relay, ask, "@scout please do it");
+    assert!(!fx.host.unsandboxed_turn_facts(fx.wid, fx.chat, via_host, Some(fx.scout.id)).unwrap().people_all_me);
+    // The owner's own chain through their own relay is theirs.
+    let mine = fx.host.post_user_message(fx.chat, fx.wid, "@relay ask scout").unwrap().id;
+    let r = agent_reply(&mut fx.host, (fx.chat, fx.wid), &relay, mine, "@scout go");
+    assert!(fx.host.unsandboxed_turn_facts(fx.wid, fx.chat, r, Some(fx.scout.id)).unwrap().people_all_me);
+    // A reply with no person behind it is nobody's: not covered.
+    let orphan = fx.host.begin_assistant_message(fx.chat, fx.wid, "relay", "rt", Some(relay.id), None).unwrap();
+    fx.host.complete_assistant_message(fx.chat, fx.wid, orphan, "@scout go").unwrap();
+    assert!(!fx.host.unsandboxed_turn_facts(fx.wid, fx.chat, orphan, Some(fx.scout.id)).unwrap().people_all_me);
+    // Someone else's agent, on the owner's own message: not theirs.
+    let mut cons = WorkspaceAgent::new("cons", "rt");
+    cons.owner_actor_id = "con".into();
+    fx.host.add_agent(fx.chat, fx.wid, cons.clone()).unwrap();
+    assert!(!fx.host.unsandboxed_turn_facts(fx.wid, fx.chat, own, Some(cons.id)).unwrap().agent_is_mine);
+    // A shared (unowned) agent is nobody's own.
+    let shared = WorkspaceAgent::new("shared", "rt");
+    fx.host.add_agent(fx.chat, fx.wid, shared.clone()).unwrap();
+    assert!(!fx.host.unsandboxed_turn_facts(fx.wid, fx.chat, own, Some(shared.id)).unwrap().agent_is_mine);
+}
+
+#[test]
+fn a_teammates_hand_off_card_keeps_the_owners_turn_sandboxed() {
+    let mut fx = fixture();
+    open(&mut fx);
+    let own = fx.host.post_user_message(fx.chat, fx.wid, "fix the build").unwrap().id;
+    let mut con_dev = svc_on(&fx.path, "con", "Con");
+    con_dev
+        .record_flow(fx.chat, fx.wid, ligus_core::flow::FlowRecord::Handoff(handoff_card(fx.scout.id, own, "do it")))
+        .unwrap();
+    let f = fx.host.unsandboxed_turn_facts(fx.wid, fx.chat, own, Some(fx.scout.id)).unwrap();
+    assert!(!f.people_all_me, "con's card is a request by con: {f:?}");
+}
+
+#[test]
+fn a_lockdown_and_the_owners_rule_reach_the_facts() {
+    let mut fx = fixture();
+    let own = fx.host.post_user_message(fx.chat, fx.wid, "@scout fix the build").unwrap().id;
+    fx.host.set_unsandboxed_turns_rule(fx.wid, ligus_core::sandbox::UnsandboxedTurns::Forbidden).unwrap();
+    assert!(!fx.host.unsandboxed_turn_facts(fx.wid, fx.chat, own, Some(fx.scout.id)).unwrap().rule_allows);
+    fx.host.set_unsandboxed_turns_rule(fx.wid, ligus_core::sandbox::UnsandboxedTurns::Allowed).unwrap();
+    assert!(fx.host.unsandboxed_turn_facts(fx.wid, fx.chat, own, Some(fx.scout.id)).unwrap().rule_allows);
+    // Only the Owner sets it.
+    let mut adm = svc_on(&fx.path, "adm", "Adm");
+    assert!(adm.set_unsandboxed_turns_rule(fx.wid, ligus_core::sandbox::UnsandboxedTurns::Forbidden).is_err());
+    fx.host.self_medicate(fx.wid, fx.chat, None, &[(ligus_core::guard::LockdownSignal::SecretInDiff, "api key".into())]).unwrap();
+    let f = fx.host.unsandboxed_turn_facts(fx.wid, fx.chat, own, Some(fx.scout.id)).unwrap();
+    assert_eq!(f.tightened, Some(ligus_core::sandbox::TightenedBy::Lockdown));
+    assert_eq!(
+        crate::sandbox_off::decide(Some(&off_switch()), &f, crate::executor::OffGuard::DataDirGuard),
+        crate::sandbox_off::Decision::SandboxBack("Sandbox back on: this chat is locked down".into())
+    );
+}
+
+#[test]
+fn the_local_workspace_is_all_the_owners_for_the_off_switch() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut svc = svc_on(&dir.path().join("ligus.db"), "u1", "Ana");
+    let wid = Uuid::new_v4();
+    svc.set_local_workspace(wid);
+    let chat = svc.create_chat("A", wid, "rt").unwrap().id;
+    let m = svc.post_user_message(chat, wid, "hi").unwrap().id;
+    let f = svc.unsandboxed_turn_facts(wid, chat, m, None).unwrap();
+    assert!(f.agent_is_mine && f.people_all_me && f.solo, "{f:?}");
+    assert!(!f.device_has_shared_workspace, "only the local workspace here");
+    assert_eq!(
+        crate::sandbox_off::decide(Some(&off_switch()), &f, crate::executor::OffGuard::Unguarded),
+        crate::sandbox_off::Decision::Unsandboxed(crate::executor::OffGuard::Unguarded)
+    );
+}
+
+fn off_switch() -> crate::sandbox_off::OffSwitch {
+    crate::sandbox_off::OffSwitch {
+        v: 1,
+        device_id: Uuid::nil(),
+        keep: false,
+        shared_workspaces: true,
+        set_at_ms: 0,
+        via: "touch-id".into(),
+        reminded_at_ms: 0,
+        person: None,
+    }
+}
+
+#[test]
+fn a_shared_workspace_anywhere_on_the_device_is_seen() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ligus.db");
+    let mut svc = svc_on(&path, "u1", "Ana");
+    let solo = Uuid::new_v4();
+    let cfg = svc.ensure_workspace_config(solo).unwrap();
+    svc.create_chat("A", solo, "rt").unwrap();
+    assert!(!svc.device_has_shared_workspace(), "one workspace, one person");
+    let shared = Uuid::new_v4();
+    let cfg2 = svc.ensure_workspace_config(shared).unwrap();
+    svc.add_member(cfg2, shared, member("con", "Con", WorkspaceRole::Contributor)).unwrap();
+    assert!(svc.device_has_shared_workspace(), "another workspace has a second person");
+    let _ = cfg;
+}
+
+/// On a box the switch is for the person who turned it off there: the same
+/// rules, judged against that person instead of the box's own member.
+#[test]
+fn a_boxs_switch_covers_only_the_person_who_turned_it_off() {
+    let mut fx = fixture();
+    let own = fx.host.post_user_message(fx.chat, fx.wid, "@scout fix the build").unwrap().id;
+    let con = post(&fx, "con", "@scout fix the build");
+    // Another device (standing in for the box) judging for Ana (`u1`).
+    let a_box = svc_on(&fx.path, "box-1", "build-1");
+    let f = a_box.unsandboxed_turn_facts_for(fx.wid, fx.chat, own, Some(fx.scout.id), Some("u1")).unwrap();
+    assert!(f.agent_is_mine && f.people_all_me, "{f:?}");
+    let f = a_box.unsandboxed_turn_facts_for(fx.wid, fx.chat, con, Some(fx.scout.id), Some("u1")).unwrap();
+    assert!(!f.people_all_me, "con's message: {f:?}");
+    // For Con, Ana's agent isn't theirs.
+    let f = a_box.unsandboxed_turn_facts_for(fx.wid, fx.chat, con, Some(fx.scout.id), Some("con")).unwrap();
+    assert!(!f.agent_is_mine && f.people_all_me, "{f:?}");
+    // The box's own `@ligus` is nobody's.
+    assert!(!a_box.unsandboxed_turn_facts_for(fx.wid, fx.chat, own, None, Some("u1")).unwrap().agent_is_mine);
+}

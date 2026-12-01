@@ -57,7 +57,22 @@ pub struct ReplyOutcome {
     pub host: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tokens: Option<u64>,
+    /// How the host confined the turn when it wasn't its usual sandbox: its
+    /// person turned the sandbox off on that device for their own turns
+    /// ([`SANDBOX_OFF`]: nothing confined it; [`SANDBOX_DATA_DIR_GUARD`]:
+    /// only Ligus's own data was walled off). Empty: sandboxed as usual.
+    /// Self-reported by the host, like every outcome field: it informs the
+    /// people reading the reply and is not a control. Additive (class R):
+    /// older builds ignore it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sandbox: String,
 }
+
+/// [`ReplyOutcome::sandbox`]: the turn ran with no OS confinement.
+pub const SANDBOX_OFF: &str = "off";
+/// [`ReplyOutcome::sandbox`]: the turn ran without the sandbox except for a
+/// guard over Ligus's own data dir and token files.
+pub const SANDBOX_DATA_DIR_GUARD: &str = "data-dir-guard";
 
 impl ReplyOutcome {
     /// An outcome with only a status.
@@ -92,7 +107,19 @@ impl ReplyOutcome {
         self.source = clean(&self.source);
         self.model = clean(&self.model);
         self.host = clean(&self.host);
+        // A value this build doesn't know still says the turn wasn't
+        // sandboxed as usual: read as the weaker of the two.
+        self.sandbox = match self.sandbox.trim() {
+            "" => String::new(),
+            SANDBOX_DATA_DIR_GUARD => SANDBOX_DATA_DIR_GUARD.into(),
+            _ => SANDBOX_OFF.into(),
+        };
         self
+    }
+
+    /// Whether the host reports the turn ran without its usual sandbox.
+    pub fn unsandboxed(&self) -> bool {
+        !self.sandbox.is_empty()
     }
 }
 
@@ -266,10 +293,37 @@ mod tests {
             model: "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789".into(),
             host: "x\u{7}y".into(),
             tokens: Some(3),
+            sandbox: String::new(),
         }
         .sanitized();
         assert_eq!(o.harness, "openai");
         assert!(o.source.is_empty() && o.model.is_empty() && o.host.is_empty());
+    }
+
+    #[test]
+    fn the_sandbox_field_round_trips_and_older_readers_ignore_it() {
+        let o = ReplyOutcome { sandbox: SANDBOX_DATA_DIR_GUARD.into(), ..ReplyOutcome::status(ReplyStatus::Ok) };
+        let json = serde_json::to_string(&o).unwrap();
+        assert!(json.contains(r#""sandbox":"data-dir-guard""#), "{json}");
+        let back: ReplyOutcome = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.sanitized().sandbox, SANDBOX_DATA_DIR_GUARD);
+        // A sandboxed turn's outcome doesn't carry the field at all.
+        assert!(!serde_json::to_string(&ReplyOutcome::status(ReplyStatus::Ok)).unwrap().contains("sandbox"));
+        // The 0.5 shape (no `sandbox`) reads a 0.6 outcome unchanged.
+        #[derive(serde::Deserialize)]
+        #[allow(dead_code)]
+        struct Older {
+            status: ReplyStatus,
+            #[serde(default)]
+            model: String,
+        }
+        let older: Older = serde_json::from_str(r#"{"status":"ok","model":"m","sandbox":"off"}"#).unwrap();
+        assert_eq!(older.model, "m");
+        // A value this build doesn't know reads as unsandboxed, never as sandboxed.
+        let later: ReplyOutcome = serde_json::from_str(r#"{"status":"ok","sandbox":"something-new"}"#).unwrap();
+        assert_eq!(later.sanitized().sandbox, SANDBOX_OFF);
+        let blank: ReplyOutcome = serde_json::from_str(r#"{"status":"ok","sandbox":"  "}"#).unwrap();
+        assert!(!blank.sanitized().unsandboxed());
     }
 
     #[test]

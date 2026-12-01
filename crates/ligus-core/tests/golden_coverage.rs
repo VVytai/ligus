@@ -943,7 +943,7 @@ fn phase_c_goldens() {
         ligus_core::sandbox::AgentGrant { read_only: vec!["/opt/datasets".into()], read_write: vec!["~/scratch/agent".into()], shell: true, local_servers: false },
     );
     let cfg = ligus_core::workspace_config_session_id(ws);
-    let mut e = SessionEventEnvelope::new(cfg, ws, 501, SessionEvent::WorkspaceSandboxSet { grants });
+    let mut e = SessionEventEnvelope::new(cfg, ws, 501, SessionEvent::WorkspaceSandboxSet { grants, unsandboxed_turns: None });
     e.id = u(0x6010);
     e.event_id = u(0x6011);
     e.timestamp = Timestamp::epoch();

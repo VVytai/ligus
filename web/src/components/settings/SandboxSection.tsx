@@ -13,6 +13,7 @@ import { InfoTip, Button, Field, Section, Switch, fieldStyle } from "@/component
 import { toast, errMsg } from "@/components/Toast";
 import { SELECT_CLASS } from "@/components/settings/shared";
 import { SANDBOX_AGENT_EVENT, takeSandboxAgentRequest } from "@/lib/nav";
+import { UnsandboxedRow } from "@/components/settings/UnsandboxedSwitch";
 
 type AgentDraft = { ro: string; rw: string; shell: boolean; localServers: boolean };
 
@@ -246,6 +247,7 @@ export function SandboxSection() {
             This is your local workspace: you are its only person, so your agents always keep their shell.
           </p>
         )}
+        <UnsandboxedRow />
       </Section>
 
       <Section

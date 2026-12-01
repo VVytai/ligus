@@ -6,7 +6,8 @@ import { WorkspaceTrustSheet } from "@/components/WorkspaceTrustBanner";
 import { RepoSuggestionNotice, REPOS_KEY } from "@/components/settings/RepositoriesSection";
 import { InboxItem } from "@/components/kit";
 import { Button, InfoTip, SectionCap } from "@/components/ui";
-import { approvalDecline, approvalDismissFact, keepUnpairedPhone, listWorkspaceRepos, revokeMyDevice } from "@/lib/ipc";
+import { ackSandboxReminder, approvalDecline, approvalDismissFact, keepUnpairedPhone, listWorkspaceRepos, revokeMyDevice, setSandboxSwitch } from "@/lib/ipc";
+import { SANDBOX_SWITCH_KEY } from "@/components/settings/UnsandboxedSwitch";
 import { UNPAIRED_KEY } from "@/state/useNeedsYou";
 import { approvalTitle, needsYouCount, needsYouLabel, type ApprovalRef, type NeedsYouItem } from "@/lib/needsYou";
 import { COPY as APPROVAL_COPY } from "@/components/ApprovalSheet";
@@ -269,6 +270,31 @@ export function Inbox({ items, actions }: { items: readonly NeedsYouItem[]; acti
         );
       case "sandbox":
         return once("sandbox") ? <SandboxGrantsNotice key="sandbox" /> : null;
+      case "unsandboxed": {
+        const refresh = () => qc.invalidateQueries({ queryKey: SANDBOX_SWITCH_KEY });
+        return (
+          <InboxItem
+            key={item.key}
+            state="idle"
+            title={item.title}
+            detail="You chose Keep it off. Turn the sandbox back on unless you still need it."
+            onOpen={() => actions.openSettingsTab("sandbox")}
+            actions={
+              <Button
+                size="sm"
+                onClick={() =>
+                  void setSandboxSwitch({ unsandboxed: false })
+                    .then(refresh)
+                    .catch((e) => toast.error(errMsg(e)))
+                }
+              >
+                Turn the sandbox on
+              </Button>
+            }
+            menu={[{ label: "Keep it off", onSelect: () => void ackSandboxReminder().then(refresh).catch((e) => toast.error(errMsg(e))) }]}
+          />
+        );
+      }
       case "invite":
         return once("invite") ? <PendingInviteRows key="invites" /> : null;
     }

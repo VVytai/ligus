@@ -464,7 +464,9 @@ pub async fn run<H: TurnHost>(host: &H, input: TurnInput) -> Result<TurnOutcome,
     // An Anthropic runtime with neither MCP tools nor the Ligus tools streams
     // plain chat.
     let anthropic_loop = anthropic_loop && (mcp_tools.is_some() || (host.ligus().is_some() && crate::ligus_mcp::offered_for(rt, restricted)));
-    let builtin_wanted = tools_allowed && wants_builtin_tools(rt, &tools) && crate::executor::local_tools_allowed_on(executor.kind());
+    // Local tools need the OS sandbox, unless this device's person turned
+    // it off for this turn (the host decided: `policy.unsandboxed`).
+    let builtin_wanted = tools_allowed && wants_builtin_tools(rt, &tools) && (crate::executor::local_tools_allowed_on(executor.kind()) || policy.unsandboxed.is_some());
 
     // Git commit attribution: credit the humans who drove this turn, so a
     // CLI agent's commits on this host aren't credited to its owner.
@@ -494,6 +496,9 @@ pub async fn run<H: TurnHost>(host: &H, input: TurnInput) -> Result<TurnOutcome,
             source: responder.runtime_id.clone(),
             model: rt.effective_model(),
             host: svc.device_id().to_string(),
+            // Self-reported, for the people reading the reply: this turn ran
+            // without the sandbox on this device (its person's switch).
+            sandbox: policy.unsandboxed.map(|g| g.wire().to_string()).unwrap_or_default(),
             ..Default::default()
         };
         svc.note_reply_run(mid, run);

@@ -151,3 +151,13 @@ describe("approval requests", () => {
     expect(unpairedTitle({ name: "P", hostLabel: "", by: "box" })).toBe("a box unpaired your phone \u201CP\u201D");
   });
 });
+
+describe("the unsandboxed reminder", () => {
+  it("is one row among the security rows when a kept switch is due", () => {
+    const items = needsYouItems({ unsandboxedReminder: true });
+    expect(items.map((i) => i.kind)).toEqual(["unsandboxed"]);
+    expect(items[0].title).toBe("Your agents still run without the sandbox on this device");
+    expect(needsYouCount(items)).toBe(1);
+    expect(needsYouItems({ unsandboxedReminder: false })).toEqual([]);
+  });
+});

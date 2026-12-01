@@ -95,6 +95,7 @@ pub mod retrieval;
 pub mod review;
 pub mod safe_fs;
 pub mod sandbox;
+pub mod sandbox_off;
 pub mod setup;
 pub mod spend;
 pub mod secret_redact;
@@ -120,6 +121,8 @@ pub mod test_relay;
 mod computer_link_tests;
 #[cfg(test)]
 mod leave_tests;
+#[cfg(test)]
+mod sandbox_off_presence_tests;
 #[cfg(test)]
 mod dearth_roster_tests;
 #[cfg(test)]

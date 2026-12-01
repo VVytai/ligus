@@ -130,7 +130,7 @@ command prompts when standard input isn't a terminal: the one question
 | `ligus whoami [--json]` | prints account id, device id, name, data dir and room |
 | `ligus doctor [--json]` | runs every check this host can make and says how to fix what fails: the agent sandbox tier (`seatbelt`, `bwrap`, `landlock` or `unconfined`), why, and what it leaves open (see [The Linux agent sandbox](../../operate/ops/linux-sandbox.md)); whether the process is dumpable; the workspace's signed sandbox grants; the secret store; the workspace connection; the relay (one request, 10 seconds at most; a failure names `langstroth-relay check --url <relay>` to run on the relay host); the held events (events this device can't judge yet, which never stop sync: [held events](../../operate/security/threat-model.md#held-events)); and this host's model gateways. Exits 1 when a check fails. `--json` prints one [`ligus.checks.v1`](../../operate/reference/cli-conventions.md) report; the text form starts with `agent sandbox: <tier>` and its summary, then one line per check and a summary line |
 | `ligus doctor [--require-confined] [--expect-tier <tier>] [--turn-test]` | the sandbox checks only, as a preflight that exits 1 when one fails: `--require-confined` without an agent sandbox, `--expect-tier` on any other tier, `--turn-test` runs one real headless agent turn against an in-process stub model that probes the sandbox (its findings are `turn test: …` lines). `--legacy-exit-codes` exits 3, 4 and 5 instead, as before 0.2 |
-| `ligus doctor --sandbox [--runtime <name>] [--agent <id>]` | the sandbox checks only, then what an agent turn may read and write on this host (the home is denied by default), why, the shell rule, and the signed grants in force |
+| `ligus doctor --sandbox [--runtime <name>] [--agent <id>]` | the sandbox checks only, then what an agent turn may read and write on this host (the home is denied by default), why, the shell rule, and the signed grants in force; with [the sandbox switched off](#sandbox), what changed outside Ligus meanwhile |
 | `ligus doctor --gateways [--gateway <name>] [--model <id>]` | the model gateway checks only, the same ones `ligus gateway-check` runs, as checks |
 | `ligus gateway-check [--gateway <name>] [--model <id>]` | proves this host's [model gateways](../../operate/deploy/model-gateways.md): a hosted-API turn and a sandboxed CLI child through the egress proxy's route (also `ligus gateway check`) |
 
@@ -566,6 +566,41 @@ address. See
 $ ligus worker --label prod-box
 worker 5b1c… online — draining queued mentions for its agents. Ctrl-C to stop.
 ```
+
+## Running your own agents without the sandbox {#sandbox}
+
+```sh
+ligus sandbox status [--json]
+ligus sandbox off [--keep] [--shared-workspaces] --recovery-words-file <path> [--json]
+ligus sandbox on [--json]
+ligus sandbox rule allowed|forbidden [--recovery-words-file <path>] [--timeout 10m] [--json]
+```
+
+A box's "Run my agents without the sandbox on this device" switch (see
+[Running your own agents without the sandbox](../concepts/security.md#unsandboxed)).
+It applies to `ligus serve` and `ligus worker` on that data dir; `ligus
+agent` always runs sandboxed.
+
+| Command | What it does |
+|---|---|
+| `ligus sandbox status` | this host's sandbox tier, whether the switch is on (since when, until a restart or kept, whether also in shared workspaces), what this host still protects, and the workspace's rule. Changes nothing |
+| `ligus sandbox off` | turns the sandbox off for your own agents, in turns only you start, on this box. Prints what that means on this host first. Needs you at a terminal (exits 4 without one: never a script) and your recovery key (`--recovery-words-file`), checked against the one registered to you in a workspace here. Lasts until `ligus serve` or `ligus worker` restarts; `--keep` keeps it off across restarts after a second confirmation. `--shared-workspaces` covers workspaces with other members too, where their Owner allows it. Exits 6 on a host that can't guard Ligus's own data (the Landlock tier, native Windows) while a workspace here has another member, or when the key isn't a current member's. A box has no person of its own, so on a box the switch is for the person whose recovery key turned it off: their own agents, in turns only they started |
+| `ligus sandbox on` | turns the sandbox back on for every agent from its next turn. Needs nothing |
+| `ligus sandbox rule allowed\|forbidden` | the workspace Owner's rule: may members run their own agents without the sandbox on their own devices (allowed by default). Needs the Owner's passkey: a [hand-off](#handoff) to your desktop or phone, or your recovery key. Exits 6 for anyone else |
+
+```console
+$ ligus sandbox off --recovery-words-file ~/recovery.txt
+Agents will run without the sandbox on this computer. … Ligus keeps its own keys and database out of their reach on this computer. …
+Your own agents now run without the sandbox on this box, in turns only you start, until this box's serve or worker restarts.
+Ligus's own data stays guarded
+```
+
+`ligus doctor` reports the switch as `sandbox.switch` (a warning while it is
+on). `ligus doctor --sandbox` adds `sandbox.since-unsandboxed`: the login
+items, autostart and user services, shell start-up files and programs on
+`PATH` that changed while it was off. On Windows, `ligus doctor` adds
+`sandbox.wsl` with the steps to run local agents in
+[WSL2 with bubblewrap](../concepts/security.md#windows-wsl2).
 
 ## Model gateways on a box {#gateways}
 

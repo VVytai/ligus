@@ -268,3 +268,49 @@ mod tests {
         EgressPresetsDto::export_all(&cfg).unwrap();
     }
 }
+
+/// This device's "Run my agents without the sandbox on this device" switch,
+/// as Settings → Sandbox shows it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
+pub struct SandboxSwitchDto {
+    /// The switch is on: this person's own agents run without the sandbox
+    /// in turns only they start.
+    pub unsandboxed: bool,
+    /// "Keep it off" (otherwise: until Ligus quits).
+    pub keep: bool,
+    /// "Also in shared workspaces".
+    pub shared_workspaces: bool,
+    /// RFC 3339; empty when off.
+    pub set_at: String,
+    /// How it was confirmed (`touch-id`, `passkey`, `recovery-key`).
+    pub via: String,
+    /// What this device can still protect: "data-dir-guard" (Ligus's own
+    /// data) or "off" (nothing).
+    pub guard: String,
+    /// This device's sandbox tier ("seatbelt", "bwrap", "landlock",
+    /// "unconfined").
+    pub tier: String,
+    /// The warning to show before turning it off, for this device.
+    pub warning: String,
+    /// A workspace on this device has other human members.
+    pub device_has_shared_workspace: bool,
+    /// Why the switch can't apply anywhere now (an unguarded device holding
+    /// a shared workspace); empty otherwise.
+    pub limit: String,
+    /// How this device confirms it's you: "touch-id" (Touch ID or the login
+    /// password) or "passkey".
+    pub presence: String,
+    /// The active workspace's rule: "allowed" or "forbidden".
+    pub workspace_rule: String,
+    /// You are the active workspace's Owner (you set the rule).
+    pub can_set_rule: bool,
+    /// You are the active workspace's only human member.
+    pub solo: bool,
+    /// A kept switch is due its weekly Inbox reminder.
+    pub reminder_due: bool,
+    /// The setting didn't verify at start and the sandbox came back on
+    /// (shown once).
+    pub reset_note: String,
+}
