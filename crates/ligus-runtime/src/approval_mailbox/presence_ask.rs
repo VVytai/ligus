@@ -389,15 +389,30 @@ impl PresenceApproval {
 
     /// Not me (or Decline): a `declined` result to the terminal and a
     /// `cancelled` abort to the members. Revokes nothing by itself.
+    ///
+    /// The terminal deletes the request as soon as it reads the result, so
+    /// the abort that follows (or the result itself, when the terminal gave
+    /// up first) can find the request gone: that is the decline done, not
+    /// an error ([`declined_anyway`]).
     pub async fn decline(&mut self) -> Result<(), ApproverError> {
         if self.ended {
             return Ok(());
         }
-        self.post_result(Outcome::Declined, None).await?;
+        declined_anyway(self.post_result(Outcome::Declined, None).await)?;
+        self.ended = true;
         let msg = sign_message(MsgType::Abort, &AbortBody { rid: self.request.rid_hex(), reason: AbortReason::Cancelled }, &self.signer);
         let blob = seal_blob(&self.keys.seal().public_key_bytes(), msg.as_bytes())?;
-        self.client.post_msg(MailboxAuth::Member(&self.keys), &self.request.mailbox, &self.request.rid, &blob, "members").await?;
-        Ok(())
+        declined_anyway(self.client.post_msg(MailboxAuth::Member(&self.keys), &self.request.mailbox, &self.request.rid, &blob, "members").await.map(|_| ()).map_err(Into::into))
+    }
+}
+
+/// A decline's post that found the request already gone (the requester
+/// read the answer and deleted it, or ended it first): nothing can be
+/// granted any more, so the decline stands.
+pub(crate) fn declined_anyway<T: Default>(r: Result<T, ApproverError>) -> Result<T, ApproverError> {
+    match r {
+        Err(ApproverError::Mailbox(MailboxError::RequestUnknown)) => Ok(T::default()),
+        other => other,
     }
 }
 
