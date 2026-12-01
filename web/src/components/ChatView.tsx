@@ -372,8 +372,13 @@ export function ChatView({
             n.delete(mid);
             return n;
           });
+          // Read the retired set once, outside the updater: React may run an
+          // updater twice (StrictMode in development), and the second run
+          // must not see the first run's write and keep the stream as a
+          // duplicate.
+          const retired = retiredIdsRef.current;
           setStreams((prev) => {
-            const t = handleTerminal(prev, retiredIdsRef.current, mid);
+            const t = handleTerminal(prev, retired, mid);
             retiredIdsRef.current = t.retired;
             if (t.cleared) {
               setSending(false);
