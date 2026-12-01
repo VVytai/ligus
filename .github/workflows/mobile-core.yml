@@ -1,0 +1,145 @@
+name: mobile-core
+
+# The phone core (crates/ligus-mobile) for the Android app:
+#   build     on PRs and pushes that touch it: the Android libraries
+#             (arm64-v8a, x86_64), the Linux and macOS host libraries for JVM
+#             tests, and the Kotlin bindings, packed by
+#             crates/ligus-mobile/scripts/package.sh. Kept as workflow
+#             artifacts for 14 days.
+#   publish   only when run by hand with `publish: true`: the same files, with
+#             their .sha256, attached to the release named by `release_tag`
+#             (an existing ligus release) or, when that is empty, to a
+#             prerelease `mobile-core-v<version>` (between ligus releases).
+#             The Android app pins the version and each file's SHA-256.
+on:
+  pull_request:
+    paths:
+      - "crates/ligus-mobile/**"
+      - "crates/ligus-core/**"
+      - "crates/ligus-proto/**"
+      - "Cargo.lock"
+      - ".github/workflows/mobile-core.yml"
+  push:
+    branches: [main]
+    paths:
+      - "crates/ligus-mobile/**"
+      - "crates/ligus-core/**"
+      - "crates/ligus-proto/**"
+      - "Cargo.lock"
+      - ".github/workflows/mobile-core.yml"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version in the file names (e.g. 0.6.0-dev.1, or 0.6.0 for a release)"
+        required: true
+      publish:
+        description: "Attach the files to a release (otherwise only workflow artifacts)"
+        type: boolean
+        default: false
+      release_tag:
+        description: "Existing ligus release to attach to (e.g. v0.6.0); empty = a mobile-core-v<version> prerelease"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-core-${{ github.event.pull_request.number || github.ref }}-${{ inputs.version || 'build' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_NET_RETRY: "10"
+  CARGO_NDK_VERSION: "4.1.2"
+  NDK_VERSION: "27.3.13750724"
+  # Version in the file names: the input when run by hand, else a build tag.
+  MOBILE_VERSION: ${{ inputs.version || format('0.0.0-ci.{0}', github.run_number) }}
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: mobile-core-android
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: NDK and cargo-ndk
+        run: |
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" >/dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          cargo install cargo-ndk --locked --version "$CARGO_NDK_VERSION"
+      - name: Tests (phone core)
+        run: cargo test --locked -p ligus-mobile --features testkit
+      - name: Package (Android + Linux host)
+        run: crates/ligus-mobile/scripts/package.sh --out dist --android --host --version "$MOBILE_VERSION"
+      - name: Library sizes
+        run: ls -l dist/unpacked/jniLibs/*/ dist/unpacked/jvm-native/*/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mobile-core-linux
+          path: |
+            dist/*.aar
+            dist/*.zip
+            dist/*.sha256
+          retention-days: 14
+          if-no-files-found: error
+
+  host-macos:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: mobile-core-macos
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Package (macOS host)
+        run: crates/ligus-mobile/scripts/package.sh --out dist --host --version "$MOBILE_VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mobile-core-macos
+          path: |
+            dist/*.zip
+            dist/*.sha256
+          retention-days: 14
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    needs: [android, host-macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Check the checksums
+        working-directory: dist
+        run: sha256sum -c ./*.sha256
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          files=(dist/*.aar dist/*.zip dist/*.sha256)
+          if [ -n "$RELEASE_TAG" ]; then
+            gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+            gh release upload "$RELEASE_TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY"
+          else
+            tag="mobile-core-v$MOBILE_VERSION"
+            gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "Phone core $MOBILE_VERSION" \
+              --notes "The phone core (crates/ligus-mobile) at $GITHUB_SHA, for the Android app: the AAR (arm64-v8a, x86_64, Kotlin bindings) and the JVM test libraries. Each file has a .sha256."
+          fi

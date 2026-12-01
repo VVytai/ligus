@@ -499,10 +499,30 @@ plus an encrypted blob only the phone can open. Push only works for an app
 build signed by the same Apple team as the key. Step by step:
 [Remote access → Push through your own relay](remote-access.md#push-through-your-own-relay).
 
+Android push through FCM (only with the tunnel):
+
+| Setting | Meaning |
+|---|---|
+| `LANGSTROTH_RELAY_FCM_CREDENTIALS_FILE` | path of the Firebase service-account JSON key. Owner-only (`chmod 600`); a file others can read is refused. There is no inline form |
+| `LANGSTROTH_RELAY_FCM_APPS` | the Android package names this relay may push to, comma-separated (for example `ai.ligus.android,ai.ligus.android.lab`) |
+| `LANGSTROTH_RELAY_FCM_PROJECT_ID` | the Firebase project, when it isn't the key's `project_id` |
+
+FCM push is off unless the key file and the package list are both set. The
+relay needs outbound HTTPS to `fcm.googleapis.com` and
+`oauth2.googleapis.com`. It sends a data-only message holding the same
+encrypted blob as on iPhone; Google sees neither the text nor the chat. As
+with APNs, push works only for an app build registered in the Firebase
+project the key belongs to: if you build the Android app yourself, use your
+own Firebase project's `google-services.json` and its service-account key.
+The Android app offers push only when the relay lists `fcm`:
+
 ```sh
 curl -s https://relay.example.com/v1/tunnel/info
-# {"versions":[1],"push":true,"billing":"none"}   (404 with the tunnel off)
+# {"versions":[1],"push":true,"billing":"none","pushProviders":["apns","fcm"]}   (404 with the tunnel off)
 ```
+
+An older relay leaves `pushProviders` out; the Android app then treats
+it as having no FCM and the box falls back to ntfy, if that's set up.
 
 ## Rate and size limits
 

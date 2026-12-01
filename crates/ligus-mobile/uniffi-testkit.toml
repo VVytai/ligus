@@ -1,0 +1,6 @@
+# Kotlin bindings of the test-only host library (`--features testkit`, built
+# as libligus_mobile_testkit for JVM tests; never shipped). A uniffi-bindgen
+# `--config` override over uniffi.toml.
+[crates.ligus_mobile.bindings.kotlin]
+package_name = "ai.ligus.mobile.testkit.ffi"
+cdylib_name = "ligus_mobile_testkit"

@@ -8,6 +8,9 @@ name: ci-nightly
 #   release-build   the release profile (thin LTO, codegen-units=1) of the
 #                   desktop shell and CLI on all three OSes, so an optimiser or
 #                   linker break shows up before a tag, not during one.
+#   mobile-fuzz     the phone core's fuzz targets (crates/ligus-mobile/fuzz:
+#                   the mux, pairing links, hpc1, push, DER signatures), two
+#                   minutes each.
 on:
   schedule:
     - cron: "17 4 * * *" # 04:17 UTC daily (off the top of the hour)
@@ -24,6 +27,24 @@ env:
   NEXTEST_VERSION: "0.9.151"
 
 jobs:
+  mobile-fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: nightly
+      - uses: taiki-e/install-action@4a76afe23f9e08d2d9550fb56e556444e8611d21 # v2.90.4
+        with:
+          tool: cargo-fuzz
+      - name: Fuzz each target for two minutes
+        working-directory: crates/ligus-mobile/fuzz
+        run: |
+          for t in mux_receive pair_link hpc1 push_open der_signature; do
+            cargo +nightly fuzz run "$t" -- -max_total_time=120 -rss_limit_mb=2048
+          done
+
   proptest-deep:
     runs-on: ubuntu-24.04
     timeout-minutes: 90

@@ -1,0 +1,46 @@
+[package]
+name = "ligus-mobile"
+description = "The phone apps' shared core: the parsing, checks and crypto a phone runs before it shows or signs anything, exported through UniFFI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+# cdylib: the Android (and later iOS) native library; lib: the Rust tests and
+# the fuzz targets call the same functions the bindings do.
+crate-type = ["cdylib", "lib"]
+name = "ligus_mobile"
+
+[[bin]]
+# Generates the Kotlin bindings from a built library (scripts/package.sh).
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+# Test-only exports (a software passkey, the boundary-parity corpus, an
+# in-process tunnel host). Never in a shipped library: package.sh builds it
+# only as the separate `ligus_mobile_testkit` host library for JVM tests.
+testkit = []
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+ligus-core.workspace = true
+ligus-proto.workspace = true
+uniffi = "0.33"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+base64 = "0.23"
+sha2 = "0.11"
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
+ed25519-dalek = "3"
+snow = "0.10"
+zeroize = "1"
+getrandom = "0.4"
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }

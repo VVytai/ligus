@@ -1,0 +1,4 @@
+# Kotlin bindings of the shipped library (package.sh).
+[bindings.kotlin]
+package_name = "ai.ligus.mobile.ffi"
+cdylib_name = "ligus_mobile"
