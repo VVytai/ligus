@@ -4,34 +4,6 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
-## Unreleased
-
-### Changed
-
-- **Reply to an agent's question from the message box.** On a question
-  card, **Reply…** now moves you to the chat's message box with a small
-  "Replying to Ligus's question" chip; what you send there answers the
-  question, and ✕ on the chip cancels. The card no longer opens its own
-  text field, so it stays tidy in a narrow window. See
-  [Agent questions](../features/agent-questions.md#the-card).
-- **No autocorrect or spell-check in text fields.** The desktop's text
-  fields no longer autocorrect, capitalize or underline words, and macOS's
-  smart quotes, smart dashes and text replacement are off in the app, so
-  code, paths, @mentions and model names stay exactly as you typed them.
-
-### Fixed
-
-- **A sent message no longer comes back into the message box.** When a
-  turn failed after you'd sent its message (for example after the agent's
-  questions were answered), the desktop put the message back in the box as
-  if it had never been sent. Once a message is sent it stays sent; the
-  message box is only refilled when the message really didn't go out.
-- **A written answer to a question shows its words.** A settled card read
-  "Mike answered · 8:46 AM" with nothing after it when you answered in your
-  own words; it now shows what you wrote.
-- **Set up Ligus's Upgrade for workspace rules opens Workspace rules.** It
-  opened Settings → Passkeys & keys.
-
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one
