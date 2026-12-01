@@ -22,22 +22,19 @@ use std::time::{Duration, Instant};
 use anyhow::{anyhow, Result};
 use ligus_core::match_code::MatchKind;
 use ligus_core::{workspace_config_session_id, WorkspaceRole};
-use ligus_runtime::approval_mailbox::LogApprovalCheck as _;
 use ligus_runtime::approval_mailbox::{
-    self as am, AbortReason, ApprovalAddress, ApproverError, ApproverIdentity, ApproverPerson,
-    ApproverSession, CheckedGrant, GrantTarget, LogVerdict, MailboxClient, MailboxError, Notice,
-    NoticeKind, Notices, Outcome, RequestSpec, RequestSubject, Requester, RequesterError,
+    self as am, AbortReason, ApprovalAddress, ApproverError, ApproverIdentity, ApproverPerson, ApproverSession, CheckedGrant, GrantTarget,
+    LogVerdict, MailboxClient, MailboxError, Notice, NoticeKind, Notices, Outcome, RequestSpec, RequestSubject, Requester, RequesterError,
     RequesterEvent, SeenSet, Signer,
 };
+use ligus_runtime::approval_mailbox::LogApprovalCheck as _;
 use ligus_runtime::display::shown;
 use ligus_runtime::secret_store::StoreKeyVault;
 use ligus_runtime::IdentityStore;
 use uuid::Uuid;
 
 use crate::checks::{Check, Report};
-use crate::problem::{
-    Problem, EXIT_ERROR, EXIT_FIXABLE, EXIT_HUMAN, EXIT_OFFLINE, EXIT_REFUSED, EXIT_USAGE,
-};
+use crate::problem::{Problem, EXIT_ERROR, EXIT_FIXABLE, EXIT_HUMAN, EXIT_OFFLINE, EXIT_REFUSED, EXIT_USAGE};
 use crate::{uuid_of_room, Config};
 
 /// A computer's request the relay lost (it restarted): asked again.
@@ -58,18 +55,8 @@ const LOG_RETRY: Duration = Duration::from_millis(am::LOG_CHECK_RETRY_MS as u64)
 /// Asks the person at a terminal; `Ok(true)` is yes.
 pub type Ask<'a> = &'a mut (dyn FnMut(&str) -> Result<bool> + Send);
 
-fn problem(
-    exit: i32,
-    code: &'static str,
-    message: impl Into<String>,
-    fix: Option<&str>,
-) -> anyhow::Error {
-    anyhow::Error::new(Problem {
-        exit,
-        code,
-        message: message.into(),
-        fix: fix.map(str::to_string),
-    })
+fn problem(exit: i32, code: &'static str, message: impl Into<String>, fix: Option<&str>) -> anyhow::Error {
+    anyhow::Error::new(Problem { exit, code, message: message.into(), fix: fix.map(str::to_string) })
 }
 
 fn identity(cfg: &Config) -> IdentityStore<StoreKeyVault> {
@@ -83,45 +70,18 @@ fn now_ms() -> i64 {
 /// A mailbox error as the shared exit table reads it. `paste` is the paste
 /// command a relay without the routes falls back to.
 pub(crate) fn mailbox_problem(e: MailboxError, paste: &str) -> anyhow::Error {
-    let fix_paste =
-        format!("this relay has no approval mailbox: use the paste path instead ({paste})");
+    let fix_paste = format!("this relay has no approval mailbox: use the paste path instead ({paste})");
     match e {
-        MailboxError::NoRoutes => problem(
-            EXIT_FIXABLE,
-            "no_mailbox_routes",
-            e.to_string(),
-            Some(&fix_paste),
-        ),
-        MailboxError::Unreachable(_) | MailboxError::RateLimited(_) => problem(
-            EXIT_OFFLINE,
-            "relay_unreachable",
-            e.to_string(),
-            Some("check the network and the relay, then retry"),
-        ),
-        MailboxError::BadCap | MailboxError::MailboxUnknown => problem(
-            EXIT_HUMAN,
-            "address_stale",
-            e.to_string(),
-            Some("ask an Admin for the current approval address (ligus admit address)"),
-        ),
-        MailboxError::Unauthorized => problem(
-            EXIT_REFUSED,
-            "refused",
-            e.to_string(),
-            Some("check the relay access token"),
-        ),
-        MailboxError::MailboxFull => problem(
-            EXIT_OFFLINE,
-            "mailbox_full",
-            e.to_string(),
-            Some(&fix_paste),
-        ),
-        MailboxError::RequestUnknown => problem(
-            EXIT_ERROR,
-            "request_gone",
-            e.to_string(),
-            Some("start again"),
-        ),
+        MailboxError::NoRoutes => problem(EXIT_FIXABLE, "no_mailbox_routes", e.to_string(), Some(&fix_paste)),
+        MailboxError::Unreachable(_) | MailboxError::RateLimited(_) => {
+            problem(EXIT_OFFLINE, "relay_unreachable", e.to_string(), Some("check the network and the relay, then retry"))
+        }
+        MailboxError::BadCap | MailboxError::MailboxUnknown => {
+            problem(EXIT_HUMAN, "address_stale", e.to_string(), Some("ask an Admin for the current approval address (ligus admit address)"))
+        }
+        MailboxError::Unauthorized => problem(EXIT_REFUSED, "refused", e.to_string(), Some("check the relay access token")),
+        MailboxError::MailboxFull => problem(EXIT_OFFLINE, "mailbox_full", e.to_string(), Some(&fix_paste)),
+        MailboxError::RequestUnknown => problem(EXIT_ERROR, "request_gone", e.to_string(), Some("start again")),
         other => problem(EXIT_ERROR, "mailbox", other.to_string(), None),
     }
 }
@@ -129,12 +89,7 @@ pub(crate) fn mailbox_problem(e: MailboxError, paste: &str) -> anyhow::Error {
 fn requester_problem(e: RequesterError, paste: &str) -> anyhow::Error {
     match e {
         RequesterError::Mailbox(m) => mailbox_problem(m, paste),
-        RequesterError::TooManyDead => problem(
-            EXIT_ERROR,
-            "too_many_dead",
-            e.to_string(),
-            Some("check the device and the network, then start again"),
-        ),
+        RequesterError::TooManyDead => problem(EXIT_ERROR, "too_many_dead", e.to_string(), Some("check the device and the network, then start again")),
         RequesterError::BadSpec(_) => problem(EXIT_USAGE, "bad_request", e.to_string(), None),
         RequesterError::Io(_) => problem(EXIT_ERROR, "io", e.to_string(), None),
     }
@@ -142,16 +97,8 @@ fn requester_problem(e: RequesterError, paste: &str) -> anyhow::Error {
 
 fn approver_problem(e: ApproverError) -> anyhow::Error {
     match e {
-        ApproverError::Mailbox(m) => mailbox_problem(
-            m,
-            "ligus admit issue --request … or ligus devices approve …",
-        ),
-        ApproverError::DidntFinish => problem(
-            EXIT_ERROR,
-            "didnt_finish",
-            e.to_string(),
-            Some("start again from the computer"),
-        ),
+        ApproverError::Mailbox(m) => mailbox_problem(m, "ligus admit issue --request … or ligus devices approve …"),
+        ApproverError::DidntFinish => problem(EXIT_ERROR, "didnt_finish", e.to_string(), Some("start again from the computer")),
         other => problem(EXIT_ERROR, "approval", other.to_string(), None),
     }
 }
@@ -159,32 +106,12 @@ fn approver_problem(e: ApproverError) -> anyhow::Error {
 /// Parse `--to`. An `http://` relay is taken for a loopback host, or with
 /// `--insecure-relay` (tests); anything else needs `https://`.
 pub fn parse_address(text: &str, insecure: bool) -> Result<ApprovalAddress> {
-    let a = ApprovalAddress::decode_with(text, true)
-        .map_err(|e| problem(EXIT_USAGE, "bad_address", e.to_string(), None))?;
-    let url = reqwest::Url::parse(&a.relay).map_err(|_| {
-        problem(
-            EXIT_USAGE,
-            "bad_address",
-            "the approval address is damaged",
-            None,
-        )
-    })?;
-    let host = url
-        .host_str()
-        .unwrap_or_default()
-        .trim_start_matches('[')
-        .trim_end_matches(']');
-    let loopback = host == "localhost"
-        || host
-            .parse::<std::net::IpAddr>()
-            .is_ok_and(|ip| ip.is_loopback());
+    let a = ApprovalAddress::decode_with(text, true).map_err(|e| problem(EXIT_USAGE, "bad_address", e.to_string(), None))?;
+    let url = reqwest::Url::parse(&a.relay).map_err(|_| problem(EXIT_USAGE, "bad_address", "the approval address is damaged", None))?;
+    let host = url.host_str().unwrap_or_default().trim_start_matches('[').trim_end_matches(']');
+    let loopback = host == "localhost" || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback());
     if url.scheme() == "http" && !loopback && !insecure {
-        return Err(problem(
-            EXIT_USAGE,
-            "insecure_relay",
-            "the approval address's relay isn't an https:// address",
-            Some("ask for the address of an https relay"),
-        ));
+        return Err(problem(EXIT_USAGE, "insecure_relay", "the approval address's relay isn't an https:// address", Some("ask for the address of an https relay")));
     }
     Ok(a)
 }
@@ -194,9 +121,7 @@ fn client_for(cfg: &Config, relay: &str) -> MailboxClient {
     #[cfg(test)]
     {
         let dir = cfg.data_dir.clone();
-        c.with_clock(std::sync::Arc::new(move || {
-            ligus_core::flow::now_ms() + CLOCK_SKEW.lock().unwrap().get(&dir).copied().unwrap_or(0)
-        }))
+        c.with_clock(std::sync::Arc::new(move || ligus_core::flow::now_ms() + CLOCK_SKEW.lock().unwrap().get(&dir).copied().unwrap_or(0)))
     }
     #[cfg(not(test))]
     c
@@ -204,9 +129,8 @@ fn client_for(cfg: &Config, relay: &str) -> MailboxClient {
 
 /// Tests: a data dir's mailbox clock runs this many ms ahead.
 #[cfg(test)]
-pub(crate) static CLOCK_SKEW: std::sync::LazyLock<
-    std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, i64>>,
-> = std::sync::LazyLock::new(Default::default);
+pub(crate) static CLOCK_SKEW: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, i64>>> =
+    std::sync::LazyLock::new(Default::default);
 
 /// Whether this process runs with an operator's relay override.
 fn relay_override() -> bool {
@@ -256,46 +180,19 @@ pub(crate) fn print_report(r: &Report, json: bool, result: serde_json::Value, te
 // ---- The address ----
 
 /// The workspace keys, founder pin and relay this member uses for the mailbox.
-pub(crate) fn member_context(
-    cfg: &Config,
-) -> Result<(
-    ligus_runtime::ChatService,
-    Uuid,
-    String,
-    Vec<am::EpochKey>,
-    MailboxClient,
-)> {
+pub(crate) fn member_context(cfg: &Config) -> Result<(ligus_runtime::ChatService, Uuid, String, Vec<am::EpochKey>, MailboxClient)> {
     let svc = crate::open_service(cfg)?;
     let ws = uuid_of_room(&cfg.room);
-    let relay = cfg
-        .relay_url
-        .clone()
-        .filter(|r| crate::usable_relay_url(r))
-        .ok_or_else(|| {
-            problem(
-                EXIT_FIXABLE,
-                "no_relay",
-                "this workspace has no relay URL",
-                Some("set LIGUS_RELAY_URL (ligus help env)"),
-            )
-        })?;
-    let pin = svc.founder_pin_hex(ws)?.ok_or_else(|| {
-        problem(
-            EXIT_FIXABLE,
-            "no_founder_pin",
-            format!("this identity has no founder pin for '{}'", cfg.room),
-            Some("join the workspace from an invite first"),
-        )
+    let relay = cfg.relay_url.clone().filter(|r| crate::usable_relay_url(r)).ok_or_else(|| {
+        problem(EXIT_FIXABLE, "no_relay", "this workspace has no relay URL", Some("set LIGUS_RELAY_URL (ligus help env)"))
     })?;
+    let pin = svc
+        .founder_pin_hex(ws)?
+        .ok_or_else(|| problem(EXIT_FIXABLE, "no_founder_pin", format!("this identity has no founder pin for '{}'", cfg.room), Some("join the workspace from an invite first")))?;
     let src = crate::key_source(cfg)?;
     let epochs = svc.approval_epoch_keys(ws, &src)?;
     if epochs.is_empty() {
-        return Err(problem(
-            EXIT_FIXABLE,
-            "no_key",
-            "this device holds no workspace key here",
-            Some("sync first (ligus sync)"),
-        ));
+        return Err(problem(EXIT_FIXABLE, "no_key", "this device holds no workspace key here", Some("sync first (ligus sync)")));
     }
     Ok((svc, ws, pin, epochs, client_for(cfg, &relay)))
 }
@@ -305,40 +202,19 @@ pub async fn cmd_address(cfg: &Config, reset: bool, json: bool) -> Result<()> {
     let (svc, ws, pin, epochs, client) = member_context(cfg)?;
     let paste = "ligus admit request (paste the request into the desktop)";
     if reset {
-        let role = svc
-            .load_in(ws, workspace_config_session_id(ws))?
-            .map(|c| c.role_of(&svc.author().id))
-            .unwrap_or(WorkspaceRole::Viewer);
+        let role = svc.load_in(ws, workspace_config_session_id(ws))?.map(|c| c.role_of(&svc.author().id)).unwrap_or(WorkspaceRole::Viewer);
         if role.rank() < WorkspaceRole::Admin.rank() {
-            return Err(problem(
-                EXIT_REFUSED,
-                "not_admin",
-                "only an Admin resets the approval address",
-                Some("ask an Admin"),
-            ));
+            return Err(problem(EXIT_REFUSED, "not_admin", "only an Admin resets the approval address", Some("ask an Admin")));
         }
         let newest = epochs.iter().max_by_key(|e| e.epoch).expect("not empty");
-        client
-            .reset_address(&newest.key)
-            .await
-            .map_err(|e| mailbox_problem(e, paste))?;
+        client.reset_address(&newest.key).await.map_err(|e| mailbox_problem(e, paste))?;
     }
-    let address = am::current_address(&client, ws, &pin, &epochs)
-        .await
-        .map_err(|e| mailbox_problem(e, paste))?;
+    let address = am::current_address(&client, ws, &pin, &epochs).await.map_err(|e| mailbox_problem(e, paste))?;
     let text = address.encode();
     let mut r = Report::new("admit address");
-    r.add(Check::ok(
-        "approval.address",
-        "approval address",
-        format!("epoch {}, relay {}", address.epoch, address.relay),
-    ));
+    r.add(Check::ok("approval.address", "approval address", format!("epoch {}, relay {}", address.epoch, address.relay)));
     if reset {
-        r.add(Check::ok(
-            "approval.reset",
-            "reset",
-            "the previous address no longer takes requests",
-        ));
+        r.add(Check::ok("approval.reset", "reset", "the previous address no longer takes requests"));
     }
     r.next(format!("on the box: ligus admit request --to {text}"));
     print_report(
@@ -368,15 +244,7 @@ pub struct ToOptions {
 
 impl ToOptions {
     pub fn new(to: String, label: String, wait: Duration, insecure: bool, json: bool) -> Self {
-        Self {
-            to,
-            label,
-            wait,
-            insecure,
-            json,
-            log_retry: LOG_RETRY,
-            code_tx: None,
-        }
+        Self { to, label, wait, insecure, json, log_retry: LOG_RETRY, code_tx: None }
     }
 }
 
@@ -412,12 +280,7 @@ pub struct BoxAdmitted {
 /// `ligus setup box --to`: print the join request (an older desktop can
 /// paste it), post it to the mailbox, show the code, and keep the admission
 /// only after checks 1 to 5. Its checks go into `r`.
-pub async fn ask_as_box(
-    cfg: &Config,
-    o: &ToOptions,
-    mut ask: Option<Ask<'_>>,
-    r: &mut Report,
-) -> Result<BoxAdmitted> {
+pub async fn ask_as_box(cfg: &Config, o: &ToOptions, mut ask: Option<Ask<'_>>, r: &mut Report) -> Result<BoxAdmitted> {
     let address = parse_address(&o.to, o.insecure)?;
     let join = crate::admit::join_request(cfg, &o.label)?;
     let paste_text = join.encode();
@@ -433,36 +296,16 @@ pub async fn ask_as_box(
     let ids = identity(cfg);
     let device = ids.device_keypair(join.device_id)?;
     let ka = ids.key_agreement(join.device_id)?;
-    let spec = RequestSpec {
-        kind: MatchKind::Box,
-        code: paste_text.clone(),
-        signer: Signer::Ed25519(device),
-        ka: Some(ids.key_agreement(join.device_id)?),
-    };
+    let spec = RequestSpec { kind: MatchKind::Box, code: paste_text.clone(), signer: Signer::Ed25519(device), ka: Some(ids.key_agreement(join.device_id)?) };
     let client = client_for(cfg, &address.relay);
-    let mut req = Requester::post(client, &address, spec, Some(&cfg.data_dir))
-        .await
-        .map_err(|e| requester_problem(e, paste))?;
+    let mut req = Requester::post(client, &address, spec, Some(&cfg.data_dir)).await.map_err(|e| requester_problem(e, paste))?;
     req.allow_relay_override(relay_override());
-    r.add(Check::ok(
-        "approval.posted",
-        "posted",
-        format!(
-            "request {} in the workspace's approval mailbox",
-            req.rid_hex()
-        ),
-    ));
+    r.add(Check::ok("approval.posted", "posted", format!("request {} in the workspace's approval mailbox", req.rid_hex())));
     note("Waiting for an approver…");
     let outcome = wait_box(cfg, &mut req, &ka, &join, o, &mut ask, r).await;
     let _ = req.settle().await;
     let (workspace, approver) = outcome?;
-    Ok(BoxAdmitted {
-        rid: req.rid_hex(),
-        fingerprint: join.fingerprint(),
-        request: paste_text,
-        workspace,
-        approver,
-    })
+    Ok(BoxAdmitted { rid: req.rid_hex(), fingerprint: join.fingerprint(), request: paste_text, workspace, approver })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -498,15 +341,8 @@ async fn wait_box(
         for ev in events {
             match ev {
                 RequesterEvent::Opened { code, claimed } => {
-                    note(&format!(
-                        "Code: {}  (the approver's screen must show the same)",
-                        code.shown
-                    ));
-                    note(&format!(
-                        "Says it's {}'s device {} (checked after approval)",
-                        shown(&claimed.name),
-                        claimed.fingerprint
-                    ));
+                    note(&format!("Code: {}  (the approver's screen must show the same)", code.shown));
+                    note(&format!("Says it's {}'s device {} (checked after approval)", shown(&claimed.name), claimed.fingerprint));
                     r.add(Check::ok("match-code", "match code", code.shown.clone()));
                     if let Some(tx) = &o.code_tx {
                         let _ = tx.send(code.shown.clone());
@@ -514,56 +350,25 @@ async fn wait_box(
                     if let Some(ask) = ask.as_mut() {
                         if !ask("Does the approver's screen show this code?")? {
                             let _ = req.abort(AbortReason::Mismatch).await;
-                            return Err(problem(
-                                EXIT_ERROR,
-                                "mismatch",
-                                "the codes don't match: nothing was granted",
-                                Some(MISMATCH_FIX),
-                            ));
+                            return Err(problem(EXIT_ERROR, "mismatch", "the codes don't match: nothing was granted", Some(MISMATCH_FIX)));
                         }
                     }
                 }
                 RequesterEvent::Result(res) if res.outcome == Outcome::Approved => {
-                    let checked = req
-                        .check_grant(&res, GrantTarget::Box { ka }, now_ms())
-                        .map_err(|e| {
-                            problem(
-                                EXIT_ERROR,
-                                "grant_refused",
-                                e.to_string(),
-                                Some("start again"),
-                            )
-                        })?;
-                    r.add(Check::ok(
-                        "approval.grant",
-                        "grant",
-                        "sealed to this box, for the address's workspace and founder",
-                    ));
+                    let checked = req.check_grant(&res, GrantTarget::Box { ka }, now_ms()).map_err(|e| problem(EXIT_ERROR, "grant_refused", e.to_string(), Some("start again")))?;
+                    r.add(Check::ok("approval.grant", "grant", "sealed to this box, for the address's workspace and founder"));
                     let name = box_check5(cfg, req, &checked, join, o.log_retry).await?;
-                    r.add(Check::ok(
-                        "approval.log",
-                        "on the workspace log",
-                        format!("approved by {name}'s device with a passkey"),
-                    ));
+                    r.add(Check::ok("approval.log", "on the workspace log", format!("approved by {name}'s device with a passkey")));
                     let grant = res.grant.as_deref().unwrap_or_default();
                     let mut cfg = cfg.clone();
                     let kept = crate::admit::redeem(&mut cfg, grant)?;
-                    r.add(Check::ok(
-                        "admit.kept",
-                        "admission kept",
-                        format!("workspace '{}'", kept.room),
-                    ));
+                    r.add(Check::ok("admit.kept", "admission kept", format!("workspace '{}'", kept.room)));
                     return Ok((kept.room, name));
                 }
                 RequesterEvent::Result(res) => return Err(ended(res.outcome)),
                 RequesterEvent::Aborted { reason, .. } => return Err(aborted(reason)),
                 RequesterEvent::CodeExpired | RequesterEvent::RequestExpired => {
-                    return Err(problem(
-                        EXIT_ERROR,
-                        "expired",
-                        "the request expired before it was approved",
-                        Some("start again"),
-                    ))
+                    return Err(problem(EXIT_ERROR, "expired", "the request expired before it was approved", Some("start again")))
                 }
                 RequesterEvent::Offered { .. } => {}
             }
@@ -575,47 +380,19 @@ const MISMATCH_FIX: &str = "check the device you're adding, start again on a tru
 
 fn ended(outcome: Outcome) -> anyhow::Error {
     match outcome {
-        Outcome::Mismatch => problem(
-            EXIT_ERROR,
-            "mismatch",
-            "the approver said the codes don't match: nothing was granted",
-            Some(MISMATCH_FIX),
-        ),
-        Outcome::Declined => problem(
-            EXIT_ERROR,
-            "declined",
-            "the approver declined the request",
-            None,
-        ),
-        _ => problem(
-            EXIT_ERROR,
-            "expired",
-            "the code expired before it was approved",
-            Some("start again"),
-        ),
+        Outcome::Mismatch => problem(EXIT_ERROR, "mismatch", "the approver said the codes don't match: nothing was granted", Some(MISMATCH_FIX)),
+        Outcome::Declined => problem(EXIT_ERROR, "declined", "the approver declined the request", None),
+        _ => problem(EXIT_ERROR, "expired", "the code expired before it was approved", Some("start again")),
     }
 }
 
 fn aborted(reason: AbortReason) -> anyhow::Error {
     match reason {
-        AbortReason::Mismatch => problem(
-            EXIT_ERROR,
-            "mismatch",
-            "the request was ended: the codes didn't match (reported, not verified)",
-            Some(MISMATCH_FIX),
-        ),
-        AbortReason::Contested => problem(
-            EXIT_ERROR,
-            "contested",
-            "an Admin ended the request: a device that can't approve it opened it",
-            Some(MISMATCH_FIX),
-        ),
-        AbortReason::Cancelled => problem(
-            EXIT_ERROR,
-            "cancelled",
-            "the request was cancelled",
-            Some("start again"),
-        ),
+        AbortReason::Mismatch => problem(EXIT_ERROR, "mismatch", "the request was ended: the codes didn't match (reported, not verified)", Some(MISMATCH_FIX)),
+        AbortReason::Contested => {
+            problem(EXIT_ERROR, "contested", "an Admin ended the request: a device that can't approve it opened it", Some(MISMATCH_FIX))
+        }
+        AbortReason::Cancelled => problem(EXIT_ERROR, "cancelled", "the request was cancelled", Some("start again")),
     }
 }
 
@@ -630,9 +407,7 @@ async fn box_check5(
     join: &ligus_runtime::box_admission::JoinRequest,
     budget: Duration,
 ) -> Result<String> {
-    let CheckedGrant::Box { conn, .. } = checked else {
-        return Err(anyhow!("not a box admission"));
-    };
+    let CheckedGrant::Box { conn, .. } = checked else { return Err(anyhow!("not a box admission")) };
     let mut probe = cfg.clone();
     // Check 5 reads the log on the approval address's relay (check 3 made
     // the grant name the same one), unless the operator overrides it.
@@ -649,9 +424,7 @@ async fn box_check5(
         }
     }
     let ws = conn.id();
-    let (founder, fk) = conn
-        .founder_pin()
-        .ok_or_else(|| anyhow!("the admission has no founder pin"))?;
+    let (founder, fk) = conn.founder_pin().ok_or_else(|| anyhow!("the admission has no founder pin"))?;
     let had_pin = {
         let store = ligus_runtime::EventStore::open(probe.data_dir.join("ligus.db"))?;
         let had = store.workspace_pin(ws)?.is_some();
@@ -671,9 +444,7 @@ async fn box_check5(
                     Ok(s) => s,
                     Err(e) => return LogVerdict::NotYet(e.to_string()),
                 };
-                let Some(la) = req.log_approval(checked, &device_key, now_ms()) else {
-                    return LogVerdict::Refused("no open".into());
-                };
+                let Some(la) = req.log_approval(checked, &device_key, now_ms()) else { return LogVerdict::Refused("no open".into()) };
                 svc.check_approval_on_log(&la)
             }
         },
@@ -685,8 +456,7 @@ async fn box_check5(
         LogVerdict::Verified { name, .. } => Ok(name),
         other => {
             if !had_pin {
-                if let Ok(store) = ligus_runtime::EventStore::open(probe.data_dir.join("ligus.db"))
-                {
+                if let Ok(store) = ligus_runtime::EventStore::open(probe.data_dir.join("ligus.db")) {
                     let _ = store.forget_workspace(ws);
                 }
             }
@@ -697,9 +467,7 @@ async fn box_check5(
             Err(problem(
                 EXIT_ERROR,
                 "not_on_log",
-                format!(
-                    "the approval wasn't found on the workspace log ({why}): nothing was redeemed"
-                ),
+                format!("the approval wasn't found on the workspace log ({why}): nothing was redeemed"),
                 Some("ask the Admin to check their desktop is online and synced, then start again"),
             ))
         }
@@ -711,21 +479,11 @@ async fn box_check5(
 /// `ligus devices request --to ligusaddr1:…`: the computer's side. A person
 /// confirms the code and, at the end, who they link as: without a terminal
 /// it exits 4.
-pub async fn cmd_devices_request_to(
-    cfg: &Config,
-    o: ToOptions,
-    new_device: bool,
-    ask: Option<Ask<'_>>,
-) -> Result<()> {
+pub async fn cmd_devices_request_to(cfg: &Config, o: ToOptions, new_device: bool, ask: Option<Ask<'_>>) -> Result<()> {
     let address = parse_address(&o.to, o.insecure)?;
     let ids = identity(cfg);
     if ids.load()?.is_some_and(|s| s.service) {
-        return Err(problem(
-            EXIT_REFUSED,
-            "box",
-            "this data dir is a box: a box joins with `ligus admit request --to`",
-            None,
-        ));
+        return Err(problem(EXIT_REFUSED, "box", "this data dir is a box: a box joins with `ligus admit request --to`", None));
     }
     let Some(ask) = ask else {
         return Err(problem(
@@ -768,50 +526,20 @@ pub async fn cmd_devices_request_to(
             Ok(req) => req,
             // Asking again after a restart: the mailbox comes back once a
             // member's device registers it again.
-            Err(RequesterError::Mailbox(m))
-                if restarts > 0
-                    && (am::relay_forgot(&m) || m.retryable())
-                    && Instant::now() < deadline =>
-            {
+            Err(RequesterError::Mailbox(m)) if restarts > 0 && (am::relay_forgot(&m) || m.retryable()) && Instant::now() < deadline => {
                 tokio::time::sleep(REPOST_EVERY).await;
                 continue;
             }
             Err(e) => return Err(requester_problem(e, paste)),
         };
         req.allow_relay_override(relay_override());
-        r.add(Check::ok(
-            "approval.posted",
-            "posted",
-            format!(
-                "request {} in the workspace's approval mailbox",
-                req.rid_hex()
-            ),
-        ));
+        r.add(Check::ok("approval.posted", "posted", format!("request {} in the workspace's approval mailbox", req.rid_hex())));
         note("Waiting for an approver…");
-        let left = ToOptions {
-            wait: deadline.saturating_duration_since(Instant::now()),
-            ..o.clone()
-        };
-        let outcome = wait_computer(
-            &mut cfg,
-            &mut req,
-            &request,
-            &ka,
-            &device_key,
-            device_id,
-            stored.device.id,
-            &left,
-            ask,
-            &mut r,
-        )
-        .await;
+        let left = ToOptions { wait: deadline.saturating_duration_since(Instant::now()), ..o.clone() };
+        let outcome = wait_computer(&mut cfg, &mut req, &request, &ka, &device_key, device_id, stored.device.id, &left, ask, &mut r).await;
         let _ = req.settle().await;
         match outcome {
-            Err(e)
-                if e.downcast_ref::<Problem>()
-                    .is_some_and(|p| p.code == RELAY_RESTARTED)
-                    && restarts < MAX_REPOSTS =>
-            {
+            Err(e) if e.downcast_ref::<Problem>().is_some_and(|p| p.code == RELAY_RESTARTED) && restarts < MAX_REPOSTS => {
                 restarts += 1;
                 note("The relay restarted; asking again.");
             }
@@ -823,11 +551,7 @@ pub async fn cmd_devices_request_to(
         &r,
         o.json,
         serde_json::json!({ "rid": rid, "fingerprint": request.fingerprint(), "request": paste_text, "person": person.id, "workspace": cfg.room }),
-        &format!(
-            "This computer is now one of {}'s devices in workspace '{}'.\n",
-            shown(&person.display_name),
-            cfg.room
-        ),
+        &format!("This computer is now one of {}'s devices in workspace '{}'.\n", shown(&person.display_name), cfg.room),
     );
     Ok(())
 }
@@ -866,39 +590,22 @@ async fn wait_computer(
             }
             // The relay forgot the request (it restarted): ask again.
             Err(RequesterError::Mailbox(m)) if am::relay_forgot(&m) => {
-                return Err(problem(
-                    EXIT_OFFLINE,
-                    RELAY_RESTARTED,
-                    "the relay restarted and lost the request",
-                    Some("start again"),
-                ));
+                return Err(problem(EXIT_OFFLINE, RELAY_RESTARTED, "the relay restarted and lost the request", Some("start again")));
             }
             Err(e) => return Err(requester_problem(e, "ligus devices request")),
         };
         for ev in events {
             match ev {
                 RequesterEvent::Opened { code, claimed } => {
-                    note(&format!(
-                        "Code: {}  (the approver's screen must show the same)",
-                        code.shown
-                    ));
-                    note(&format!(
-                        "Says it's {}'s device {} (checked after approval)",
-                        shown(&claimed.name),
-                        claimed.fingerprint
-                    ));
+                    note(&format!("Code: {}  (the approver's screen must show the same)", code.shown));
+                    note(&format!("Says it's {}'s device {} (checked after approval)", shown(&claimed.name), claimed.fingerprint));
                     r.add(Check::ok("match-code", "match code", code.shown.clone()));
                     if let Some(tx) = &o.code_tx {
                         let _ = tx.send(code.shown.clone());
                     }
                     if !ask("Does your desktop show this code?")? {
                         let _ = req.abort(AbortReason::Mismatch).await;
-                        return Err(problem(
-                            EXIT_ERROR,
-                            "mismatch",
-                            "the codes don't match: nothing was granted",
-                            Some(MISMATCH_FIX),
-                        ));
+                        return Err(problem(EXIT_ERROR, "mismatch", "the codes don't match: nothing was granted", Some(MISMATCH_FIX)));
                     }
                     confirmed = true;
                 }
@@ -915,63 +622,26 @@ async fn wait_computer(
                             if more.len() == 1 { "" } else { "s" },
                             names.join(", ")
                         ));
-                        r.add(Check::ok(
-                            "approval.more",
-                            "more workspaces",
-                            format!(
-                                "{} offered, not taken (one workspace per data dir)",
-                                more.len()
-                            ),
-                        ));
+                        r.add(Check::ok("approval.more", "more workspaces", format!("{} offered, not taken (one workspace per data dir)", more.len())));
                     }
                     if confirmed {
-                        req.ack()
-                            .await
-                            .map_err(|e| requester_problem(e, "ligus devices request"))?;
+                        req.ack().await.map_err(|e| requester_problem(e, "ligus devices request"))?;
                     }
                 }
                 RequesterEvent::Result(res) if res.outcome == Outcome::Approved => {
                     let checked = req
-                        .check_grant(
-                            &res,
-                            GrantTarget::Computer {
-                                request,
-                                ka,
-                                device_key,
-                            },
-                            now_ms(),
-                        )
-                        .map_err(|e| {
-                            problem(
-                                EXIT_ERROR,
-                                "grant_refused",
-                                e.to_string(),
-                                Some("start again"),
-                            )
-                        })?;
-                    let CheckedGrant::Computer { grant, .. } = checked else {
-                        return Err(anyhow!("not a computer grant"));
-                    };
+                        .check_grant(&res, GrantTarget::Computer { request, ka, device_key }, now_ms())
+                        .map_err(|e| problem(EXIT_ERROR, "grant_refused", e.to_string(), Some("start again")))?;
+                    let CheckedGrant::Computer { grant, .. } = checked else { return Err(anyhow!("not a computer grant")) };
                     r.add(Check::ok("approval.grant", "grant", "from the device that showed the code, for the address's workspace and founder"));
-                    let person =
-                        link_after_check5(cfg, &grant, device_id, old_device, ask, o.log_retry)
-                            .await?;
-                    r.add(Check::ok(
-                        "approval.log",
-                        "on the workspace log",
-                        format!("certified as {}'s device", shown(&person.display_name)),
-                    ));
+                    let person = link_after_check5(cfg, &grant, device_id, old_device, ask, o.log_retry).await?;
+                    r.add(Check::ok("approval.log", "on the workspace log", format!("certified as {}'s device", shown(&person.display_name))));
                     return Ok(person);
                 }
                 RequesterEvent::Result(res) => return Err(ended(res.outcome)),
                 RequesterEvent::Aborted { reason, .. } => return Err(aborted(reason)),
                 RequesterEvent::CodeExpired | RequesterEvent::RequestExpired => {
-                    return Err(problem(
-                        EXIT_ERROR,
-                        "expired",
-                        "the request expired before it was approved",
-                        Some("start again"),
-                    ))
+                    return Err(problem(EXIT_ERROR, "expired", "the request expired before it was approved", Some("start again")))
                 }
             }
         }
@@ -991,34 +661,13 @@ async fn link_after_check5(
     let start = Instant::now();
     loop {
         let mut state = ligus_runtime::computer_link::LinkState::load(&cfg.data_dir)?;
-        let mut confirm = |p: &ligus_core::ActorIdentity| {
-            ask(&format!(
-                "Link this computer as {} (verified on the workspace log)?",
-                shown(&p.display_name)
-            ))
-        };
-        match crate::devices_cmd::link_with_grant(
-            cfg,
-            grant,
-            device_id,
-            old_device,
-            &mut state,
-            Some(&mut confirm),
-        )
-        .await
-        {
+        let mut confirm = |p: &ligus_core::ActorIdentity| ask(&format!("Link this computer as {} (verified on the workspace log)?", shown(&p.display_name)));
+        match crate::devices_cmd::link_with_grant(cfg, grant, device_id, old_device, &mut state, Some(&mut confirm)).await {
             Ok(p) => return Ok(p),
-            Err(e)
-                if e.downcast_ref::<Problem>()
-                    .is_some_and(|p| p.code == "not_yet")
-                    && start.elapsed() < budget =>
-            {
+            Err(e) if e.downcast_ref::<Problem>().is_some_and(|p| p.code == "not_yet") && start.elapsed() < budget => {
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
-            Err(e)
-                if e.downcast_ref::<Problem>()
-                    .is_some_and(|p| p.code == "not_yet") =>
-            {
+            Err(e) if e.downcast_ref::<Problem>().is_some_and(|p| p.code == "not_yet") => {
                 return Err(problem(
                     EXIT_ERROR,
                     "not_on_log",
@@ -1036,18 +685,8 @@ async fn link_after_check5(
 /// A refusal of [`ApproverSession::ready_to_commit`]: nothing was written.
 fn commit_problem(e: ApproverError) -> anyhow::Error {
     match e {
-        ApproverError::CodeExpired => problem(
-            EXIT_ERROR,
-            "expired",
-            "the code expired (5 minutes after it appeared): nothing was written",
-            Some("start again from the requesting device"),
-        ),
-        ApproverError::Aborted(r) => problem(
-            EXIT_ERROR,
-            "ended",
-            format!("the request was ended ({r:?}): nothing was written"),
-            None,
-        ),
+        ApproverError::CodeExpired => problem(EXIT_ERROR, "expired", "the code expired (5 minutes after it appeared): nothing was written", Some("start again from the requesting device")),
+        ApproverError::Aborted(r) => problem(EXIT_ERROR, "ended", format!("the request was ended ({r:?}): nothing was written"), None),
         other => approver_problem(other),
     }
 }
@@ -1056,23 +695,13 @@ fn commit_problem(e: ApproverError) -> anyhow::Error {
 pub async fn cmd_list(cfg: &Config, json: bool) -> Result<()> {
     let (svc, ws, _, epochs, client) = member_context(cfg)?;
     let paste = "paste the request instead";
-    let mut listing = am::list_live(&client, &epochs)
-        .await
-        .map_err(|e| mailbox_problem(e, paste))?;
+    let mut listing = am::list_live(&client, &epochs).await.map_err(|e| mailbox_problem(e, paste))?;
     if !listing.unregistered.is_empty() {
         // The relay forgets mailboxes on a restart: register them again.
-        for e in epochs
-            .iter()
-            .filter(|e| listing.unregistered.contains(&e.epoch))
-        {
-            client
-                .ensure_registered(&e.key)
-                .await
-                .map_err(|e| mailbox_problem(e, paste))?;
+        for e in epochs.iter().filter(|e| listing.unregistered.contains(&e.epoch)) {
+            client.ensure_registered(&e.key).await.map_err(|e| mailbox_problem(e, paste))?;
         }
-        listing = am::list_live(&client, &epochs)
-            .await
-            .map_err(|e| mailbox_problem(e, paste))?;
+        listing = am::list_live(&client, &epochs).await.map_err(|e| mailbox_problem(e, paste))?;
     }
     let classes = svc.approval_classifier(ws)?;
     let me = svc.device_id();
@@ -1104,11 +733,7 @@ pub async fn cmd_list(cfg: &Config, json: bool) -> Result<()> {
         })
         .collect();
     let mut r = Report::new("approvals list");
-    r.add(Check::ok(
-        "approvals.listed",
-        "listed",
-        format!("{} live request(s)", rows.len()),
-    ));
+    r.add(Check::ok("approvals.listed", "listed", format!("{} live request(s)", rows.len())));
     if !rows.is_empty() {
         r.next("ligus approvals approve <rid> --recovery-words-file PATH  (at a terminal: type the code the requesting device shows)");
     }
@@ -1146,11 +771,7 @@ pub struct ApproveOptions {
 /// shows (`type_code`, a terminal prompt), or writes it to stdin with
 /// `--code -`. It must equal what this device computes; the CLI never
 /// offers it.
-pub async fn cmd_approve(
-    cfg: &Config,
-    o: ApproveOptions,
-    mut type_code: Option<&mut dyn FnMut() -> Result<String>>,
-) -> Result<()> {
+pub async fn cmd_approve(cfg: &Config, o: ApproveOptions, mut type_code: Option<&mut dyn FnMut() -> Result<String>>) -> Result<()> {
     if o.code.is_none() && type_code.is_none() && !o.end {
         return Err(problem(
             EXIT_HUMAN,
@@ -1180,23 +801,12 @@ pub async fn cmd_approve(
         ));
     }
     if identity(cfg).load()?.is_some_and(|s| s.service) {
-        return Err(problem(
-            EXIT_REFUSED,
-            "box",
-            "this data dir is a box: an Admin approves from their own identity",
-            None,
-        ));
+        return Err(problem(EXIT_REFUSED, "box", "this data dir is a box: an Admin approves from their own identity", None));
     }
     let (mut svc, ws, _, epochs, client) = member_context(cfg)?;
-    let listing = am::list_live(&client, &epochs)
-        .await
-        .map_err(|e| mailbox_problem(e, "paste the request instead"))?;
+    let listing = am::list_live(&client, &epochs).await.map_err(|e| mailbox_problem(e, "paste the request instead"))?;
     let rid = o.rid.trim().to_ascii_lowercase();
-    let live = listing
-        .live
-        .into_iter()
-        .find(|l| l.rid_hex() == rid)
-        .ok_or_else(|| crate::problem::not_found(format!("no live approval request {rid}")))?;
+    let live = listing.live.into_iter().find(|l| l.rid_hex() == rid).ok_or_else(|| crate::problem::not_found(format!("no live approval request {rid}")))?;
     if matches!(live.request.subject, RequestSubject::Presence(_)) {
         return Err(problem(
             EXIT_REFUSED,
@@ -1206,89 +816,41 @@ pub async fn cmd_approve(
         ));
     }
     if matches!(live.request.subject, RequestSubject::Phone(_)) {
-        return Err(problem(
-            EXIT_REFUSED,
-            "phone",
-            "add a phone on your desktop (My devices > Add a phone) or with ligus phones certify",
-            None,
-        ));
+        return Err(problem(EXIT_REFUSED, "phone", "add a phone on your desktop (My devices > Add a phone) or with ligus phones certify", None));
     }
-    let epoch = epochs
-        .iter()
-        .find(|e| e.epoch == live.epoch)
-        .cloned()
-        .ok_or_else(|| anyhow!("no key for epoch {}", live.epoch))?;
+    let epoch = epochs.iter().find(|e| e.epoch == live.epoch).cloned().ok_or_else(|| anyhow!("no key for epoch {}", live.epoch))?;
     let ids = identity(cfg);
     // Who is checking it already (design 6.4): another approver's request is
     // theirs; a contested one is ended, never approved.
     match am::claim_view(&live, svc.device_id(), &svc.approval_classifier(ws)?) {
         am::ClaimView::ClaimedBy { name, .. } => {
-            return Err(problem(
-                EXIT_REFUSED,
-                "claimed",
-                format!("{} is checking this request", shown(&name)),
-                Some("leave it to them, or ask them to end it"),
-            ));
+            return Err(problem(EXIT_REFUSED, "claimed", format!("{} is checking this request", shown(&name)), Some("leave it to them, or ask them to end it")));
         }
         am::ClaimView::Contested { by } => {
-            let who = by
-                .map(|(n, _)| format!(" (by {})", shown(&n)))
-                .unwrap_or_default();
+            let who = by.map(|(n, _)| format!(" (by {})", shown(&n))).unwrap_or_default();
             note(&format!("Opened by a device that can't approve this{who}. It may be an attempt to intercept it."));
             if o.end {
                 let signer = Signer::Ed25519(ids.device_keypair(svc.device_id())?);
-                am::end_request(
-                    &client,
-                    &epoch,
-                    &live.request,
-                    &signer,
-                    AbortReason::Contested,
-                )
-                .await
-                .map_err(approver_problem)?;
+                am::end_request(&client, &epoch, &live.request, &signer, AbortReason::Contested).await.map_err(approver_problem)?;
                 let mut r = Report::new("approvals approve");
-                r.add(Check::ok(
-                    "approval.ended",
-                    "ended",
-                    "the request was ended; nothing was granted",
-                ));
-                print_report(
-                    &r,
-                    o.json,
-                    serde_json::json!({ "rid": rid, "ended": true }),
-                    "Ended the request. Nothing was granted.\n",
-                );
+                r.add(Check::ok("approval.ended", "ended", "the request was ended; nothing was granted"));
+                print_report(&r, o.json, serde_json::json!({ "rid": rid, "ended": true }), "Ended the request. Nothing was granted.\n");
                 return Ok(());
             }
-            return Err(problem(
-                EXIT_HUMAN,
-                "contested",
-                "this request is contested: it won't be approved",
-                Some("end it with --end, and ask the requester to start again"),
-            ));
+            return Err(problem(EXIT_HUMAN, "contested", "this request is contested: it won't be approved", Some("end it with --end, and ask the requester to start again")));
         }
         _ if o.end => {
-            return Err(problem(
-                EXIT_USAGE,
-                "not_contested",
-                "--end ends a contested request; this one isn't",
-                None,
-            ));
+            return Err(problem(EXIT_USAGE, "not_contested", "--end ends a contested request; this one isn't", None));
         }
         _ => {}
     }
     let me = ApproverIdentity {
         signer: Signer::Ed25519(ids.device_keypair(svc.device_id())?),
         device_name: format!("{}'s CLI", svc.author().display_name),
-        person: ApproverPerson {
-            account_id: svc.author().account_id.unwrap_or_default(),
-            name: svc.author().display_name.clone(),
-        },
+        person: ApproverPerson { account_id: svc.author().account_id.unwrap_or_default(), name: svc.author().display_name.clone() },
     };
     let mut seen = SeenSet::load(&cfg.data_dir)?;
-    let mut session = ApproverSession::begin(client.clone(), &epoch, &live.request, me, &mut seen)
-        .await
-        .map_err(approver_problem)?;
+    let mut session = ApproverSession::begin(client.clone(), &epoch, &live.request, me, &mut seen).await.map_err(approver_problem)?;
     let notices = Notices::new(&cfg.data_dir);
     let notice = |kind: NoticeKind| Notice {
         kind,
@@ -1307,21 +869,11 @@ pub async fn cmd_approve(
             Ok(None) if start.elapsed() < Duration::from_secs(120) => continue,
             Ok(None) => {
                 let _ = session.expire().await;
-                return Err(problem(
-                    EXIT_OFFLINE,
-                    "no_reveal",
-                    "the requesting device didn't answer",
-                    Some("start again from the requesting device"),
-                ));
+                return Err(problem(EXIT_OFFLINE, "no_reveal", "the requesting device didn't answer", Some("start again from the requesting device")));
             }
             Err(ApproverError::RevealMismatch) => {
                 let _ = notices.record(notice(NoticeKind::Mismatch));
-                return Err(problem(
-                    EXIT_ERROR,
-                    "mismatch",
-                    "the requester's answer didn't match its commitment: nothing was granted",
-                    Some(MISMATCH_FIX),
-                ));
+                return Err(problem(EXIT_ERROR, "mismatch", "the requester's answer didn't match its commitment: nothing was granted", Some(MISMATCH_FIX)));
             }
             Err(e) => return Err(approver_problem(e)),
         }
@@ -1340,48 +892,27 @@ pub async fn cmd_approve(
     if !code.matches_typed(&typed) {
         let _ = session.mismatch().await;
         let _ = notices.record(notice(NoticeKind::Mismatch));
-        return Err(problem(
-            EXIT_ERROR,
-            "mismatch",
-            "that isn't the code this device computed: nothing was granted",
-            Some(MISMATCH_FIX),
-        ));
+        return Err(problem(EXIT_ERROR, "mismatch", "that isn't the code this device computed: nothing was granted", Some(MISMATCH_FIX)));
     }
     r.add(Check::ok("match-code", "match code", code.shown.clone()));
     // The code may have expired while the person typed, or the request
     // been ended: check before anything is signed.
     session.ready_to_commit().await.map_err(commit_problem)?;
     let key = crate::secret_arg::recovery_key_from_file(Path::new(&words.unwrap_or_default()))?;
-    svc.set_presence_provider(Some(std::sync::Arc::new(crate::admit::RecoveryPresence(
-        key,
-    ))));
-    let ctx = ligus_runtime::chat_service::MatchContext {
-        label: live.label(),
-        code: code.shown.clone(),
-    };
+    svc.set_presence_provider(Some(std::sync::Arc::new(crate::admit::RecoveryPresence(key))));
+    let ctx = ligus_runtime::chat_service::MatchContext { label: live.label(), code: code.shown.clone() };
     match &live.request.subject {
         RequestSubject::Box(join) => {
             session.ready_to_commit().await.map_err(commit_problem)?;
             svc.set_match_context(Some(ctx));
-            let (inv, mut seed) = svc.issue_box_admission(
-                ws,
-                ligus_runtime::box_admission::DEFAULT_TTL_MS,
-                Some(join),
-            )?;
+            let (inv, mut seed) = svc.issue_box_admission(ws, ligus_runtime::box_admission::DEFAULT_TTL_MS, Some(join))?;
             let invite = crate::serve::admission_code(cfg, &svc, inv, &seed);
             zeroize::Zeroize::zeroize(&mut seed);
             let sealed = join.seal(&invite?).map_err(|e| anyhow!(e))?;
             drop(svc);
             publish(cfg, &mut r).await;
-            session
-                .finish_approved(Some(&sealed))
-                .await
-                .map_err(approver_problem)?;
-            r.add(Check::ok(
-                "approval.sent",
-                "admission sent",
-                "sealed to the box, through the mailbox",
-            ));
+            session.finish_approved(Some(&sealed)).await.map_err(approver_problem)?;
+            r.add(Check::ok("approval.sent", "admission sent", "sealed to the box, through the mailbox"));
         }
         RequestSubject::Computer(link) => {
             let conn = crate::devices_cmd::connection(cfg, &svc)?;
@@ -1408,15 +939,8 @@ pub async fn cmd_approve(
             svc.publish_computer_link(ws, link, &conn, now_ms())?;
             drop(svc);
             publish(cfg, &mut r).await;
-            session
-                .finish_approved(None)
-                .await
-                .map_err(approver_problem)?;
-            r.add(Check::ok(
-                "approval.sent",
-                "grant sent",
-                "sealed to the computer, after it acknowledged",
-            ));
+            session.finish_approved(None).await.map_err(approver_problem)?;
+            r.add(Check::ok("approval.sent", "grant sent", "sealed to the computer, after it acknowledged"));
         }
         RequestSubject::Phone(_) | RequestSubject::Presence(_) => unreachable!("refused above"),
     }
@@ -1424,12 +948,7 @@ pub async fn cmd_approve(
         &r,
         o.json,
         serde_json::json!({ "rid": rid, "kind": live.kind().as_str(), "label": live.label() }),
-        &format!(
-            "Approved {} \"{}\" (code {}).\n",
-            live.kind().as_str(),
-            live.label(),
-            code.shown
-        ),
+        &format!("Approved {} \"{}\" (code {}).\n", live.kind().as_str(), live.label(), code.shown),
     );
     Ok(())
 }
@@ -1438,21 +957,11 @@ pub async fn cmd_approve(
 /// looks for it on the log).
 async fn publish(cfg: &Config, r: &mut Report) {
     match crate::sync_once(cfg).await {
-        Ok(_) => r.add(Check::ok(
-            "approval.published",
-            "published",
-            "the approval is on the relay",
-        )),
-        Err(e) => r.add(
-            Check::warn(
-                "approval.published",
-                "published",
-                format!("not on the relay yet: {e}"),
-            )
-            .fix("run `ligus sync`"),
-        ),
+        Ok(_) => r.add(Check::ok("approval.published", "published", "the approval is on the relay")),
+        Err(e) => r.add(Check::warn("approval.published", "published", format!("not on the relay yet: {e}")).fix("run `ligus sync`")),
     }
 }
+
 
 /// Ask the person at a terminal for the code the requesting device shows.
 pub fn type_code_on_tty() -> Result<String> {

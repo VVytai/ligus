@@ -69,43 +69,22 @@ pub fn cmd(cfg: &Config, rest: &[String]) -> Result<()> {
             println!("rules {}", report.rules);
             if report.rules < ligus_core::authz::RULES_V4 {
                 print_readiness(&report);
-                let next = if report.is_owner {
-                    "ligus workspace rules upgrade --dry-run"
-                } else {
-                    "the workspace's Owner runs ligus workspace rules upgrade"
-                };
+                let next = if report.is_owner { "ligus workspace rules upgrade --dry-run" } else { "the workspace's Owner runs ligus workspace rules upgrade" };
                 println!("next: {next}");
             }
             Ok(())
         }
         Some("upgrade") => upgrade(cfg, &mut svc, ws, &report, rest, json),
-        Some(other) => Err(help::usage_error(format!(
-            "unknown `ligus workspace rules {other}`; use `ligus workspace rules [upgrade]`"
-        ))),
+        Some(other) => Err(help::usage_error(format!("unknown `ligus workspace rules {other}`; use `ligus workspace rules [upgrade]`"))),
     }
 }
 
-fn upgrade(
-    cfg: &Config,
-    svc: &mut ligus_runtime::ChatService,
-    ws: uuid::Uuid,
-    report: &ligus_runtime::chat_service::Rules4Report,
-    rest: &[String],
-    json: bool,
-) -> Result<()> {
+fn upgrade(cfg: &Config, svc: &mut ligus_runtime::ChatService, ws: uuid::Uuid, report: &ligus_runtime::chat_service::Rules4Report, rest: &[String], json: bool) -> Result<()> {
     let has = |f: &str| rest.iter().any(|a| a == f);
-    let val = |f: &str| {
-        rest.iter()
-            .position(|a| a == f)
-            .and_then(|i| rest.get(i + 1))
-            .cloned()
-    };
+    let val = |f: &str| rest.iter().position(|a| a == f).and_then(|i| rest.get(i + 1)).cloned();
     if report.rules >= ligus_core::authz::RULES_V4 {
         if json {
-            println!(
-                "{}",
-                serde_json::json!({ "rules": report.rules, "changed": false })
-            );
+            println!("{}", serde_json::json!({ "rules": report.rules, "changed": false }));
         } else {
             println!("already on rules {}: nothing to do", report.rules);
         }
@@ -135,9 +114,7 @@ fn upgrade(
     let mut end = None;
     if let Some(path) = val("--recovery-words-file") {
         let key = crate::secret_arg::recovery_key_from_file(std::path::Path::new(&path))?;
-        svc.set_presence_provider(Some(std::sync::Arc::new(crate::admit::RecoveryPresence(
-            key,
-        ))));
+        svc.set_presence_provider(Some(std::sync::Arc::new(crate::admit::RecoveryPresence(key))));
     } else {
         let wait = if has("--no-wait") {
             None
@@ -147,12 +124,7 @@ fn upgrade(
                 None => crate::handoff::DEFAULT_TIMEOUT,
             })
         };
-        if let Some((p, e)) = crate::handoff::HandoffPresence::for_service(
-            cfg,
-            svc,
-            &crate::handoff::command_label(),
-            wait,
-        ) {
+        if let Some((p, e)) = crate::handoff::HandoffPresence::for_service(cfg, svc, &crate::handoff::command_label(), wait) {
             svc.set_presence_provider(Some(std::sync::Arc::new(p)));
             end = Some(e);
         }
@@ -160,10 +132,7 @@ fn upgrade(
     match svc.upgrade_workspace_rules(ws) {
         Ok(_) => {
             if json {
-                println!(
-                    "{}",
-                    serde_json::json!({ "rules": ligus_core::authz::RULES_V4, "changed": true, "readOnly": report.old_devices.iter().map(|d| d.name.clone()).collect::<Vec<_>>() })
-                );
+                println!("{}", serde_json::json!({ "rules": ligus_core::authz::RULES_V4, "changed": true, "readOnly": report.old_devices.iter().map(|d| d.name.clone()).collect::<Vec<_>>() }));
             } else {
                 println!("done: this workspace is on rules 4. Share it with `ligus sync`.");
                 for d in &report.old_devices {
@@ -178,19 +147,11 @@ fn upgrade(
                 vec![format!("this needs your passkey: confirm it on your desktop (Settings > Workspace rules), or run {rerun} --recovery-words-file PATH")]
             });
             if json {
-                println!(
-                    "{}",
-                    serde_json::json!({ "rules": report.rules, "changed": false, "next": next })
-                );
+                println!("{}", serde_json::json!({ "rules": report.rules, "changed": false, "next": next }));
             } else {
                 println!("waiting for a person · next: {}", next.join(" ; "));
             }
-            Err(anyhow::Error::new(Problem {
-                exit: EXIT_HUMAN,
-                code: "passkey_needed",
-                message: "the switch needs your passkey".into(),
-                fix: next.first().cloned(),
-            }))
+            Err(anyhow::Error::new(Problem { exit: EXIT_HUMAN, code: "passkey_needed", message: "the switch needs your passkey".into(), fix: next.first().cloned() }))
         }
         Err(e) => Err(e.into()),
     }

@@ -61,11 +61,7 @@ pub struct Drafts(super::drafts::OwnedDrafts<Pending>);
 
 impl Default for Drafts {
     fn default() -> Self {
-        Self(super::drafts::OwnedDrafts::new(
-            TTL,
-            PER_CALLER,
-            MAX_PENDING,
-        ))
+        Self(super::drafts::OwnedDrafts::new(TTL, PER_CALLER, MAX_PENDING))
     }
 }
 
@@ -83,29 +79,19 @@ pub struct PrepareReq {
 }
 
 fn rename_on_desktop() -> Response {
-    (
-        StatusCode::CONFLICT,
-        Json(json!({ "error": RENAME_ON_DESKTOP_CODE, "message": RENAME_ON_DESKTOP })),
-    )
-        .into_response()
+    (StatusCode::CONFLICT, Json(json!({ "error": RENAME_ON_DESKTOP_CODE, "message": RENAME_ON_DESKTOP }))).into_response()
 }
 
 fn refused(e: ChatError) -> ApiError {
     match e {
-        ChatError::Unauthorized(m) if m == ligus_runtime::chat_service::STALE_DRAFT => {
-            ApiError::new(StatusCode::CONFLICT, m)
-        }
+        ChatError::Unauthorized(m) if m == ligus_runtime::chat_service::STALE_DRAFT => ApiError::new(StatusCode::CONFLICT, m),
         ChatError::Unauthorized(m) => ApiError::new(StatusCode::FORBIDDEN, m),
         other => other.into(),
     }
 }
 
 /// `POST /v1/phone-label/prepare` → `{prepareId, preimage}`.
-pub async fn prepare(
-    State(s): State<std::sync::Arc<Shared>>,
-    peer: Option<Extension<TunnelPeer>>,
-    Json(req): Json<PrepareReq>,
-) -> Response {
+pub async fn prepare(State(s): State<std::sync::Arc<Shared>>, peer: Option<Extension<TunnelPeer>>, Json(req): Json<PrepareReq>) -> Response {
     match prepare_inner(&s, peer.as_deref(), req) {
         Ok(v) => v,
         Err(e) => e.into_response(),
@@ -127,13 +113,7 @@ fn prepare_inner(s: &Shared, peer: Option<&TunnelPeer>, req: PrepareReq) -> ApiR
     let id = s
         .phone_label_drafts
         .0
-        .put(
-            &caller(),
-            Pending {
-                draft,
-                label: req.label,
-            },
-        )
+        .put(&caller(), Pending { draft, label: req.label })
         .map_err(super::api::draft_refused)?;
     Ok(Json(json!({ "prepareId": id, "preimage": b64url(&preimage) })).into_response())
 }
@@ -147,10 +127,7 @@ pub struct CommitReq {
 }
 
 /// `POST /v1/phone-label/commit` → `{committed, eventId, label}`.
-pub async fn commit(
-    State(s): State<std::sync::Arc<Shared>>,
-    Json(req): Json<CommitReq>,
-) -> ApiResult<Json<serde_json::Value>> {
+pub async fn commit(State(s): State<std::sync::Arc<Shared>>, Json(req): Json<CommitReq>) -> ApiResult<Json<serde_json::Value>> {
     let p = s
         .phone_label_drafts
         .0
@@ -159,12 +136,7 @@ pub async fn commit(
     let signature = base64::engine::general_purpose::URL_SAFE_NO_PAD
         .decode(req.signature.trim().trim_end_matches('=').as_bytes())
         .map_err(|_| ApiError::bad_request("signature isn't base64url"))?;
-    let env = s
-        .lock()
-        .append_phone_signed(p.draft, signature)
-        .map_err(refused)?;
+    let env = s.lock().append_phone_signed(p.draft, signature).map_err(refused)?;
     s.after_write();
-    Ok(Json(
-        json!({ "committed": true, "eventId": env.event_id, "label": p.label }),
-    ))
+    Ok(Json(json!({ "committed": true, "eventId": env.event_id, "label": p.label })))
 }

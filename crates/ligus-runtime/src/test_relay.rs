@@ -80,9 +80,7 @@ pub const BLOB_RETENTION_SECS: i64 = 30 * 24 * 60 * 60;
 pub const BLOB_MAX_AGE_SECS: i64 = 365 * 24 * 60 * 60;
 
 fn unix_now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64)
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
 // A path from this file's directory, so the CLI's tests (which include this
@@ -90,10 +88,7 @@ fn unix_now() -> i64 {
 #[path = "test_relay/mailbox.rs"]
 mod mailbox;
 #[allow(unused_imports)]
-pub use mailbox::{
-    MailboxRestart, AUTH_WINDOW_MS, CODES_PER_MAILBOX, CODE_RESOLVES_PER_MIN, CODE_TTL_MAX_SECS,
-    MAX_LIVE, MAX_MSGS, PUTS_PER_MIN,
-};
+pub use mailbox::{MailboxRestart, AUTH_WINDOW_MS, CODES_PER_MAILBOX, CODE_RESOLVES_PER_MIN, CODE_TTL_MAX_SECS, MAX_LIVE, MAX_MSGS, PUTS_PER_MIN};
 
 /// The clock a mock relay's mailboxes read: the system clock plus an offset
 /// tests move forward. [`TestClock::clock`] gives a client the same clock.
@@ -103,10 +98,7 @@ pub struct TestClock(Arc<std::sync::atomic::AtomicI64>);
 impl TestClock {
     /// Unix ms.
     pub fn now(&self) -> i64 {
-        let sys = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() as i64)
-            .unwrap_or(0);
+        let sys = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
         sys + self.0.load(std::sync::atomic::Ordering::SeqCst)
     }
 
@@ -152,10 +144,7 @@ pub fn router_with_clock() -> (Router, TestClock) {
 }
 
 fn build(page_cap: usize, clock: TestClock) -> (Router, EnvelopeGets, ()) {
-    let state: Shared = Arc::new(Mutex::new(MockState {
-        page_cap: page_cap.max(1),
-        ..Default::default()
-    }));
+    let state: Shared = Arc::new(Mutex::new(MockState { page_cap: page_cap.max(1), ..Default::default() }));
     let gets = EnvelopeGets(state.clone());
     (routes(state, true, clock), gets, ())
 }
@@ -166,10 +155,7 @@ fn build(page_cap: usize, clock: TestClock) -> (Router, EnvelopeGets, ()) {
 #[allow(dead_code)]
 pub fn router_with_restart(codes: bool) -> (Router, TestClock, MailboxRestart) {
     let clock = TestClock::default();
-    let state: Shared = Arc::new(Mutex::new(MockState {
-        page_cap: DEFAULT_PAGE_CAP,
-        ..Default::default()
-    }));
+    let state: Shared = Arc::new(Mutex::new(MockState { page_cap: DEFAULT_PAGE_CAP, ..Default::default() }));
     let (mb, restart) = mailbox::router_with(clock.clone(), codes);
     (base_routes(state, true).merge(mb), clock, restart)
 }
@@ -177,14 +163,8 @@ pub fn router_with_restart(codes: bool) -> (Router, TestClock, MailboxRestart) {
 /// A mock relay with a handle on its blobs; `retain: false` leaves out the
 /// retain route (a relay from before Ligus 0.4: plain `404`).
 pub fn router_with_blobs(retain: bool) -> (Router, MockBlobs) {
-    let state: Shared = Arc::new(Mutex::new(MockState {
-        page_cap: DEFAULT_PAGE_CAP,
-        ..Default::default()
-    }));
-    (
-        routes(state.clone(), retain, TestClock::default()),
-        MockBlobs(state),
-    )
+    let state: Shared = Arc::new(Mutex::new(MockState { page_cap: DEFAULT_PAGE_CAP, ..Default::default() }));
+    (routes(state.clone(), retain, TestClock::default()), MockBlobs(state))
 }
 
 fn routes(state: Shared, retain: bool, clock: TestClock) -> Router {
@@ -194,10 +174,7 @@ fn routes(state: Shared, retain: bool, clock: TestClock) -> Router {
 fn base_routes(state: Shared, retain: bool) -> Router {
     let mut router = Router::new()
         .route("/v1/workspaces/{ws}/blobs", post(post_blob))
-        .route(
-            "/v1/workspaces/{ws}/blobs/{id}",
-            get(get_blob).delete(delete_blob),
-        );
+        .route("/v1/workspaces/{ws}/blobs/{id}", get(get_blob).delete(delete_blob));
     if retain {
         router = router.route("/v1/workspaces/{ws}/blobs/{id}/retain", post(retain_blob));
     }
@@ -211,10 +188,7 @@ fn base_routes(state: Shared, retain: bool) -> Router {
             "/v1/workspaces/{ws}/keyring",
             post(push_keyring).get(list_keyring),
         )
-        .route(
-            "/v1/workspaces/{ws}/presence",
-            post(put_presence).get(list_presence),
-        )
+        .route("/v1/workspaces/{ws}/presence", post(put_presence).get(list_presence))
         .route("/v1/pair", post(create_pair))
         .route("/v1/pair/{code}", get(resolve_pair))
         .with_state(state)
@@ -226,22 +200,11 @@ pub struct MockBlobs(Shared);
 
 impl MockBlobs {
     pub fn get(&self, ws: &str, id: &str) -> Option<MockBlob> {
-        self.0
-            .lock()
-            .unwrap()
-            .blobs
-            .get(&(ws.to_string(), id.to_string()))
-            .cloned()
+        self.0.lock().unwrap().blobs.get(&(ws.to_string(), id.to_string())).cloned()
     }
     /// Rewrite a blob's upload and expiry times.
     pub fn set_times(&self, ws: &str, id: &str, created_at: i64, expires_at: i64) {
-        if let Some(b) = self
-            .0
-            .lock()
-            .unwrap()
-            .blobs
-            .get_mut(&(ws.to_string(), id.to_string()))
-        {
+        if let Some(b) = self.0.lock().unwrap().blobs.get_mut(&(ws.to_string(), id.to_string())) {
             b.created_at = created_at;
             b.expires_at = expires_at;
         }
@@ -258,50 +221,29 @@ impl MockBlobs {
 
 fn blob_not_found() -> axum::response::Response {
     use axum::response::IntoResponse;
-    (
-        StatusCode::NOT_FOUND,
-        Json(json!({"error": "blob_not_found", "message": "no such blob"})),
-    )
-        .into_response()
+    (StatusCode::NOT_FOUND, Json(json!({"error": "blob_not_found", "message": "no such blob"}))).into_response()
 }
 
 /// A live blob of `ws` (expired ones answer as absent).
 fn live_blob<'a>(st: &'a mut MockState, ws: &str, id: &str, now: i64) -> Option<&'a mut MockBlob> {
-    st.blobs
-        .get_mut(&(ws.to_string(), id.to_string()))
-        .filter(|b| b.expires_at == 0 || b.expires_at > now)
+    st.blobs.get_mut(&(ws.to_string(), id.to_string())).filter(|b| b.expires_at == 0 || b.expires_at > now)
 }
 
-async fn post_blob(
-    State(st): State<Shared>,
-    Path(ws): Path<String>,
-    body: axum::body::Bytes,
-) -> axum::response::Response {
+async fn post_blob(State(st): State<Shared>, Path(ws): Path<String>, body: axum::body::Bytes) -> axum::response::Response {
     use axum::response::IntoResponse;
     let mut st = st.lock().unwrap();
     st.blob_seq += 1;
     // 43 characters of base64url, like the relay's ids.
     let id = format!("{:0>43}", format!("mockblob{}", st.blob_seq));
     let now = unix_now();
-    let b = MockBlob {
-        data: body.to_vec(),
-        created_at: now,
-        expires_at: now + BLOB_RETENTION_SECS,
-    };
+    let b = MockBlob { data: body.to_vec(), created_at: now, expires_at: now + BLOB_RETENTION_SECS };
     let size = b.data.len();
     let expires_at = b.expires_at;
     st.blobs.insert((ws, id.clone()), b);
-    (
-        StatusCode::CREATED,
-        Json(json!({"id": id, "size": size, "sha256": "", "expiresAt": expires_at})),
-    )
-        .into_response()
+    (StatusCode::CREATED, Json(json!({"id": id, "size": size, "sha256": "", "expiresAt": expires_at}))).into_response()
 }
 
-async fn get_blob(
-    State(st): State<Shared>,
-    Path((ws, id)): Path<(String, String)>,
-) -> axum::response::Response {
+async fn get_blob(State(st): State<Shared>, Path((ws, id)): Path<(String, String)>) -> axum::response::Response {
     use axum::response::IntoResponse;
     let mut st = st.lock().unwrap();
     match live_blob(&mut st, &ws, &id, unix_now()) {
@@ -310,20 +252,14 @@ async fn get_blob(
     }
 }
 
-async fn delete_blob(
-    State(st): State<Shared>,
-    Path((ws, id)): Path<(String, String)>,
-) -> StatusCode {
+async fn delete_blob(State(st): State<Shared>, Path((ws, id)): Path<(String, String)>) -> StatusCode {
     st.lock().unwrap().blobs.remove(&(ws, id));
     StatusCode::NO_CONTENT
 }
 
 /// The relay's rule: now plus the retention, never past the upload plus the
 /// maximum age, never earlier than it was; a never-expiring blob stays so.
-async fn retain_blob(
-    State(st): State<Shared>,
-    Path((ws, id)): Path<(String, String)>,
-) -> axum::response::Response {
+async fn retain_blob(State(st): State<Shared>, Path((ws, id)): Path<(String, String)>) -> axum::response::Response {
     use axum::response::IntoResponse;
     let mut st = st.lock().unwrap();
     st.retain_calls.push(id.clone());
@@ -335,11 +271,7 @@ async fn retain_blob(
         let next = (now + BLOB_RETENTION_SECS).min(b.created_at + BLOB_MAX_AGE_SECS);
         b.expires_at = b.expires_at.max(next);
     }
-    (
-        StatusCode::OK,
-        Json(json!({"id": id, "expiresAt": b.expires_at})),
-    )
-        .into_response()
+    (StatusCode::OK, Json(json!({"id": id, "expiresAt": b.expires_at}))).into_response()
 }
 
 /// Reads how many `GET /envelopes` requests a mock relay has served.
@@ -397,9 +329,7 @@ async fn list_envelopes(
         .take(limit)
         .map(|(seq, body)| json!({ "seq": seq, "body": body }))
         .collect();
-    let next = tail
-        .get(limit.min(tail.len()).wrapping_sub(1))
-        .map_or(q.after, |(seq, _)| *seq);
+    let next = tail.get(limit.min(tail.len()).wrapping_sub(1)).map_or(q.after, |(seq, _)| *seq);
     let mut headers = axum::http::HeaderMap::new();
     headers.insert("x-hive-next-after", next.to_string().parse().unwrap());
     if more {
@@ -414,28 +344,13 @@ struct PresenceReq {
     data: Value,
 }
 
-async fn put_presence(
-    State(st): State<Shared>,
-    Path(ws): Path<String>,
-    Json(req): Json<PresenceReq>,
-) -> Json<Value> {
-    st.lock()
-        .unwrap()
-        .presence
-        .entry(ws)
-        .or_default()
-        .insert(req.device_id, req.data);
+async fn put_presence(State(st): State<Shared>, Path(ws): Path<String>, Json(req): Json<PresenceReq>) -> Json<Value> {
+    st.lock().unwrap().presence.entry(ws).or_default().insert(req.device_id, req.data);
     Json(json!({ "ok": true }))
 }
 
 async fn list_presence(State(st): State<Shared>, Path(ws): Path<String>) -> Json<Value> {
-    let map = st
-        .lock()
-        .unwrap()
-        .presence
-        .get(&ws)
-        .cloned()
-        .unwrap_or_default();
+    let map = st.lock().unwrap().presence.get(&ws).cloned().unwrap_or_default();
     Json(json!(map))
 }
 
@@ -444,23 +359,12 @@ async fn push_keyring(
     Path(ws): Path<String>,
     Json(body): Json<Value>,
 ) -> Json<Value> {
-    st.lock()
-        .unwrap()
-        .keyrings
-        .entry(ws)
-        .or_default()
-        .push(body);
+    st.lock().unwrap().keyrings.entry(ws).or_default().push(body);
     Json(json!({ "ok": true }))
 }
 
 async fn list_keyring(State(st): State<Shared>, Path(ws): Path<String>) -> Json<Value> {
-    let rows = st
-        .lock()
-        .unwrap()
-        .keyrings
-        .get(&ws)
-        .cloned()
-        .unwrap_or_default();
+    let rows = st.lock().unwrap().keyrings.get(&ws).cloned().unwrap_or_default();
     Json(Value::Array(rows))
 }
 

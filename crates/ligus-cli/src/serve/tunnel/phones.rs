@@ -96,25 +96,15 @@ pub const PURGE_REVOKED_AFTER_SECS: u64 = 30 * 86_400;
 /// Keep only what isn't due for purging at `now`.
 fn purge(phones: &mut Vec<PhoneRecord>, now: u64) -> bool {
     let before = phones.len();
-    phones.retain(|r| {
-        r.revoked_at
-            .is_none_or(|t| now.saturating_sub(t) < PURGE_REVOKED_AFTER_SECS)
-    });
+    phones.retain(|r| r.revoked_at.is_none_or(|t| now.saturating_sub(t) < PURGE_REVOKED_AFTER_SECS));
     phones.len() != before
 }
 
 /// The push kinds a phone's notification switches turn on and off (the app
 /// sends the ones it wants as `kinds`). Any other kind (a new phone paired,
 /// a test push) isn't one of its switches and always goes.
-pub const SWITCHED_PUSH_KINDS: &[&str] = &[
-    "proposal.created",
-    "workflow.approval",
-    "review.recruit",
-    "ask.pending",
-    "approval.request",
-    "mention",
-    "message.done",
-];
+pub const SWITCHED_PUSH_KINDS: &[&str] =
+    &["proposal.created", "workflow.approval", "review.recruit", "ask.pending", "approval.request", "mention", "message.done"];
 
 impl PhoneRecord {
     /// Whether the phone's notification switches let a `kind` push through.
@@ -157,17 +147,11 @@ impl Registry {
 
     pub fn load(dir: &Path) -> Result<Self> {
         let path = Self::file(dir);
-        let mut phones = read_json::<PhonesFile>(&path)?
-            .map(|f| f.phones)
-            .unwrap_or_default();
+        let mut phones = read_json::<PhonesFile>(&path)?.map(|f| f.phones).unwrap_or_default();
         // In memory only: a read-only command (`ligus phones list`) never
         // rewrites the file under a running serve; the next save purges it.
         purge(&mut phones, super::now());
-        Ok(Self {
-            path,
-            inner: Mutex::new(phones),
-            generation: Default::default(),
-        })
+        Ok(Self { path, inner: Mutex::new(phones), generation: Default::default() })
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Vec<PhoneRecord>> {
@@ -175,17 +159,10 @@ impl Registry {
     }
 
     fn save(&self, phones: &[PhoneRecord]) -> Result<()> {
-        self.generation
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let mut phones = phones.to_vec();
         purge(&mut phones, super::now());
-        write_json(
-            &self.path,
-            &PhonesFile {
-                v: PHONES_FILE_VERSION,
-                phones,
-            },
-        )
+        write_json(&self.path, &PhonesFile { v: PHONES_FILE_VERSION, phones })
     }
 
     /// Changes whenever the registry is saved.
@@ -207,10 +184,7 @@ impl Registry {
 
     /// The active record whose Noise static is `static_pub` (S1).
     pub fn active_by_static(&self, static_pub: &[u8; 32]) -> Option<PhoneRecord> {
-        self.lock()
-            .iter()
-            .find(|r| r.is_active() && r.static_key().as_ref() == Some(static_pub))
-            .cloned()
+        self.lock().iter().find(|r| r.is_active() && r.static_key().as_ref() == Some(static_pub)).cloned()
     }
 
     /// Find by pid, or by name when it names exactly one phone.
@@ -219,10 +193,7 @@ impl Registry {
         if let Some(r) = phones.iter().find(|r| r.pid == pid_or_name) {
             return Some(r.clone());
         }
-        let named: Vec<_> = phones
-            .iter()
-            .filter(|r| r.name == pid_or_name && r.is_active())
-            .collect();
+        let named: Vec<_> = phones.iter().filter(|r| r.name == pid_or_name && r.is_active()).collect();
         (named.len() == 1).then(|| named[0].clone())
     }
 
@@ -243,9 +214,7 @@ impl Registry {
     /// there is no such phone.
     pub fn revoke(&self, pid: &str) -> Result<Option<u64>> {
         let mut phones = self.lock();
-        let Some(r) = phones.iter_mut().find(|r| r.pid == pid) else {
-            return Ok(None);
-        };
+        let Some(r) = phones.iter_mut().find(|r| r.pid == pid) else { return Ok(None) };
         let exp = r.cred_exp;
         if r.revoked_at.is_none() {
             r.revoked_at = Some(super::now());
@@ -258,9 +227,7 @@ impl Registry {
     /// Pushes stop at once.
     pub fn mark_unpaired(&self, pid: &str, by: Unpaired) -> Result<bool> {
         let mut phones = self.lock();
-        let Some(r) = phones.iter_mut().find(|r| r.pid == pid) else {
-            return Ok(false);
-        };
+        let Some(r) = phones.iter_mut().find(|r| r.pid == pid) else { return Ok(false) };
         if r.unpaired == Some(by) && !r.push_enabled {
             return Ok(true);
         }
@@ -281,34 +248,18 @@ impl Registry {
         at: i64,
         revoked: impl Fn(uuid::Uuid) -> bool,
     ) -> ligus_runtime::revocation_status::UnpairedReport {
-        use ligus_runtime::revocation_status::{
-            UnpairedPhone, UnpairedReport, MAX_UNPAIRED_REPORTED,
-        };
+        use ligus_runtime::revocation_status::{UnpairedPhone, UnpairedReport, MAX_UNPAIRED_REPORTED};
         // A copy: `revoked` may look at the roster (never under this lock).
         let phones = self.list();
-        let active: std::collections::BTreeSet<uuid::Uuid> = phones
-            .iter()
-            .filter(|r| r.is_active())
-            .filter_map(|r| r.device_id)
-            .collect();
-        let mut by_device: std::collections::BTreeMap<uuid::Uuid, UnpairedPhone> =
-            Default::default();
+        let active: std::collections::BTreeSet<uuid::Uuid> = phones.iter().filter(|r| r.is_active()).filter_map(|r| r.device_id).collect();
+        let mut by_device: std::collections::BTreeMap<uuid::Uuid, UnpairedPhone> = Default::default();
         for r in phones.iter() {
-            let (Some(d), Some(by), Some(t)) = (r.device_id, r.unpaired, r.revoked_at) else {
-                continue;
-            };
-            if active.contains(&d)
-                || revoked(d)
-                || (at.max(0) as u64).saturating_sub(t) >= PURGE_REVOKED_AFTER_SECS
-            {
+            let (Some(d), Some(by), Some(t)) = (r.device_id, r.unpaired, r.revoked_at) else { continue };
+            if active.contains(&d) || revoked(d) || (at.max(0) as u64).saturating_sub(t) >= PURGE_REVOKED_AFTER_SECS {
                 continue;
             }
             let t = (t - t % 60) as i64;
-            let e = by_device.entry(d).or_insert_with(|| UnpairedPhone {
-                device_id: d.to_string(),
-                at: t,
-                by: by.as_str().into(),
-            });
+            let e = by_device.entry(d).or_insert_with(|| UnpairedPhone { device_id: d.to_string(), at: t, by: by.as_str().into() });
             if t >= e.at {
                 e.at = t;
                 e.by = by.as_str().into();
@@ -317,20 +268,11 @@ impl Registry {
         let mut list: Vec<UnpairedPhone> = by_device.into_values().collect();
         list.sort_by_key(|p| std::cmp::Reverse(p.at));
         list.truncate(MAX_UNPAIRED_REPORTED);
-        UnpairedReport {
-            host_id: host_id.to_string(),
-            workspace_id,
-            at,
-            phones: list,
-            signature: Vec::new(),
-        }
+        UnpairedReport { host_id: host_id.to_string(), workspace_id, at, phones: list, signature: Vec::new() }
     }
 
     /// The active pairings of phones whose workspace device is in `revoked`.
-    pub fn pairings_of_revoked(
-        &self,
-        revoked: &std::collections::BTreeSet<uuid::Uuid>,
-    ) -> Vec<String> {
+    pub fn pairings_of_revoked(&self, revoked: &std::collections::BTreeSet<uuid::Uuid>) -> Vec<String> {
         self.lock()
             .iter()
             .filter(|r| r.is_active() && r.device_id.is_some_and(|d| revoked.contains(&d)))
@@ -351,24 +293,12 @@ impl Registry {
         report: impl Fn(uuid::Uuid) -> bool,
     ) -> ligus_runtime::revocation_status::PairingReport {
         use ligus_runtime::revocation_status::{PairedPhone, PairingReport, MAX_PAIRED_REPORTED};
-        let mut by_device: std::collections::BTreeMap<uuid::Uuid, (u64, PairedPhone)> =
-            Default::default();
+        let mut by_device: std::collections::BTreeMap<uuid::Uuid, (u64, PairedPhone)> = Default::default();
         for r in self.lock().iter().filter(|r| r.is_active()) {
-            let Some(d) = r.device_id.filter(|d| report(*d)) else {
-                continue;
-            };
+            let Some(d) = r.device_id.filter(|d| report(*d)) else { continue };
             // To the minute: every workspace-key holder can read the report.
             let seen = r.last_seen.map(|t| (t - t % 60) as i64);
-            let e = by_device.entry(d).or_insert_with(|| {
-                (
-                    r.enrolled_at,
-                    PairedPhone {
-                        device_id: d.to_string(),
-                        name: r.name.clone(),
-                        last_seen: seen,
-                    },
-                )
-            });
+            let e = by_device.entry(d).or_insert_with(|| (r.enrolled_at, PairedPhone { device_id: d.to_string(), name: r.name.clone(), last_seen: seen }));
             if r.enrolled_at >= e.0 {
                 e.0 = r.enrolled_at;
                 e.1.name = r.name.clone();
@@ -378,13 +308,7 @@ impl Registry {
         let mut phones: Vec<PairedPhone> = by_device.into_values().map(|(_, p)| p).collect();
         phones.sort_by_key(|p| std::cmp::Reverse(p.last_seen));
         phones.truncate(MAX_PAIRED_REPORTED);
-        PairingReport {
-            host_id: host_id.to_string(),
-            workspace_id,
-            at,
-            phones,
-            signature: Vec::new(),
-        }
+        PairingReport { host_id: host_id.to_string(), workspace_id, at, phones, signature: Vec::new() }
     }
 
     /// Record a newly issued credential `exp` (never moves backwards).
@@ -400,17 +324,9 @@ impl Registry {
     /// Set the push preference; `previews: None` and `kinds: None` keep the
     /// stored values. Returns the resulting `(enabled, previews)`, or `None`
     /// for no such active phone.
-    pub fn set_push(
-        &self,
-        pid: &str,
-        enabled: bool,
-        previews: Option<bool>,
-        kinds: Option<Vec<String>>,
-    ) -> Result<Option<(bool, bool)>> {
+    pub fn set_push(&self, pid: &str, enabled: bool, previews: Option<bool>, kinds: Option<Vec<String>>) -> Result<Option<(bool, bool)>> {
         let mut phones = self.lock();
-        let Some(r) = phones.iter_mut().find(|r| r.pid == pid && r.is_active()) else {
-            return Ok(None);
-        };
+        let Some(r) = phones.iter_mut().find(|r| r.pid == pid && r.is_active()) else { return Ok(None) };
         r.push_enabled = enabled;
         if let Some(p) = previews {
             r.push_previews = p;
@@ -484,20 +400,11 @@ mod tests {
         std::fs::write(Registry::file(dir.path()), v1.to_string()).unwrap();
         let reg = Registry::load(dir.path()).unwrap();
         let pids: Vec<String> = reg.list().into_iter().map(|r| r.pid).collect();
-        assert_eq!(
-            pids,
-            ["recent", "live"],
-            "the 30-day-old revocation is purged"
-        );
-        let untouched: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(Registry::file(dir.path())).unwrap()).unwrap();
-        assert_eq!(
-            untouched, v1,
-            "loading (ligus phones list) never rewrites the file"
-        );
+        assert_eq!(pids, ["recent", "live"], "the 30-day-old revocation is purged");
+        let untouched: serde_json::Value = serde_json::from_slice(&std::fs::read(Registry::file(dir.path())).unwrap()).unwrap();
+        assert_eq!(untouched, v1, "loading (ligus phones list) never rewrites the file");
         reg.save(&reg.list()).unwrap();
-        let saved: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(Registry::file(dir.path())).unwrap()).unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(Registry::file(dir.path())).unwrap()).unwrap();
         assert_eq!(saved["v"], PHONES_FILE_VERSION);
         assert!(!saved.to_string().contains("ownerPhone"), "{saved}");
         // An unverified (older) pairing stays and is listed as such.
@@ -513,12 +420,7 @@ mod tests {
     fn the_unpaired_report_names_only_devices_still_worth_asking_about() {
         let dir = tempfile::tempdir().unwrap();
         let reg = Registry::load(dir.path()).unwrap();
-        let (a, b, c, r) = (
-            uuid::Uuid::new_v4(),
-            uuid::Uuid::new_v4(),
-            uuid::Uuid::new_v4(),
-            uuid::Uuid::new_v4(),
-        );
+        let (a, b, c, r) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4(), uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
         for (pid, d) in [("a", a), ("b1", b), ("b2", b), ("c", c), ("r", r)] {
             reg.activate(rec(pid, Some(d))).unwrap();
         }
@@ -532,24 +434,14 @@ mod tests {
         reg.revoke("c").unwrap();
         reg.mark_unpaired("r", Unpaired::Box).unwrap();
         reg.revoke("r").unwrap();
-        assert!(
-            !reg.get("a").unwrap().push_enabled,
-            "unpairing stops pushes at once"
-        );
+        assert!(!reg.get("a").unwrap().push_enabled, "unpairing stops pushes at once");
         let now = crate::serve::tunnel::now() as i64;
         let report = reg.unpaired_report("box", uuid::Uuid::nil(), now, |d| d == r);
-        let named: Vec<(String, String)> = report
-            .phones
-            .iter()
-            .map(|p| (p.device_id.clone(), p.by.clone()))
-            .collect();
+        let named: Vec<(String, String)> = report.phones.iter().map(|p| (p.device_id.clone(), p.by.clone())).collect();
         assert_eq!(named, vec![(a.to_string(), "phone".to_string())]);
         assert_eq!(report.phones[0].at % 60, 0, "to the minute");
         // Past the purge window it isn't asked about any more.
         let later = now + PURGE_REVOKED_AFTER_SECS as i64 + 60;
-        assert!(reg
-            .unpaired_report("box", uuid::Uuid::nil(), later, |_| false)
-            .phones
-            .is_empty());
+        assert!(reg.unpaired_report("box", uuid::Uuid::nil(), later, |_| false).phones.is_empty());
     }
 }

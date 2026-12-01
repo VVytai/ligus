@@ -27,18 +27,8 @@ fn identity(cfg: &Config) -> IdentityStore<StoreKeyVault> {
     IdentityStore::new(&cfg.data_dir, StoreKeyVault::for_data_dir(&cfg.data_dir))
 }
 
-fn problem(
-    exit: i32,
-    code: &'static str,
-    message: impl Into<String>,
-    fix: Option<&str>,
-) -> anyhow::Error {
-    anyhow::Error::new(Problem {
-        exit,
-        code,
-        message: message.into(),
-        fix: fix.map(str::to_string),
-    })
+fn problem(exit: i32, code: &'static str, message: impl Into<String>, fix: Option<&str>) -> anyhow::Error {
+    anyhow::Error::new(Problem { exit, code, message: message.into(), fix: fix.map(str::to_string) })
 }
 
 /// A name from a code, cut to what a prompt line can show.
@@ -53,12 +43,7 @@ fn clamp(s: &str) -> String {
 /// Two fingerprints are the same whether typed with dashes, spaces (as a
 /// copy from the desktop gives them) or in lower case.
 pub fn same_fingerprint(a: &str, b: &str) -> bool {
-    let norm = |s: &str| {
-        s.chars()
-            .filter(|c| c.is_ascii_alphanumeric())
-            .collect::<String>()
-            .to_ascii_uppercase()
-    };
+    let norm = |s: &str| s.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_uppercase();
     let (a, b) = (norm(a), norm(b));
     !a.is_empty() && a == b
 }
@@ -68,12 +53,7 @@ fn now_ms() -> i64 {
 }
 
 fn link_state(cfg: &Config) -> Result<LinkState> {
-    LinkState::load(&cfg.data_dir).map_err(|e| {
-        anyhow!(
-            "{} is unreadable ({e}): fix or remove it",
-            LinkState::path(&cfg.data_dir).display()
-        )
-    })
+    LinkState::load(&cfg.data_dir).map_err(|e| anyhow!("{} is unreadable ({e}): fix or remove it", LinkState::path(&cfg.data_dir).display()))
 }
 
 /// Refuse what a linked install never does: found a workspace, accept an
@@ -106,27 +86,19 @@ fn print(report: &Report, code: i32, json: bool, extra: serde_json::Value, text:
 /// install's device key, or a new one prepared next to it when the install
 /// was already connected (switched to only on redeem). Returns the request,
 /// the device it names and whether that is a new key.
-pub(crate) fn make_link_request(
-    cfg: &Config,
-    label: Option<String>,
-    new_device: bool,
-) -> Result<(LinkRequest, Uuid, bool)> {
+pub(crate) fn make_link_request(cfg: &Config, label: Option<String>, new_device: bool) -> Result<(LinkRequest, Uuid, bool)> {
     let ids = identity(cfg);
     let existed = ids.load()?.is_some();
     let stored = bootstrap_identity(&ids)?;
     let mut state = link_state(cfg)?;
     // An install that has been connected (it may have written as its own
     // member) asks with a new device key, switched to only on redeem.
-    let connected = load_file_config(&cfg.data_dir).room.is_some()
-        || (existed && cfg.data_dir.join("ligus.db").exists());
+    let connected = load_file_config(&cfg.data_dir).room.is_some() || (existed && cfg.data_dir.join("ligus.db").exists());
     let fresh_key = new_device || connected;
     let now = now_ms();
     state.prune_expired(now);
     let (device_id, device_kp) = if fresh_key {
-        match state
-            .latest_pending(now)
-            .filter(|p| p.device_id != stored.device.id)
-        {
+        match state.latest_pending(now).filter(|p| p.device_id != stored.device.id) {
             Some(p) => (p.device_id, ids.device_keypair(p.device_id)?),
             None => ids.prepare_device()?,
         }
@@ -137,10 +109,7 @@ pub(crate) fn make_link_request(
     let account_kp = ids.account_keypair(stored.account.id)?;
     let previous = fresh_key.then_some((stored.account.id, &account_kp));
     let host = ligus_runtime::machine_hostname().unwrap_or_else(|| "this computer".into());
-    let label = label
-        .map(|l| l.trim().to_string())
-        .filter(|l| !l.is_empty())
-        .unwrap_or_else(|| format!("ligus on {host}"));
+    let label = label.map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).unwrap_or_else(|| format!("ligus on {host}"));
     let request = LinkRequest::new(&device_kp, &ka.public_key_bytes(), &label, now, previous);
     state.add_pending(&request, now);
     state.save(&cfg.data_dir)?;
@@ -173,38 +142,20 @@ pub fn cmd_request(
     }
     if let Some(p) = link_state(cfg)?.linked_in(uuid_of_room(&cfg.room)) {
         let mut r = Report::new("devices request");
-        r.add(Check::ok(
-            "devices.linked",
-            "linked",
-            format!(
-                "this computer is already one of {}'s devices in '{}'",
-                shown(&p.display_name),
-                cfg.room
-            ),
-        ));
+        r.add(Check::ok("devices.linked", "linked", format!("this computer is already one of {}'s devices in '{}'", shown(&p.display_name), cfg.room)));
         if json {
             print(&r, 0, json, serde_json::json!({ "linked": true }), "");
         } else {
-            eprintln!(
-                "This computer is already one of {}'s devices in '{}'.",
-                shown(&p.display_name),
-                cfg.room
-            );
+            eprintln!("This computer is already one of {}'s devices in '{}'.", shown(&p.display_name), cfg.room);
         }
         return Ok(());
     }
     let (request, _, fresh_key) = make_link_request(cfg, label, new_device)?;
     let code = request.encode();
     let fingerprint = request.fingerprint();
-    let approve_by = request
-        .created_at
-        .saturating_add(ligus_runtime::computer_link::REQUEST_TTL_MS);
+    let approve_by = request.created_at.saturating_add(ligus_runtime::computer_link::REQUEST_TTL_MS);
     let mut r = Report::new("devices request");
-    r.add(Check::ok(
-        "devices.request",
-        "request",
-        format!("fingerprint {fingerprint}"),
-    ));
+    r.add(Check::ok("devices.request", "request", format!("fingerprint {fingerprint}")));
     r.add(
         Check::warn("devices.approve", "approve", "a person approves it on their desktop with a passkey")
             .fix("desktop: Settings > Profile > My devices > Add a computer; paste the request, compare the fingerprint"),
@@ -246,19 +197,9 @@ pub(crate) fn connection(cfg: &Config, svc: &ligus_runtime::ChatService) -> Resu
         .relay_url
         .clone()
         .filter(|r| crate::usable_relay_url(r))
-        .ok_or_else(|| {
-            problem(
-                EXIT_FIXABLE,
-                "no_relay",
-                "this workspace has no relay URL",
-                Some("set LIGUS_RELAY_URL or re-enroll"),
-            )
-        })?;
+        .ok_or_else(|| problem(EXIT_FIXABLE, "no_relay", "this workspace has no relay URL", Some("set LIGUS_RELAY_URL or re-enroll")))?;
     let ws = uuid_of_room(&cfg.room);
-    let pin = svc
-        .store()
-        .workspace_pin(ws)?
-        .ok_or_else(|| anyhow!("this identity has no founder pin for '{}'", cfg.room))?;
+    let pin = svc.store().workspace_pin(ws)?.ok_or_else(|| anyhow!("this identity has no founder pin for '{}'", cfg.room))?;
     let mut conn = ligus_runtime::workspace_invite::WorkspaceConn {
         name: cfg.room.clone(),
         relay_url: relay,
@@ -275,9 +216,7 @@ pub(crate) fn connection(cfg: &Config, svc: &ligus_runtime::ChatService) -> Resu
     if let Ok(src) = crate::key_source(cfg) {
         conn.ek = svc.delivered_epoch_keys(ws, &src).unwrap_or_default();
     }
-    Ok(ligus_runtime::workspace_invite::encode_workspace_invite(
-        &conn,
-    ))
+    Ok(ligus_runtime::workspace_invite::encode_workspace_invite(&conn))
 }
 
 /// Asks the person whether they link as this person (code-match check 6).
@@ -306,10 +245,7 @@ fn read_code(arg: Option<&str>, file: Option<String>, usage: &str) -> Result<Str
         (Some("-"), None) => {
             let mut s = String::new();
             let limit = ligus_runtime::computer_link::MAX_CODE_LEN as u64 + 1;
-            std::io::Read::read_to_string(
-                &mut std::io::Read::take(std::io::stdin(), limit),
-                &mut s,
-            )?;
+            std::io::Read::read_to_string(&mut std::io::Read::take(std::io::stdin(), limit), &mut s)?;
             s
         }
         (Some(c), None) => c.to_string(),
@@ -361,65 +297,30 @@ pub async fn cmd_approve(
         }
     }
     const FIX: &str = "use the desktop (Settings > Profile > My devices > Add a computer), or pass --recovery-words-file in your own terminal";
-    let no_presence = || {
-        problem(
-            EXIT_HUMAN,
-            "presence_needed",
-            "adding a computer needs your passkey or recovery key",
-            Some(FIX),
-        )
-    };
+    let no_presence = || problem(EXIT_HUMAN, "presence_needed", "adding a computer needs your passkey or recovery key", Some(FIX));
     if words.is_none() && handoff.is_none() {
         return Err(no_presence());
     }
     if identity(cfg).load()?.is_some_and(|s| s.service) {
-        return Err(problem(
-            EXIT_REFUSED,
-            "box",
-            "this data dir is a box: it has no devices of its own to add",
-            None,
-        ));
+        return Err(problem(EXIT_REFUSED, "box", "this data dir is a box: it has no devices of its own to add", None));
     }
     let mut svc = crate::open_service(cfg)?;
     // Your passkey: the hand-off to your desktop or phone (it waits here:
     // the grant exists only in this process), or your recovery key.
-    let Some(presence) =
-        crate::handoff::install_for_command(cfg, &mut svc, words.as_deref(), handoff)?
-    else {
+    let Some(presence) = crate::handoff::install_for_command(cfg, &mut svc, words.as_deref(), handoff)? else {
         return Err(no_presence());
     };
     let ws = uuid_of_room(&cfg.room);
     let conn = connection(cfg, &svc)?;
-    let grant = svc
-        .issue_computer_link(ws, &request, &conn, now_ms())
-        .map_err(|e| presence.explain(e.into(), "ligus devices approve", FIX))?;
+    let grant = svc.issue_computer_link(ws, &request, &conn, now_ms()).map_err(|e| presence.explain(e.into(), "ligus devices approve", FIX))?;
     drop(svc);
     // The certificate must reach the relay before the computer redeems.
     let pushed = crate::sync_once(cfg).await;
     let mut r = Report::new("devices approve");
-    r.add(Check::ok(
-        "devices.certified",
-        "certified",
-        format!(
-            "'{}' ({}) is one of your devices",
-            shown(&request.label),
-            request.fingerprint()
-        ),
-    ));
+    r.add(Check::ok("devices.certified", "certified", format!("'{}' ({}) is one of your devices", shown(&request.label), request.fingerprint())));
     match &pushed {
-        Ok(_) => r.add(Check::ok(
-            "devices.synced",
-            "synced",
-            "the certificate is on the relay",
-        )),
-        Err(e) => r.add(
-            Check::warn(
-                "devices.synced",
-                "synced",
-                format!("not on the relay yet: {e}"),
-            )
-            .fix("run `ligus sync` before the computer redeems"),
-        ),
+        Ok(_) => r.add(Check::ok("devices.synced", "synced", "the certificate is on the relay")),
+        Err(e) => r.add(Check::warn("devices.synced", "synced", format!("not on the relay yet: {e}")).fix("run `ligus sync` before the computer redeems")),
     }
     r.next("on the computer: ligus devices redeem --code-file <grant-file>");
     let text = match &out {
@@ -443,9 +344,7 @@ fn open_for_pending(cfg: &Config, state: &LinkState, code: &str) -> Result<(Open
     let ids = identity(cfg);
     let mut last = None;
     for p in &state.pending {
-        let Ok(ka) = ids.key_agreement(p.device_id) else {
-            continue;
-        };
+        let Ok(ka) = ids.key_agreement(p.device_id) else { continue };
         match Grant::open(code, &ka) {
             Ok(g) => return Ok((g, p.device_id)),
             Err(e) => last = Some(e),
@@ -466,12 +365,7 @@ fn open_for_pending(cfg: &Config, state: &LinkState, code: &str) -> Result<(Open
 /// file, or with none of them the person's paste or clipboard (`paste`, at
 /// a terminal). Whatever surrounds the code (a whole copied command,
 /// quotes, blank lines) is dropped; the text is never shown back.
-fn read_grant(
-    code: Option<&str>,
-    code_file: Option<String>,
-    paste: Option<Paste<'_>>,
-    usage: &str,
-) -> Result<String> {
+fn read_grant(code: Option<&str>, code_file: Option<String>, paste: Option<Paste<'_>>, usage: &str) -> Result<String> {
     let (text, from) = match (code, code_file, paste) {
         (None, None, Some(p)) => return p(),
         (None, None, None) => {
@@ -485,8 +379,7 @@ fn read_grant(
         (Some("-"), None, _) => (read_code(Some("-"), None, usage)?, "the input"),
         (c, f, _) => (read_code(c, f, usage)?, "the code given"),
     };
-    crate::link_io::extract_grant(&text)
-        .ok_or_else(|| anyhow!(crate::link_io::no_grant_message(&text, from)))
+    crate::link_io::extract_grant(&text).ok_or_else(|| anyhow!(crate::link_io::no_grant_message(&text, from)))
 }
 
 /// `ligus devices redeem`.
@@ -503,20 +396,10 @@ pub async fn cmd_redeem(
     let text = read_grant(code, code_file, paste, usage)?;
     let ids = identity(cfg);
     let Some(stored) = ids.load()? else {
-        return Err(problem(
-            EXIT_ERROR,
-            "no_request",
-            "this computer hasn't made a link request",
-            Some("run `ligus devices request` first"),
-        ));
+        return Err(problem(EXIT_ERROR, "no_request", "this computer hasn't made a link request", Some("run `ligus devices request` first")));
     };
     if stored.service {
-        return Err(problem(
-            EXIT_REFUSED,
-            "box",
-            "this data dir is a box: a box joins as its own member (ligus admit)",
-            None,
-        ));
+        return Err(problem(EXIT_REFUSED, "box", "this data dir is a box: a box joins as its own member (ligus admit)", None));
     }
     let mut state = link_state(cfg)?;
     if state.prune_expired(now_ms()) {
@@ -525,26 +408,13 @@ pub async fn cmd_redeem(
     let (grant, device_id) = open_for_pending(cfg, &state, &text)?;
     let now = now_ms();
     if state.pending_for(&grant.request, now).is_none() {
-        return Err(problem(
-            EXIT_ERROR,
-            "not_pending",
-            "the request this grant answers expired or was used",
-            Some("run `ligus devices request` again"),
-        ));
+        return Err(problem(EXIT_ERROR, "not_pending", "the request this grant answers expired or was used", Some("run `ligus devices request` again")));
     }
     let device_key = ids.device_keypair(device_id)?.public_key_bytes();
     let person = grant.check(&device_key, now).map_err(|e| anyhow!(e))?;
     if let Some(p) = &state.person {
         if p.account_id != person.account_id {
-            return Err(problem(
-                EXIT_REFUSED,
-                "other_person",
-                format!(
-                    "this computer is already one of {}'s devices",
-                    shown(&p.display_name)
-                ),
-                Some("use another LIGUS_DATA_DIR"),
-            ));
+            return Err(problem(EXIT_REFUSED, "other_person", format!("this computer is already one of {}'s devices", shown(&p.display_name)), Some("use another LIGUS_DATA_DIR")));
         }
     }
     let saved = load_file_config(&cfg.data_dir);
@@ -558,11 +428,7 @@ pub async fn cmd_redeem(
     }
     // The person checks who approved it before anything is saved: a request
     // is public, so anyone could answer it from their own workspace.
-    let shown_ws = clamp(&shown(if grant.conn.name.trim().is_empty() {
-        &grant.conn.room
-    } else {
-        &grant.conn.name
-    }));
+    let shown_ws = clamp(&shown(if grant.conn.name.trim().is_empty() { &grant.conn.room } else { &grant.conn.name }));
     match (approver_fingerprint, confirm) {
         (Some(f), _) if same_fingerprint(&f, &grant.approver_fingerprint()) => {}
         (Some(f), _) => {
@@ -596,18 +462,9 @@ pub async fn cmd_redeem(
             ))
         }
     }
-    let person =
-        link_with_grant(cfg, &grant, device_id, stored.device.id, &mut state, None).await?;
+    let person = link_with_grant(cfg, &grant, device_id, stored.device.id, &mut state, None).await?;
     let mut r = Report::new("devices redeem");
-    r.add(Check::ok(
-        "devices.linked",
-        "linked",
-        format!(
-            "this computer is one of {}'s devices in '{}'",
-            clamp(&shown(&person.display_name)),
-            cfg.room
-        ),
-    ));
+    r.add(Check::ok("devices.linked", "linked", format!("this computer is one of {}'s devices in '{}'", clamp(&shown(&person.display_name)), cfg.room)));
     r.next("ligus chats");
     let text = format!(
         "This computer is now one of {}'s devices in workspace '{shown_ws}' (approved by desktop {}).\n\
@@ -615,13 +472,7 @@ pub async fn cmd_redeem(
         clamp(&shown(&person.display_name)),
         grant.approver_fingerprint()
     );
-    print(
-        &r,
-        0,
-        json,
-        serde_json::json!({ "person": person.id, "workspace": cfg.room, "approver": grant.approver_fingerprint() }),
-        &text,
-    );
+    print(&r, 0, json, serde_json::json!({ "person": person.id, "workspace": cfg.room, "approver": grant.approver_fingerprint() }), &text);
     Ok(())
 }
 
@@ -639,22 +490,9 @@ pub(crate) async fn link_with_grant(
     confirm_person: Option<ConfirmPerson<'_>>,
 ) -> Result<ligus_core::ActorIdentity> {
     let ids = identity(cfg);
-    let (founder, fk) = grant
-        .conn
-        .founder_pin()
-        .ok_or_else(|| anyhow!("the grant has no founder pin"))?;
-    if !crate::usable_relay_url(&grant.conn.relay_url)
-        && cfg
-            .relay_url
-            .as_deref()
-            .is_none_or(|r| !crate::usable_relay_url(r))
-    {
-        return Err(problem(
-            EXIT_FIXABLE,
-            "no_relay",
-            "the workspace has no relay this computer can use",
-            Some("set LIGUS_RELAY_URL"),
-        ));
+    let (founder, fk) = grant.conn.founder_pin().ok_or_else(|| anyhow!("the grant has no founder pin"))?;
+    if !crate::usable_relay_url(&grant.conn.relay_url) && cfg.relay_url.as_deref().is_none_or(|r| !crate::usable_relay_url(r)) {
+        return Err(problem(EXIT_FIXABLE, "no_relay", "the workspace has no relay this computer can use", Some("set LIGUS_RELAY_URL")));
     }
     // The device the request named becomes this install's. Until the link
     // is recorded nothing is written to the workspace; if it fails, the
@@ -689,10 +527,7 @@ async fn finish_redeem(
     // redeem must not leave this data dir connected as its own
     // identity with the device key the desktop certified for the person).
     let before = cfg.clone();
-    let pending_label = state
-        .pending_for(&grant.request, now_ms())
-        .map(|p| p.label.trim().to_string())
-        .unwrap_or_default();
+    let pending_label = state.pending_for(&grant.request, now_ms()).map(|p| p.label.trim().to_string()).unwrap_or_default();
     if crate::env_opt("LIGUS_RELAY_URL").is_none() {
         cfg.relay_url = Some(grant.conn.relay_url.trim().to_string());
     }
@@ -712,27 +547,14 @@ async fn finish_redeem(
         svc.set_trusted_founder(Some(founder.clone()));
         let person = match svc.check_computer_link(grant, now_ms()) {
             Ok(p) => p,
-            Err(e)
-                if e.to_string()
-                    .contains(ligus_runtime::computer_link::NOT_ON_RELAY_YET) =>
-            {
-                return Err(problem(
-                    EXIT_OFFLINE,
-                    "not_yet",
-                    e.to_string(),
-                    Some("run this again in a few seconds (the grant stays valid for 30 minutes)"),
-                ));
+            Err(e) if e.to_string().contains(ligus_runtime::computer_link::NOT_ON_RELAY_YET) => {
+                return Err(problem(EXIT_OFFLINE, "not_yet", e.to_string(), Some("run this again in a few seconds (the grant stays valid for 30 minutes)")));
             }
             Err(e) => return Err(e.into()),
         };
         if let Some(ask) = confirm_person {
             if !ask(&person)? {
-                return Err(problem(
-                    EXIT_ERROR,
-                    "not_confirmed",
-                    "not linked: the person wasn't confirmed",
-                    None,
-                ));
+                return Err(problem(EXIT_ERROR, "not_confirmed", "not linked: the person wasn't confirmed", None));
             }
         }
         Ok((svc, person))
@@ -775,16 +597,12 @@ async fn finish_redeem(
     // The separate member this install was here before, retired into you
     // (decision O5) when that is safe; otherwise an Admin removes it.
     {
-        let identity =
-            IdentityStore::new(&cfg.data_dir, StoreKeyVault::for_data_dir(&cfg.data_dir));
+        let identity = IdentityStore::new(&cfg.data_dir, StoreKeyVault::for_data_dir(&cfg.data_dir));
         if let Ok(stored) = bootstrap_identity(&identity) {
             if let Ok(old_kp) = identity.account_keypair(stored.account.id) {
-                match svc.retire_previous_member(ws, &old_kp, stored.account.id, &stored.actor().id)
-                {
+                match svc.retire_previous_member(ws, &old_kp, stored.account.id, &stored.actor().id) {
                     Ok(None) => {}
-                    Ok(Some(why)) => eprintln!(
-                        "ligus: your earlier member here stays until an Admin removes it ({why})."
-                    ),
+                    Ok(Some(why)) => eprintln!("ligus: your earlier member here stays until an Admin removes it ({why})."),
                     Err(e) => eprintln!("ligus: retiring your earlier member failed: {e}"),
                 }
             }
@@ -816,18 +634,13 @@ pub fn cmd_list(cfg: &Config, json: bool) -> Result<()> {
     // obeyed (it gives them nothing over this computer).
     let foreign: Vec<String> = foreign.iter().map(|a| shown(&a.display_name)).collect();
     let me = match (&standing, state.linked_in(ws)) {
-        (ligus_runtime::device_enroll::Standing::Revoked, _) => {
-            "revoked: this computer's device was revoked here".to_string()
-        }
+        (ligus_runtime::device_enroll::Standing::Revoked, _) => "revoked: this computer's device was revoked here".to_string(),
         (_, Some(p)) => format!("one of {}'s devices", shown(&p.display_name)),
         _ => "its own identity".to_string(),
     };
     let devices = svc.own_devices(ws)?;
     let mut seen = std::collections::HashSet::new();
-    let rows: Vec<_> = devices
-        .into_iter()
-        .filter(|d| seen.insert(d.device_id))
-        .collect();
+    let rows: Vec<_> = devices.into_iter().filter(|d| seen.insert(d.device_id)).collect();
     let has_config = svc.load_in(ws, workspace_config_session_id(ws))?.is_some();
     if json {
         let mut r = Report::new("devices list");
@@ -850,9 +663,7 @@ pub fn cmd_list(cfg: &Config, json: bool) -> Result<()> {
     }
     println!("this computer: {me} (device {here})");
     for n in &foreign {
-        println!(
-            "{n}'s account also certified this computer's key. That gives {n} nothing over it."
-        );
+        println!("{n}'s account also certified this computer's key. That gives {n} nothing over it.");
     }
     if !has_config {
         println!("no copy of workspace '{}' here yet (ligus sync)", cfg.room);
@@ -862,42 +673,20 @@ pub fn cmd_list(cfg: &Config, json: bool) -> Result<()> {
             "  {}  {}{}{}",
             d.device_id,
             d.fingerprint,
-            if d.device_id == here {
-                "  this device"
-            } else {
-                ""
-            },
+            if d.device_id == here { "  this device" } else { "" },
             if d.revoked { "  revoked" } else { "" }
         );
     }
     if let Some(p) = state.pending_status(now_ms()) {
-        println!(
-            "{}{}",
-            crate::link_io::pending_line(&p, now_ms()),
-            if p.count > 1 {
-                format!(" ({} requests)", p.count)
-            } else {
-                String::new()
-            }
-        );
+        println!("{}{}", crate::link_io::pending_line(&p, now_ms()), if p.count > 1 { format!(" ({} requests)", p.count) } else { String::new() });
     }
     Ok(())
 }
 
 /// `ligus devices rename <device-id|this> <name>`.
-pub async fn cmd_rename(
-    cfg: &Config,
-    device: Option<&str>,
-    name: Option<&str>,
-    json: bool,
-) -> Result<()> {
+pub async fn cmd_rename(cfg: &Config, device: Option<&str>, name: Option<&str>, json: bool) -> Result<()> {
     let (Some(device), Some(name)) = (device, name) else {
-        return Err(problem(
-            crate::problem::EXIT_USAGE,
-            "usage",
-            "give a device id (or `this`) and a name",
-            Some("ligus devices rename this \"Ana's build box\""),
-        ));
+        return Err(problem(crate::problem::EXIT_USAGE, "usage", "give a device id (or `this`) and a name", Some("ligus devices rename this \"Ana's build box\"")));
     };
     let _ = crate::sync_once(cfg).await;
     let mut svc = crate::open_service(cfg)?;
@@ -905,69 +694,28 @@ pub async fn cmd_rename(
     let id = if device == "this" {
         svc.device_id()
     } else {
-        Uuid::parse_str(device.trim()).map_err(|_| {
-            problem(
-                crate::problem::EXIT_USAGE,
-                "usage",
-                "that isn't a device id",
-                Some("ligus devices list --json"),
-            )
-        })?
+        Uuid::parse_str(device.trim()).map_err(|_| problem(crate::problem::EXIT_USAGE, "usage", "that isn't a device id", Some("ligus devices list --json")))?
     };
-    let wrote = svc
-        .set_device_label(ws, id, name)
-        .map_err(|e| problem(EXIT_REFUSED, "refused", e.to_string(), None))?;
+    let wrote = svc.set_device_label(ws, id, name).map_err(|e| problem(EXIT_REFUSED, "refused", e.to_string(), None))?;
     drop(svc);
     if wrote {
         let _ = crate::sync_once(cfg).await;
     }
     let mut r = Report::new("devices rename");
     let shown_name = shown(name.trim());
-    r.add(Check::ok(
-        "devices.renamed",
-        "renamed",
-        if shown_name.is_empty() {
-            "name cleared".to_string()
-        } else {
-            format!("{id} is now called {shown_name}")
-        },
-    ));
-    print(
-        &r,
-        0,
-        json,
-        serde_json::json!({ "deviceId": id, "label": shown_name, "changed": wrote }),
-        &format!("{id} is now called {shown_name}\n"),
-    );
+    r.add(Check::ok("devices.renamed", "renamed", if shown_name.is_empty() { "name cleared".to_string() } else { format!("{id} is now called {shown_name}") }));
+    print(&r, 0, json, serde_json::json!({ "deviceId": id, "label": shown_name, "changed": wrote }), &format!("{id} is now called {shown_name}\n"));
     Ok(())
 }
 
 /// `ligus profile set [--name NAME] [--avatar FILE | --clear-avatar]`.
-pub async fn cmd_profile_set(
-    cfg: &Config,
-    name: Option<&str>,
-    avatar: Option<&str>,
-    clear: bool,
-    json: bool,
-) -> Result<()> {
+pub async fn cmd_profile_set(cfg: &Config, name: Option<&str>, avatar: Option<&str>, clear: bool, json: bool) -> Result<()> {
     if name.is_none() && avatar.is_none() && !clear {
-        return Err(problem(
-            crate::problem::EXIT_USAGE,
-            "usage",
-            "nothing to set",
-            Some("ligus profile set --name \"Ana Ruiz\""),
-        ));
+        return Err(problem(crate::problem::EXIT_USAGE, "usage", "nothing to set", Some("ligus profile set --name \"Ana Ruiz\"")));
     }
     let picture = match avatar {
         Some(path) => {
-            let bytes = std::fs::read(path).map_err(|e| {
-                problem(
-                    crate::problem::EXIT_USAGE,
-                    "usage",
-                    format!("can't read {path}: {e}"),
-                    None,
-                )
-            })?;
+            let bytes = std::fs::read(path).map_err(|e| problem(crate::problem::EXIT_USAGE, "usage", format!("can't read {path}: {e}"), None))?;
             let kind = if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
                 "image/png"
             } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
@@ -975,14 +723,7 @@ pub async fn cmd_profile_set(
             } else {
                 "image/webp"
             };
-            Some(ligus_core::profile::Avatar::new(kind, &bytes).map_err(|e| {
-                problem(
-                    crate::problem::EXIT_USAGE,
-                    "usage",
-                    e,
-                    Some("use a PNG, JPEG or WebP of 16 KB at most"),
-                )
-            })?)
+            Some(ligus_core::profile::Avatar::new(kind, &bytes).map_err(|e| problem(crate::problem::EXIT_USAGE, "usage", e, Some("use a PNG, JPEG or WebP of 16 KB at most")))?)
         }
         None => None,
     };
@@ -991,16 +732,11 @@ pub async fn cmd_profile_set(
     let ws = uuid_of_room(&cfg.room);
     let wrote = svc.set_profile(ws, name, picture, clear).map_err(|e| {
         let msg = e.to_string();
-        let exit = if msg.contains("linked device") {
-            EXIT_REFUSED
-        } else {
-            EXIT_ERROR
-        };
+        let exit = if msg.contains("linked device") { EXIT_REFUSED } else { EXIT_ERROR };
         problem(exit, "refused", msg, None)
     })?;
     if let Some(n) = name {
-        let identity =
-            IdentityStore::new(&cfg.data_dir, StoreKeyVault::for_data_dir(&cfg.data_dir));
+        let identity = IdentityStore::new(&cfg.data_dir, StoreKeyVault::for_data_dir(&cfg.data_dir));
         let _ = identity.update_display_name(n);
     }
     drop(svc);
@@ -1008,21 +744,7 @@ pub async fn cmd_profile_set(
         let _ = crate::sync_once(cfg).await;
     }
     let mut r = Report::new("profile set");
-    r.add(Check::ok(
-        "profile.set",
-        "profile",
-        if wrote { "published" } else { "unchanged" },
-    ));
-    print(
-        &r,
-        0,
-        json,
-        serde_json::json!({ "changed": wrote, "workspace": cfg.room }),
-        if wrote {
-            "Your profile is updated.\n"
-        } else {
-            "Nothing changed.\n"
-        },
-    );
+    r.add(Check::ok("profile.set", "profile", if wrote { "published" } else { "unchanged" }));
+    print(&r, 0, json, serde_json::json!({ "changed": wrote, "workspace": cfg.room }), if wrote { "Your profile is updated.\n" } else { "Nothing changed.\n" });
     Ok(())
 }

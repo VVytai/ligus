@@ -56,10 +56,7 @@ impl Parsed {
             match a.as_str() {
                 "--json" => p.json = true,
                 "--workspace" => {
-                    let v = it
-                        .next()
-                        .filter(|v| !v.starts_with("--"))
-                        .ok_or_else(|| usage_error("--workspace needs a workspace id"))?;
+                    let v = it.next().filter(|v| !v.starts_with("--")).ok_or_else(|| usage_error("--workspace needs a workspace id"))?;
                     p.workspace = Some(v.clone());
                 }
                 "--" => p.words.extend(it.by_ref().cloned()),
@@ -70,9 +67,7 @@ impl Parsed {
                     if matches!(name, "--value" | "--secret" | "--key") {
                         return Err(usage_error(REFUSE_ARGV));
                     }
-                    return Err(usage_error(format!(
-                        "unknown flag {name} for `ligus secrets`; {USAGE}"
-                    )));
+                    return Err(usage_error(format!("unknown flag {name} for `ligus secrets`; {USAGE}")));
                 }
                 _ => p.words.push(a.clone()),
             }
@@ -81,38 +76,18 @@ impl Parsed {
     }
 }
 
-fn problem(
-    exit: i32,
-    code: &'static str,
-    message: impl Into<String>,
-    fix: impl Into<String>,
-) -> anyhow::Error {
-    anyhow::Error::new(Problem {
-        exit,
-        code,
-        message: message.into(),
-        fix: Some(fix.into()),
-    })
+fn problem(exit: i32, code: &'static str, message: impl Into<String>, fix: impl Into<String>) -> anyhow::Error {
+    anyhow::Error::new(Problem { exit, code, message: message.into(), fix: Some(fix.into()) })
 }
 
 fn host_err(e: hc::HostConfigError) -> anyhow::Error {
-    problem(
-        EXIT_ERROR,
-        "host_toml",
-        format!("{e}"),
-        "fix host.toml by hand (ligus help hosts shows its format), then retry",
-    )
+    problem(EXIT_ERROR, "host_toml", format!("{e}"), "fix host.toml by hand (ligus help hosts shows its format), then retry")
 }
 
 fn store_err(e: ligus_runtime::secret_store::SecretError) -> anyhow::Error {
     use ligus_runtime::secret_store::SecretError;
     match e {
-        SecretError::ReadOnly(what) => problem(
-            EXIT_FIXABLE,
-            "store_read_only",
-            format!("this device's secret store is {what}, which is read-only"),
-            "add the secret to the mounted Secret instead (LIGUS_WS_SECRET_DIR)",
-        ),
+        SecretError::ReadOnly(what) => problem(EXIT_FIXABLE, "store_read_only", format!("this device's secret store is {what}, which is read-only"), "add the secret to the mounted Secret instead (LIGUS_WS_SECRET_DIR)"),
         e => problem(
             EXIT_FIXABLE,
             "store_unavailable",
@@ -125,17 +100,14 @@ fn store_err(e: ligus_runtime::secret_store::SecretError) -> anyhow::Error {
 /// The workspace `--workspace` names (an id), else this data dir's.
 fn workspace_of(p: &Parsed, default: Uuid) -> Result<Uuid> {
     match &p.workspace {
-        Some(w) => Uuid::parse_str(w.trim())
-            .map_err(|_| usage_error("--workspace takes a workspace id (ligus status shows it)")),
+        Some(w) => Uuid::parse_str(w.trim()).map_err(|_| usage_error("--workspace takes a workspace id (ligus status shows it)")),
         None => Ok(default),
     }
 }
 
 /// A secret name, checked. An invalid one isn't echoed (it may be a key).
 fn name_of(p: &Parsed) -> Result<String> {
-    let Some(n) = p.words.get(1) else {
-        return Err(usage_error(format!("a secret NAME is needed; {USAGE}")));
-    };
+    let Some(n) = p.words.get(1) else { return Err(usage_error(format!("a secret NAME is needed; {USAGE}"))) };
     if !hc::valid_secret_name(n) || n.len() > MAX_NAME {
         return Err(usage_error(format!(
             "a secret name is 1-{MAX_NAME} letters, digits, _ and - (it becomes LIGUS_WS_SECRET_<NAME>); the one given isn't"
@@ -151,9 +123,7 @@ pub fn cmd(data_dir: &Path, workspace: Uuid, rest: &[String]) -> Result<()> {
         Some("set") => set(data_dir, &p, workspace, &mut read_value),
         Some("list") | None => list(data_dir, &p, workspace),
         Some("rm") => rm(data_dir, &p, workspace),
-        Some(_) => Err(usage_error(format!(
-            "unknown `ligus secrets` subcommand; {USAGE}"
-        ))),
+        Some(_) => Err(usage_error(format!("unknown `ligus secrets` subcommand; {USAGE}"))),
     }
 }
 
@@ -163,16 +133,10 @@ fn read_value(name: &str) -> Result<zeroize::Zeroizing<Vec<u8>>> {
     use std::io::IsTerminal;
     let mut buf = zeroize::Zeroizing::new(Vec::new());
     if std::io::stdin().is_terminal() {
-        let typed = zeroize::Zeroizing::new(crate::link_io::read_hidden_max(
-            &format!("Value for {name} (hidden), then Enter: "),
-            MAX_VALUE as usize,
-        )?);
+        let typed = zeroize::Zeroizing::new(crate::link_io::read_hidden_max(&format!("Value for {name} (hidden), then Enter: "), MAX_VALUE as usize)?);
         buf.extend_from_slice(typed.as_bytes());
     } else {
-        std::io::stdin()
-            .lock()
-            .take(MAX_VALUE + 1)
-            .read_to_end(&mut buf)?;
+        std::io::stdin().lock().take(MAX_VALUE + 1).read_to_end(&mut buf)?;
     }
     Ok(buf)
 }
@@ -181,10 +145,7 @@ fn read_value(name: &str) -> Result<zeroize::Zeroizing<Vec<u8>>> {
 /// too big, UTF-8. Errors never include it.
 fn clean_value(mut v: zeroize::Zeroizing<Vec<u8>>) -> Result<zeroize::Zeroizing<Vec<u8>>> {
     if v.len() as u64 > MAX_VALUE {
-        return Err(usage_error(format!(
-            "the value on stdin is bigger than {} KiB",
-            MAX_VALUE / 1024
-        )));
+        return Err(usage_error(format!("the value on stdin is bigger than {} KiB", MAX_VALUE / 1024)));
     }
     if v.ends_with(b"\n") {
         v.pop();
@@ -193,9 +154,7 @@ fn clean_value(mut v: zeroize::Zeroizing<Vec<u8>>) -> Result<zeroize::Zeroizing<
         }
     }
     if v.is_empty() {
-        return Err(usage_error(
-            "the value on stdin is empty: pipe the secret in (ligus secrets set NAME - < keyfile)",
-        ));
+        return Err(usage_error("the value on stdin is empty: pipe the secret in (ligus secrets set NAME - < keyfile)"));
     }
     if std::str::from_utf8(&v).is_err() {
         return Err(usage_error("the value on stdin isn't UTF-8 text"));
@@ -205,12 +164,7 @@ fn clean_value(mut v: zeroize::Zeroizing<Vec<u8>>) -> Result<zeroize::Zeroizing<
 
 const RESTART: &str = "A running ligus serve or worker on this data dir reads host.toml at start: restart it to use the change.";
 
-fn set(
-    data_dir: &Path,
-    p: &Parsed,
-    default_ws: Uuid,
-    read: &mut dyn FnMut(&str) -> Result<zeroize::Zeroizing<Vec<u8>>>,
-) -> Result<()> {
+fn set(data_dir: &Path, p: &Parsed, default_ws: Uuid, read: &mut dyn FnMut(&str) -> Result<zeroize::Zeroizing<Vec<u8>>>) -> Result<()> {
     // The value is never an argument: refused before anything is read.
     match p.words.len() {
         0..=1 => return Err(usage_error(format!("a secret NAME is needed; {USAGE}"))),
@@ -222,21 +176,12 @@ fn set(
     let ws = workspace_of(p, default_ws)?;
     let value = clean_value(read(&name)?)?;
     let store = ligus_runtime::secret_store::for_data_dir(data_dir);
-    let existed = store
-        .get(&hc::secret_id(&name))
-        .map_err(store_err)?
-        .is_some();
-    store
-        .put(&hc::secret_id(&name), &value)
-        .map_err(store_err)?;
+    let existed = store.get(&hc::secret_id(&name)).map_err(store_err)?.is_some();
+    store.put(&hc::secret_id(&name), &value).map_err(store_err)?;
     drop(value);
     let declared = hc::declare_secret(data_dir, ws, &name).map_err(host_err)?;
     let cfg = HostConfig::load(data_dir).map_err(host_err)?;
-    let others: Vec<String> = cfg
-        .workspaces_declaring(&name)
-        .into_iter()
-        .filter(|w| *w != ws.to_string())
-        .collect();
+    let others: Vec<String> = cfg.workspaces_declaring(&name).into_iter().filter(|w| *w != ws.to_string()).collect();
     let env_wins = env_holds(&name);
     if p.json {
         println!(
@@ -262,19 +207,12 @@ fn set(
         store.backend().as_str()
     );
     if declared {
-        println!(
-            "Declared {name} for workspace {ws} in {}.",
-            hc::path_in(data_dir).display()
-        );
+        println!("Declared {name} for workspace {ws} in {}.", hc::path_in(data_dir).display());
     } else {
         println!("{name} was already declared for workspace {ws}.");
     }
     if !others.is_empty() {
-        println!(
-            "The same value is used in {} other workspace(s) that declare {name}: {}.",
-            others.len(),
-            others.join(", ")
-        );
+        println!("The same value is used in {} other workspace(s) that declare {name}: {}.", others.len(), others.join(", "));
     }
     if env_wins {
         println!("Note: LIGUS_WS_SECRET_{name} is set in this environment and wins over the stored value.");
@@ -290,12 +228,7 @@ fn env_holds(name: &str) -> bool {
 }
 
 /// One row of `list`.
-fn row(
-    store: &dyn ligus_runtime::secret_store::SecretStore,
-    cfg: &HostConfig,
-    name: &str,
-    ws: Uuid,
-) -> Value {
+fn row(store: &dyn ligus_runtime::secret_store::SecretStore, cfg: &HostConfig, name: &str, ws: Uuid) -> Value {
     let env = env_holds(name);
     let stored = store.get(&hc::secret_id(name)).ok().flatten().is_some();
     let workspaces = cfg.workspaces_declaring(name);
@@ -318,9 +251,7 @@ fn row(
 
 fn list(data_dir: &Path, p: &Parsed, default_ws: Uuid) -> Result<()> {
     if p.words.len() > 1 {
-        return Err(usage_error(format!(
-            "ligus secrets list takes no NAME; {USAGE}"
-        )));
+        return Err(usage_error(format!("ligus secrets list takes no NAME; {USAGE}")));
     }
     let ws = workspace_of(p, default_ws)?;
     let cfg = HostConfig::load(data_dir).map_err(host_err)?;
@@ -329,10 +260,7 @@ fn list(data_dir: &Path, p: &Parsed, default_ws: Uuid) -> Result<()> {
     names.extend(hc::env_secret_names());
     names.sort();
     names.dedup();
-    let rows: Vec<Value> = names
-        .iter()
-        .map(|n| row(store.as_ref(), &cfg, n, ws))
-        .collect();
+    let rows: Vec<Value> = names.iter().map(|n| row(store.as_ref(), &cfg, n, ws)).collect();
     if p.json {
         println!(
             "{}",
@@ -348,18 +276,13 @@ fn list(data_dir: &Path, p: &Parsed, default_ws: Uuid) -> Result<()> {
         return Ok(());
     }
     if rows.is_empty() {
-        println!(
-            "No workspace secrets on this device. Add one: ligus secrets set NAME - < keyfile"
-        );
+        println!("No workspace secrets on this device. Add one: ligus secrets set NAME - < keyfile");
         return Ok(());
     }
     println!("Workspace secrets on this device (values are never shown); this workspace: {ws}");
     for r in &rows {
         let name = r["name"].as_str().unwrap_or("");
-        let wss: Vec<&str> = r["declaredFor"]
-            .as_array()
-            .map(|a| a.iter().filter_map(Value::as_str).collect())
-            .unwrap_or_default();
+        let wss: Vec<&str> = r["declaredFor"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
         let held = match r["source"].as_str() {
             Some("env") => "held: environment",
             Some("store") => "held: secret store",
@@ -368,11 +291,7 @@ fn list(data_dir: &Path, p: &Parsed, default_ws: Uuid) -> Result<()> {
         let decl = if wss.is_empty() {
             "not declared (unused)".to_string()
         } else {
-            let here = if r["declaredHere"].as_bool() == Some(true) {
-                " (this one)"
-            } else {
-                ""
-            };
+            let here = if r["declaredHere"].as_bool() == Some(true) { " (this one)" } else { "" };
             format!("declared for {}{here}", wss.join(", "))
         };
         println!("  {name:<24} {held:<20} {decl}");
@@ -382,9 +301,7 @@ fn list(data_dir: &Path, p: &Parsed, default_ws: Uuid) -> Result<()> {
 
 fn rm(data_dir: &Path, p: &Parsed, default_ws: Uuid) -> Result<()> {
     if p.words.len() > 2 {
-        return Err(usage_error(format!(
-            "ligus secrets rm takes one NAME; {USAGE}"
-        )));
+        return Err(usage_error(format!("ligus secrets rm takes one NAME; {USAGE}")));
     }
     let name = name_of(p)?;
     let ws = workspace_of(p, default_ws)?;
@@ -392,10 +309,7 @@ fn rm(data_dir: &Path, p: &Parsed, default_ws: Uuid) -> Result<()> {
     let undeclared = hc::undeclare_secret(data_dir, ws, &name).map_err(host_err)?;
     let cfg = HostConfig::load(data_dir).map_err(host_err)?;
     let kept_for = cfg.workspaces_declaring(&name);
-    let stored = store
-        .get(&hc::secret_id(&name))
-        .map_err(store_err)?
-        .is_some();
+    let stored = store.get(&hc::secret_id(&name)).map_err(store_err)?.is_some();
     if !undeclared && !(stored && kept_for.is_empty()) {
         return Err(problem(
             EXIT_NOT_FOUND,
@@ -432,15 +346,10 @@ fn rm(data_dir: &Path, p: &Parsed, default_ws: Uuid) -> Result<()> {
     if deleted {
         println!("Deleted {name}'s value from this device's secret store.");
     } else if stored {
-        println!(
-            "Kept the stored value: still declared for {}.",
-            kept_for.join(", ")
-        );
+        println!("Kept the stored value: still declared for {}.", kept_for.join(", "));
     }
     if env {
-        println!(
-            "Note: LIGUS_WS_SECRET_{name} is still set in this environment; remove it there too."
-        );
+        println!("Note: LIGUS_WS_SECRET_{name} is still set in this environment; remove it there too.");
     }
     println!("{RESTART}");
     Ok(())
@@ -460,26 +369,12 @@ mod tests {
 
     #[test]
     fn values_on_argv_are_refused_unechoed() {
-        for args in [
-            &["set", "acme", "sk-live-123"][..],
-            &["set", "acme", "-", "sk-live-123"],
-            &["set", "acme", "--value=sk-live-123"],
-        ] {
+        for args in [&["set", "acme", "sk-live-123"][..], &["set", "acme", "-", "sk-live-123"], &["set", "acme", "--value=sk-live-123"]] {
             let dir = tempfile::tempdir().unwrap();
-            let e = Parsed::new(&words(args)).and_then(|p| {
-                set(dir.path(), &p, Uuid::new_v4(), &mut |_| {
-                    panic!("stdin read before refusing")
-                })
-            });
+            let e = Parsed::new(&words(args)).and_then(|p| set(dir.path(), &p, Uuid::new_v4(), &mut |_| panic!("stdin read before refusing")));
             let msg = format!("{:#}", e.unwrap_err());
-            assert!(
-                msg.contains("never takes the value on the command line"),
-                "{msg}"
-            );
-            assert!(
-                !msg.contains("sk-live-123"),
-                "the value is never echoed: {msg}"
-            );
+            assert!(msg.contains("never takes the value on the command line"), "{msg}");
+            assert!(!msg.contains("sk-live-123"), "the value is never echoed: {msg}");
             assert!(!hc::path_in(dir.path()).exists());
         }
     }
@@ -488,11 +383,7 @@ mod tests {
     fn values_are_cleaned() {
         assert_eq!(clean_value(z(b"sk-1\n")).unwrap().as_slice(), b"sk-1");
         assert_eq!(clean_value(z(b"sk-1\r\n")).unwrap().as_slice(), b"sk-1");
-        assert_eq!(
-            clean_value(z(b"sk-1\n\n")).unwrap().as_slice(),
-            b"sk-1\n",
-            "only one line end goes"
-        );
+        assert_eq!(clean_value(z(b"sk-1\n\n")).unwrap().as_slice(), b"sk-1\n", "only one line end goes");
         assert!(clean_value(z(b"\n")).is_err());
         assert!(clean_value(z(b"")).is_err());
         assert!(clean_value(z(&[0xff, 0xfe])).is_err());
@@ -505,9 +396,7 @@ mod tests {
         let long = "k".repeat(MAX_NAME + 1);
         for n in ["sk live", long.as_str()] {
             let p = Parsed::new(&words(&["set", n, "-"])).unwrap();
-            let msg = set(dir.path(), &p, Uuid::new_v4(), &mut |_| Ok(z(b"v")))
-                .unwrap_err()
-                .to_string();
+            let msg = set(dir.path(), &p, Uuid::new_v4(), &mut |_| Ok(z(b"v"))).unwrap_err().to_string();
             assert!(!msg.contains(n), "{msg}");
         }
     }
@@ -518,76 +407,22 @@ mod tests {
         let (ws, other) = (Uuid::new_v4(), Uuid::new_v4());
         let p = Parsed::new(&words(&["set", "team-claude-t1", "-"])).unwrap();
         set(dir.path(), &p, ws, &mut |_| Ok(z(b"sk-abc\n"))).unwrap();
-        let p = Parsed::new(&words(&[
-            "set",
-            "team-claude-t1",
-            "--workspace",
-            &other.to_string(),
-        ]))
-        .unwrap();
+        let p = Parsed::new(&words(&["set", "team-claude-t1", "--workspace", &other.to_string()])).unwrap();
         set(dir.path(), &p, ws, &mut |_| Ok(z(b"sk-abc"))).unwrap();
         let store = ligus_runtime::secret_store::for_data_dir(dir.path());
-        assert_eq!(
-            store
-                .get(&hc::secret_id("team-claude-t1"))
-                .unwrap()
-                .unwrap()
-                .as_slice(),
-            b"sk-abc"
-        );
+        assert_eq!(store.get(&hc::secret_id("team-claude-t1")).unwrap().unwrap().as_slice(), b"sk-abc");
         let cfg = HostConfig::load(dir.path()).unwrap();
-        assert!(
-            cfg.declares_secret(ws, "team-claude-t1")
-                && cfg.declares_secret(other, "team-claude-t1")
-        );
+        assert!(cfg.declares_secret(ws, "team-claude-t1") && cfg.declares_secret(other, "team-claude-t1"));
         let r = row(store.as_ref(), &cfg, "team-claude-t1", ws);
         assert_eq!(r["source"], "store");
-        assert!(
-            !r.to_string().contains("sk-abc"),
-            "a row never holds the value"
-        );
+        assert!(!r.to_string().contains("sk-abc"), "a row never holds the value");
         // Removing it from one workspace keeps the value for the other.
-        rm(
-            dir.path(),
-            &Parsed::new(&words(&["rm", "team-claude-t1"])).unwrap(),
-            ws,
-        )
-        .unwrap();
-        assert!(store
-            .get(&hc::secret_id("team-claude-t1"))
-            .unwrap()
-            .is_some());
-        assert!(!HostConfig::load(dir.path())
-            .unwrap()
-            .declares_secret(ws, "team-claude-t1"));
-        let again = rm(
-            dir.path(),
-            &Parsed::new(&words(&["rm", "team-claude-t1"])).unwrap(),
-            ws,
-        )
-        .unwrap_err();
-        assert_eq!(
-            again.downcast_ref::<Problem>().map(|p| p.exit),
-            Some(EXIT_NOT_FOUND)
-        );
-        rm(
-            dir.path(),
-            &Parsed::new(&words(&[
-                "rm",
-                "team-claude-t1",
-                "--workspace",
-                &other.to_string(),
-            ]))
-            .unwrap(),
-            ws,
-        )
-        .unwrap();
-        assert!(
-            store
-                .get(&hc::secret_id("team-claude-t1"))
-                .unwrap()
-                .is_none(),
-            "the last workspace's rm deletes the value"
-        );
+        rm(dir.path(), &Parsed::new(&words(&["rm", "team-claude-t1"])).unwrap(), ws).unwrap();
+        assert!(store.get(&hc::secret_id("team-claude-t1")).unwrap().is_some());
+        assert!(!HostConfig::load(dir.path()).unwrap().declares_secret(ws, "team-claude-t1"));
+        let again = rm(dir.path(), &Parsed::new(&words(&["rm", "team-claude-t1"])).unwrap(), ws).unwrap_err();
+        assert_eq!(again.downcast_ref::<Problem>().map(|p| p.exit), Some(EXIT_NOT_FOUND));
+        rm(dir.path(), &Parsed::new(&words(&["rm", "team-claude-t1", "--workspace", &other.to_string()])).unwrap(), ws).unwrap();
+        assert!(store.get(&hc::secret_id("team-claude-t1")).unwrap().is_none(), "the last workspace's rm deletes the value");
     }
 }

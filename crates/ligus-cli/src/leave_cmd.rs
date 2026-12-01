@@ -11,18 +11,8 @@ use crate::checks::{Check, Report};
 use crate::problem::{Problem, EXIT_HUMAN, EXIT_REFUSED};
 use crate::{uuid_of_room, Config};
 
-fn problem(
-    exit: i32,
-    code: &'static str,
-    message: impl Into<String>,
-    fix: Option<&str>,
-) -> anyhow::Error {
-    anyhow::Error::new(Problem {
-        exit,
-        code,
-        message: message.into(),
-        fix: fix.map(str::to_string),
-    })
+fn problem(exit: i32, code: &'static str, message: impl Into<String>, fix: Option<&str>) -> anyhow::Error {
+    anyhow::Error::new(Problem { exit, code, message: message.into(), fix: fix.map(str::to_string) })
 }
 
 fn print(report: &Report, code: i32, json: bool, extra: serde_json::Value, text: &str) {
@@ -44,10 +34,7 @@ fn removes(rules: u32) -> bool {
 
 /// The one line `ligus serve leave` shows before it acts, on `rules`.
 pub fn consequence(rules: u32, workspace: &str) -> String {
-    format!(
-        "This box leaves {workspace}. {} {NOT_REVOKING}",
-        leave_consequence(rules, workspace)
-    )
+    format!("This box leaves {workspace}. {} {NOT_REVOKING}", leave_consequence(rules, workspace))
 }
 
 /// `ligus serve leave [--yes] [--json]`.
@@ -55,9 +42,7 @@ pub async fn cmd_serve_leave(cfg: &Config, yes: bool, json: bool) -> Result<()> 
     let _ = crate::sync_once(cfg).await;
     let mut svc = crate::open_service(cfg)?;
     let ws = uuid_of_room(&cfg.room);
-    let rules = svc
-        .leave_rules(ws)
-        .map_err(|e| problem(crate::problem::EXIT_ERROR, "leave", e.to_string(), None))?;
+    let rules = svc.leave_rules(ws).map_err(|e| problem(crate::problem::EXIT_ERROR, "leave", e.to_string(), None))?;
     let line = consequence(rules, &cfg.room);
     match svc.leave_check(ws).map_err(|e| problem(crate::problem::EXIT_ERROR, "leave", e.to_string(), None))? {
         LeaveCheck::AlreadyLeft if removes(rules) => {
@@ -87,38 +72,18 @@ pub async fn cmd_serve_leave(cfg: &Config, yes: bool, json: bool) -> Result<()> 
         LeaveCheck::Ready => {}
     }
     if !yes {
-        return Err(problem(
-            EXIT_HUMAN,
-            "confirm",
-            line,
-            Some("run again with --yes to leave"),
-        ));
+        return Err(problem(EXIT_HUMAN, "confirm", line, Some("run again with --yes to leave")));
     }
-    svc.leave_workspace(ws).map_err(|e| {
-        problem(
-            EXIT_REFUSED,
-            "refused",
-            format!("couldn't leave: {e}"),
-            None,
-        )
-    })?;
+    svc.leave_workspace(ws).map_err(|e| problem(EXIT_REFUSED, "refused", format!("couldn't leave: {e}"), None))?;
     drop(svc);
     let pushed = crate::sync_once(cfg).await.is_ok();
     let said = leave_consequence(rules, &cfg.room);
     let mut r = Report::new("serve leave");
     r.add(Check::ok("leave.done", "left", said.clone()));
     if pushed {
-        r.add(Check::ok(
-            "leave.synced",
-            "synced",
-            "the leave reached the relay",
-        ));
+        r.add(Check::ok("leave.synced", "synced", "the leave reached the relay"));
     } else {
-        r.add(Check::warn(
-            "leave.synced",
-            "not synced yet",
-            "the leave is written here and goes out on the next sync",
-        ));
+        r.add(Check::warn("leave.synced", "not synced yet", "the leave is written here and goes out on the next sync"));
     }
     r.add(Check::warn("leave.keys", "keys kept", NOT_REVOKING));
     r.next("stop the box (deploy/local/ligus-local stop, or your service manager)");
@@ -127,19 +92,11 @@ pub async fn cmd_serve_leave(cfg: &Config, yes: bool, json: bool) -> Result<()> 
         r.next("to rejoin: ligus admit request (an Admin approves)");
         "Next: stop the box. To rejoin: ligus admit request (an Admin approves)."
     } else {
-        r.next(
-            "an Admin removes it from People and rotates the workspace key to cut what it holds",
-        );
+        r.next("an Admin removes it from People and rotates the workspace key to cut what it holds");
         "Next: stop the box, then ask an Admin to remove it from People."
     };
     let text = format!("Left {}. {said}\n{NOT_REVOKING}\n{next}\n", cfg.room);
-    print(
-        &r,
-        0,
-        json,
-        serde_json::json!({ "left": true, "changed": true, "synced": pushed }),
-        &text,
-    );
+    print(&r, 0, json, serde_json::json!({ "left": true, "changed": true, "synced": pushed }), &text);
     Ok(())
 }
 
@@ -153,9 +110,6 @@ mod tests {
         assert!(r4.starts_with("This box leaves home. You'll be removed from home, and this device stops syncing it."), "{r4}");
         assert!(!r4.contains("until an Admin removes"), "{r4}");
         let r3 = consequence(ligus_core::authz::RULES_V3, "home");
-        assert!(
-            r3.contains("asked to leave until an Admin removes you"),
-            "{r3}"
-        );
+        assert!(r3.contains("asked to leave until an Admin removes you"), "{r3}");
     }
 }

@@ -25,8 +25,7 @@ use ligus_core::authz::PRESENCE_REQUIRED;
 use ligus_core::presence::PresenceAssertion;
 use ligus_core::SessionEventEnvelope;
 use ligus_runtime::approval_mailbox::{
-    self as am, MailboxClient, MailboxError, PresenceAsk, PresenceOutcome, PresencePendingStore,
-    PresenceRequester, RequesterError, Signer,
+    self as am, MailboxClient, MailboxError, PresenceAsk, PresenceOutcome, PresencePendingStore, PresenceRequester, RequesterError, Signer,
 };
 use ligus_runtime::chat_service::{PresenceProvider, PresenceRequest};
 use ligus_runtime::secret_store::StoreKeyVault;
@@ -46,11 +45,7 @@ pub enum HandoffEnd {
     /// Confirmed on the desktop; the write went ahead.
     Approved,
     /// Posted with `--no-wait`: finish with `ligus handoff wait <rid>`.
-    Pending {
-        rid: String,
-        code: String,
-        summary: String,
-    },
+    Pending { rid: String, code: String, summary: String },
     /// No one confirmed within `--timeout` (the request was cancelled).
     TimedOut,
     /// The relay has no approval mailbox, or the change is too large for it:
@@ -101,22 +96,12 @@ fn client(relay: &str, token: Option<String>) -> MailboxClient {
 impl HandoffPresence {
     /// The hand-off for `cfg`'s workspace, or `None` when it can't run here
     /// (no relay, no key, no account): the flow then keeps today's answer.
-    pub fn for_service(
-        cfg: &Config,
-        svc: &ligus_runtime::ChatService,
-        label: &str,
-        timeout: Option<Duration>,
-    ) -> Option<(Self, Arc<Mutex<Option<HandoffEnd>>>)> {
+    pub fn for_service(cfg: &Config, svc: &ligus_runtime::ChatService, label: &str, timeout: Option<Duration>) -> Option<(Self, Arc<Mutex<Option<HandoffEnd>>>)> {
         let ws = uuid_of_room(&cfg.room);
-        let relay = cfg
-            .relay_url
-            .clone()
-            .filter(|r| crate::usable_relay_url(r))?;
+        let relay = cfg.relay_url.clone().filter(|r| crate::usable_relay_url(r))?;
         svc.author().account_id?;
         let founder_pin = svc.founder_pin_hex(ws).ok().flatten()?;
-        let epochs = svc
-            .approval_epoch_keys(ws, &crate::key_source(cfg).ok()?)
-            .ok()?;
+        let epochs = svc.approval_epoch_keys(ws, &crate::key_source(cfg).ok()?).ok()?;
         if epochs.is_empty() {
             return None;
         }
@@ -124,25 +109,8 @@ impl HandoffPresence {
         let ids = IdentityStore::new(&cfg.data_dir, StoreKeyVault::for_data_dir(&cfg.data_dir));
         let device_seed = ids.device_keypair(svc.device_id()).ok()?.seed_bytes();
         let end = Arc::new(Mutex::new(None));
-        let ctx = Ctx {
-            data_dir: cfg.data_dir.clone(),
-            ws,
-            relay,
-            token: cfg.token.clone(),
-            founder_pin,
-            epochs,
-            mine,
-            device_seed,
-            label: label.to_string(),
-        };
-        Some((
-            Self {
-                ctx,
-                timeout,
-                end: end.clone(),
-            },
-            end,
-        ))
+        let ctx = Ctx { data_dir: cfg.data_dir.clone(), ws, relay, token: cfg.token.clone(), founder_pin, epochs, mine, device_seed, label: label.to_string() };
+        Some((Self { ctx, timeout, end: end.clone() }, end))
     }
 
     fn finish(&self, end: HandoffEnd) {
@@ -155,24 +123,13 @@ impl PresenceProvider for HandoffPresence {
         Err(PRESENCE_REQUIRED.into())
     }
 
-    fn assert_draft(
-        &self,
-        req: &PresenceRequest,
-        draft: &SessionEventEnvelope,
-    ) -> std::result::Result<PresenceAssertion, String> {
+    fn assert_draft(&self, req: &PresenceRequest, draft: &SessionEventEnvelope) -> std::result::Result<PresenceAssertion, String> {
         let ctx = self.ctx.clone();
         let draft = draft.clone();
         let summary = req.summary.clone();
         let timeout = self.timeout;
-        let out = ligus_runtime::setup::service::block_on(async move {
-            hand_off(ctx, draft, summary, timeout).await
-        });
-        let (end, result) = out.unwrap_or_else(|| {
-            (
-                HandoffEnd::Failed("the hand-off stopped".into()),
-                Err("the hand-off stopped".into()),
-            )
-        });
+        let out = ligus_runtime::setup::service::block_on(async move { hand_off(ctx, draft, summary, timeout).await });
+        let (end, result) = out.unwrap_or_else(|| (HandoffEnd::Failed("the hand-off stopped".into()), Err("the hand-off stopped".into())));
         self.finish(end);
         result
     }
@@ -193,51 +150,25 @@ async fn hand_off(
     let address = match am::current_address(&client, ctx.ws, &ctx.founder_pin, &ctx.epochs).await {
         Ok(a) => a,
         Err(MailboxError::NoRoutes) => {
-            return (
-                HandoffEnd::Unavailable("this relay has no approval mailbox".into()),
-                Err(unavailable("this relay has no approval mailbox")),
-            )
+            return (HandoffEnd::Unavailable("this relay has no approval mailbox".into()), Err(unavailable("this relay has no approval mailbox")))
         }
-        Err(e) => {
-            return (
-                HandoffEnd::Failed(e.to_string()),
-                Err(format!(
-                    "couldn't reach your desktop or phone through the relay: {e}"
-                )),
-            )
-        }
+        Err(e) => return (HandoffEnd::Failed(e.to_string()), Err(format!("couldn't reach your desktop or phone through the relay: {e}"))),
     };
     let signer = device_signer(&ctx.device_seed);
     let ask = match PresenceAsk::new(&ctx.label, &signer.public_key(), &draft) {
         Ok(a) => a,
-        Err(e) => {
-            return (
-                HandoffEnd::Unavailable(e.to_string()),
-                Err(unavailable(&e.to_string())),
-            )
-        }
+        Err(e) => return (HandoffEnd::Unavailable(e.to_string()), Err(unavailable(&e.to_string()))),
     };
-    let mut req =
-        match PresenceRequester::post(client, &address, signer, ask, &summary, Some(&ctx.data_dir))
-            .await
-        {
-            Ok(r) => r,
-            Err(RequesterError::Mailbox(MailboxError::NoRoutes)) => {
-                return (
-                    HandoffEnd::Unavailable("this relay has no approval mailbox".into()),
-                    Err(unavailable("this relay has no approval mailbox")),
-                )
-            }
-            Err(RequesterError::Mailbox(MailboxError::TooLarge)) => {
-                return (
-                    HandoffEnd::Unavailable("the change is too large to send".into()),
-                    Err(unavailable(
-                        "the change is too large to send to your desktop or phone",
-                    )),
-                )
-            }
-            Err(e) => return (HandoffEnd::Failed(e.to_string()), Err(e.to_string())),
-        };
+    let mut req = match PresenceRequester::post(client, &address, signer, ask, &summary, Some(&ctx.data_dir)).await {
+        Ok(r) => r,
+        Err(RequesterError::Mailbox(MailboxError::NoRoutes)) => {
+            return (HandoffEnd::Unavailable("this relay has no approval mailbox".into()), Err(unavailable("this relay has no approval mailbox")))
+        }
+        Err(RequesterError::Mailbox(MailboxError::TooLarge)) => {
+            return (HandoffEnd::Unavailable("the change is too large to send".into()), Err(unavailable("the change is too large to send to your desktop or phone")))
+        }
+        Err(e) => return (HandoffEnd::Failed(e.to_string()), Err(e.to_string())),
+    };
     let code = req.code().shown.clone();
     eprintln!("Confirm on your desktop or phone: {summary} (code {code})");
     let Some(timeout) = timeout else {
@@ -255,11 +186,7 @@ async fn hand_off(
 }
 
 /// Wait for the answer until `timeout`; cancel on Ctrl-C or the timeout.
-async fn wait(
-    req: &mut PresenceRequester,
-    mine: &HashSet<Uuid>,
-    timeout: Duration,
-) -> (HandoffEnd, std::result::Result<PresenceAssertion, String>) {
+async fn wait(req: &mut PresenceRequester, mine: &HashSet<Uuid>, timeout: Duration) -> (HandoffEnd, std::result::Result<PresenceAssertion, String>) {
     let deadline = Instant::now() + timeout;
     let is_mine = |d: Uuid| mine.contains(&d);
     loop {
@@ -281,22 +208,13 @@ async fn wait(
                 eprintln!("Confirmed on your desktop or phone.");
                 return (HandoffEnd::Approved, Ok(assertion));
             }
-            Ok(Some(PresenceOutcome::Declined { .. }))
-            | Ok(Some(PresenceOutcome::Aborted { .. })) => {
-                return (
-                    HandoffEnd::Declined,
-                    Err("declined on your desktop or phone: nothing was written".into()),
-                )
+            Ok(Some(PresenceOutcome::Declined { .. })) | Ok(Some(PresenceOutcome::Aborted { .. })) => {
+                return (HandoffEnd::Declined, Err("declined on your desktop or phone: nothing was written".into()))
             }
-            Ok(Some(PresenceOutcome::Expired)) => return (
-                HandoffEnd::Expired,
-                Err(format!(
-                    "{PRESENCE_REQUIRED}: the request expired (15 minutes): nothing was written"
-                )),
-            ),
-            Err(RequesterError::Mailbox(m)) if m.retryable() => {
-                tokio::time::sleep(Duration::from_secs(3).min(left)).await
+            Ok(Some(PresenceOutcome::Expired)) => {
+                return (HandoffEnd::Expired, Err(format!("{PRESENCE_REQUIRED}: the request expired (15 minutes): nothing was written")))
             }
+            Err(RequesterError::Mailbox(m)) if m.retryable() => tokio::time::sleep(Duration::from_secs(3).min(left)).await,
             Err(e) => return (HandoffEnd::Failed(e.to_string()), Err(e.to_string())),
         }
     }
@@ -307,9 +225,7 @@ async fn wait(
 /// The name a command's hand-off shows on your desktop or phone (a hint:
 /// the approver prefers this device's name on the log).
 pub fn command_label() -> String {
-    crate::env_opt("LIGUS_HOST_LABEL")
-        .or_else(ligus_runtime::machine_hostname)
-        .unwrap_or_else(|| "this computer".into())
+    crate::env_opt("LIGUS_HOST_LABEL").or_else(ligus_runtime::machine_hostname).unwrap_or_else(|| "this computer".into())
 }
 
 /// What [`install_for_command`] installed.
@@ -327,43 +243,21 @@ impl CmdPresence {
     /// run here (the relay has no approval mailbox, …).
     pub fn explain(&self, err: anyhow::Error, rerun: &str, fallback: &str) -> anyhow::Error {
         let Self::Handoff(end) = self else { return err };
-        let Some(end) = end.lock().unwrap().clone() else {
-            return err;
-        };
+        let Some(end) = end.lock().unwrap().clone() else { return err };
         match end {
             HandoffEnd::Approved | HandoffEnd::Pending { .. } => err,
             HandoffEnd::TimedOut | HandoffEnd::Expired => problem(
                 EXIT_HUMAN,
                 "not_confirmed",
                 "no one confirmed it on your desktop or phone in time: nothing was written",
-                Some(&format!(
-                    "run {rerun} again and confirm on your desktop or phone"
-                )),
+                Some(&format!("run {rerun} again and confirm on your desktop or phone")),
             ),
-            HandoffEnd::Declined => problem(
-                EXIT_ERROR,
-                "declined",
-                "declined on your desktop or phone (Not me): nothing was written",
-                None,
-            ),
-            HandoffEnd::Cancelled => problem(
-                EXIT_ERROR,
-                "cancelled",
-                "cancelled here: nothing was written",
-                None,
-            ),
-            HandoffEnd::Unavailable(why) => problem(
-                EXIT_HUMAN,
-                "presence_needed",
-                format!("this needs your passkey, and {why}"),
-                Some(fallback),
-            ),
-            HandoffEnd::Failed(why) => problem(
-                EXIT_OFFLINE,
-                "relay",
-                format!("couldn't reach your desktop or phone: {why}"),
-                Some("check the network and the relay, then retry"),
-            ),
+            HandoffEnd::Declined => problem(EXIT_ERROR, "declined", "declined on your desktop or phone (Not me): nothing was written", None),
+            HandoffEnd::Cancelled => problem(EXIT_ERROR, "cancelled", "cancelled here: nothing was written", None),
+            HandoffEnd::Unavailable(why) => problem(EXIT_HUMAN, "presence_needed", format!("this needs your passkey, and {why}"), Some(fallback)),
+            HandoffEnd::Failed(why) => {
+                problem(EXIT_OFFLINE, "relay", format!("couldn't reach your desktop or phone: {why}"), Some("check the network and the relay, then retry"))
+            }
         }
     }
 }
@@ -387,13 +281,8 @@ pub fn install_for_command(
         svc.set_presence_provider(Some(Arc::new(crate::admit::RecoveryPresence(key))));
         return Ok(Some(CmdPresence::Recovery));
     }
-    let Some(timeout) = handoff else {
-        return Ok(None);
-    };
-    let Some((p, end)) = HandoffPresence::for_service(cfg, svc, &command_label(), Some(timeout))
-    else {
-        return Ok(None);
-    };
+    let Some(timeout) = handoff else { return Ok(None) };
+    let Some((p, end)) = HandoffPresence::for_service(cfg, svc, &command_label(), Some(timeout)) else { return Ok(None) };
     svc.set_presence_provider(Some(Arc::new(p)));
     Ok(Some(CmdPresence::Handoff(end)))
 }
@@ -406,27 +295,15 @@ pub fn next_lines(end: &HandoffEnd, rerun: &str) -> Option<Vec<String>> {
             format!("ligus handoff wait {rid}"),
             format!("then run this again: {rerun}"),
         ]),
-        HandoffEnd::TimedOut | HandoffEnd::Expired => Some(vec![format!(
-            "run this again and confirm on your desktop or phone: {rerun}"
-        )]),
+        HandoffEnd::TimedOut | HandoffEnd::Expired => Some(vec![format!("run this again and confirm on your desktop or phone: {rerun}")]),
         _ => None,
     }
 }
 
 // ---- ligus handoff list|wait|cancel ----
 
-fn problem(
-    exit: i32,
-    code: &'static str,
-    message: impl Into<String>,
-    fix: Option<&str>,
-) -> anyhow::Error {
-    anyhow::Error::new(Problem {
-        exit,
-        code,
-        message: message.into(),
-        fix: fix.map(str::to_string),
-    })
+fn problem(exit: i32, code: &'static str, message: impl Into<String>, fix: Option<&str>) -> anyhow::Error {
+    anyhow::Error::new(Problem { exit, code, message: message.into(), fix: fix.map(str::to_string) })
 }
 
 fn print(r: &Report, json: bool, result: serde_json::Value, text: &str) {
@@ -447,14 +324,7 @@ pub fn cmd_list(cfg: &Config, json: bool) -> Result<()> {
     let mut r = Report::new("handoff list");
     let mut text = String::new();
     for e in &live {
-        r.add(
-            Check::warn(
-                "handoff.pending",
-                "waiting for your desktop or phone",
-                format!("{} (code {})", e.summary, e.code),
-            )
-            .fix(format!("ligus handoff wait {}", e.rid)),
-        );
+        r.add(Check::warn("handoff.pending", "waiting for your desktop or phone", format!("{} (code {})", e.summary, e.code)).fix(format!("ligus handoff wait {}", e.rid)));
         text.push_str(&format!("{}  code {}  {}\n", e.rid, e.code, e.summary));
     }
     if live.is_empty() {
@@ -468,64 +338,32 @@ pub fn cmd_list(cfg: &Config, json: bool) -> Result<()> {
 fn pick(cfg: &Config, rid: Option<&str>) -> Result<am::PresencePending> {
     let live = PresencePendingStore::new(&cfg.data_dir).live(ligus_core::flow::now_ms())?;
     match rid {
-        Some(id) => live
-            .into_iter()
-            .find(|e| e.rid == id.trim())
-            .ok_or_else(|| {
-                problem(
-                    EXIT_NOT_FOUND,
-                    "no_handoff",
-                    "no hand-off with that id is waiting here (it expires after 15 minutes)",
-                    Some("ligus handoff list"),
-                )
-            }),
+        Some(id) => live.into_iter().find(|e| e.rid == id.trim()).ok_or_else(|| {
+            problem(EXIT_NOT_FOUND, "no_handoff", "no hand-off with that id is waiting here (it expires after 15 minutes)", Some("ligus handoff list"))
+        }),
         None => match live.len() {
             1 => Ok(live.into_iter().next().expect("one")),
-            0 => Err(problem(
-                EXIT_NOT_FOUND,
-                "no_handoff",
-                "no hand-off is waiting here",
-                None,
-            )),
-            _ => Err(crate::help::usage_error(
-                "several hand-offs are waiting: name one (ligus handoff list)",
-            )),
+            0 => Err(problem(EXIT_NOT_FOUND, "no_handoff", "no hand-off is waiting here", None)),
+            _ => Err(crate::help::usage_error("several hand-offs are waiting: name one (ligus handoff list)")),
         },
     }
 }
 
-fn resume(
-    cfg: &Config,
-    e: &am::PresencePending,
-) -> Result<(ligus_runtime::ChatService, PresenceRequester, HashSet<Uuid>)> {
+fn resume(cfg: &Config, e: &am::PresencePending) -> Result<(ligus_runtime::ChatService, PresenceRequester, HashSet<Uuid>)> {
     let svc = crate::open_service(cfg)?;
     let ids = IdentityStore::new(&cfg.data_dir, StoreKeyVault::for_data_dir(&cfg.data_dir));
     let signer = Signer::Ed25519(ids.device_keypair(svc.device_id())?);
-    let req = PresenceRequester::resume(
-        client(&e.relay, cfg.token.clone()),
-        e,
-        signer,
-        Some(&cfg.data_dir),
-    )
-    .map_err(|err| anyhow::anyhow!(err.to_string()))?;
+    let req = PresenceRequester::resume(client(&e.relay, cfg.token.clone()), e, signer, Some(&cfg.data_dir)).map_err(|err| anyhow::anyhow!(err.to_string()))?;
     let mine = svc.my_device_ids(e.workspace_id)?.into_iter().collect();
     Ok((svc, req, mine))
 }
 
 /// `ligus handoff wait [<id>] [--timeout 10m] [--json]`: wait for your
 /// desktop, then write the change with its passkey confirmation.
-pub async fn cmd_wait(
-    cfg: &Config,
-    rid: Option<&str>,
-    timeout: Duration,
-    json: bool,
-) -> Result<()> {
+pub async fn cmd_wait(cfg: &Config, rid: Option<&str>, timeout: Duration, json: bool) -> Result<()> {
     let e = pick(cfg, rid)?;
     let (mut svc, mut req, mine) = resume(cfg, &e)?;
-    eprintln!(
-        "Confirm on your desktop or phone: {} (code {})",
-        e.summary, e.code
-    );
+    eprintln!("Confirm on your desktop or phone: {} (code {})", e.summary, e.code);
     eprintln!("Waiting for your desktop or phone (Ctrl-C cancels)…");
     let (end, result) = wait(&mut req, &mine, timeout).await;
     let _ = req.settle().await;
@@ -533,48 +371,19 @@ pub async fn cmd_wait(
     let assertion = match (end, result) {
         (HandoffEnd::Approved, Ok(a)) => a,
         (HandoffEnd::TimedOut, Err(m)) | (HandoffEnd::Expired, Err(m)) => {
-            return Err(problem(
-                EXIT_HUMAN,
-                "not_confirmed",
-                m.replace(&format!("{PRESENCE_REQUIRED}: "), ""),
-                Some("run the command again and confirm on your desktop or phone"),
-            ))
+            return Err(problem(EXIT_HUMAN, "not_confirmed", m.replace(&format!("{PRESENCE_REQUIRED}: "), ""), Some("run the command again and confirm on your desktop or phone")))
         }
-        (HandoffEnd::Failed(m), _) => {
-            return Err(problem(
-                EXIT_OFFLINE,
-                "relay",
-                m,
-                Some("check the network and the relay, then retry"),
-            ))
-        }
+        (HandoffEnd::Failed(m), _) => return Err(problem(EXIT_OFFLINE, "relay", m, Some("check the network and the relay, then retry"))),
         (_, Err(m)) => return Err(problem(EXIT_ERROR, "declined", m, None)),
         (_, Ok(_)) => unreachable!("only an approval carries an assertion"),
     };
     let draft = svc.presence_draft_of(req.draft().clone())?;
     let env = svc.commit_presence(draft, assertion).map_err(|err| {
-        problem(
-            EXIT_ERROR,
-            "not_written",
-            format!("confirmed, but it couldn't be written: {err}"),
-            Some("run the command again (it drafts the change anew)"),
-        )
+        problem(EXIT_ERROR, "not_written", format!("confirmed, but it couldn't be written: {err}"), Some("run the command again (it drafts the change anew)"))
     })?;
-    r.add(Check::ok(
-        "handoff.written",
-        "written",
-        format!("{} (event {})", e.summary, env.event_id),
-    ));
+    r.add(Check::ok("handoff.written", "written", format!("{} (event {})", e.summary, env.event_id)));
     r.next("run the command that asked again: it skips what is done");
-    print(
-        &r,
-        json,
-        serde_json::json!({ "id": e.rid, "eventId": env.event_id, "summary": e.summary }),
-        &format!(
-            "Confirmed on your desktop or phone and written: {}\n",
-            e.summary
-        ),
-    );
+    print(&r, json, serde_json::json!({ "id": e.rid, "eventId": env.event_id, "summary": e.summary }), &format!("Confirmed on your desktop or phone and written: {}\n", e.summary));
     Ok(())
 }
 
@@ -583,20 +392,9 @@ pub async fn cmd_cancel(cfg: &Config, rid: Option<&str>, json: bool) -> Result<(
     let e = pick(cfg, rid)?;
     let (_svc, mut req, _) = resume(cfg, &e)?;
     let _ = req.cancel().await;
-    req.settle()
-        .await
-        .map_err(|err| anyhow::anyhow!(err.to_string()))?;
+    req.settle().await.map_err(|err| anyhow::anyhow!(err.to_string()))?;
     let mut r = Report::new("handoff cancel");
-    r.add(Check::ok(
-        "handoff.cancelled",
-        "cancelled",
-        e.summary.clone(),
-    ));
-    print(
-        &r,
-        json,
-        serde_json::json!({ "id": e.rid }),
-        &format!("Cancelled: {}\n", e.summary),
-    );
+    r.add(Check::ok("handoff.cancelled", "cancelled", e.summary.clone()));
+    print(&r, json, serde_json::json!({ "id": e.rid }), &format!("Cancelled: {}\n", e.summary));
     Ok(())
 }

@@ -18,10 +18,7 @@ use crate::{open_service, sync_once};
 struct Counting(ligus_core::presence::RecoveryKey, Arc<AtomicUsize>);
 
 impl PresenceProvider for Counting {
-    fn assert(
-        &self,
-        req: &PresenceRequest,
-    ) -> Result<ligus_core::presence::PresenceAssertion, String> {
+    fn assert(&self, req: &PresenceRequest) -> Result<ligus_core::presence::PresenceAssertion, String> {
         self.1.fetch_add(1, Ordering::SeqCst);
         Ok(self.0.assert(&req.challenge))
     }
@@ -29,12 +26,7 @@ impl PresenceProvider for Counting {
 
 fn upserts(cfg: &crate::Config, ws: uuid::Uuid) -> usize {
     let svc = open_service(cfg).unwrap();
-    svc.store()
-        .list(workspace_config_session_id(ws))
-        .unwrap()
-        .iter()
-        .filter(|e| matches!(e.payload, SessionEvent::AgentUpserted { .. }))
-        .count()
+    svc.store().list(workspace_config_session_id(ws)).unwrap().iter().filter(|e| matches!(e.payload, SessionEvent::AgentUpserted { .. })).count()
 }
 
 /// On rules 4 (a workspace this build founds), `ligus agents set scout
@@ -46,67 +38,29 @@ async fn change_model_on_rules4_is_one_event_without_a_passkey() {
     let ws = w.ws;
     let acct = {
         let mut svc = open_service(&w.desk).unwrap();
-        assert_eq!(
-            svc.workspace_config(ws)
-                .unwrap()
-                .unwrap()
-                .session()
-                .authz
-                .rules,
-            ligus_core::authz::RULES_V4
-        );
-        let run = AgentRun {
-            harness: "claudeCode".into(),
-            source: "claude-code".into(),
-            model: "opus".into(),
-            resolved: None,
-        };
+        assert_eq!(svc.workspace_config(ws).unwrap().unwrap().session().authz.rules, ligus_core::authz::RULES_V4);
+        let run = AgentRun { harness: "claudeCode".into(), source: "claude-code".into(), model: "opus".into(), resolved: None };
         let mut a = WorkspaceAgent::new("scout", legacy_id(&run));
         a.owner_actor_id = svc.author().id.clone();
         a.run = Some(run);
-        svc.add_agent(workspace_config_session_id(ws), ws, a)
-            .unwrap();
+        svc.add_agent(workspace_config_session_id(ws), ws, a).unwrap();
         svc.author().account_id.unwrap()
     };
     let asked = Arc::new(AtomicUsize::new(0));
     let mut ops = CliOps::open(&w.desk).unwrap();
-    ops.set_presence(Arc::new(Counting(
-        ligus_core::testkit::test_recovery_key(acct),
-        asked.clone(),
-    )));
+    ops.set_presence(Arc::new(Counting(ligus_core::testkit::test_recovery_key(acct), asked.clone())));
     let i = Inputs::new().with("agent", "scout").with("model", "sonnet");
     let form = setup::form(FlowId::Agent, &ops, &i);
-    assert_eq!(
-        (form.action.as_deref(), form.confirmations),
-        (Some("Change model"), 0)
-    );
+    assert_eq!((form.action.as_deref(), form.confirmations), (Some("Change model"), 0));
     let before = upserts(&w.desk, ws);
-    let out = setup::run(
-        FlowId::Agent,
-        &mut ops,
-        &i,
-        &Secrets::new(),
-        &RunOpts::default(),
-    );
+    let out = setup::run(FlowId::Agent, &mut ops, &i, &Secrets::new(), &RunOpts::default());
     assert_eq!(out.exit, 0, "{}", out.to_json(false));
-    assert_eq!(
-        (upserts(&w.desk, ws) - before, asked.load(Ordering::SeqCst)),
-        (1, 0),
-        "one event, no passkey"
-    );
+    assert_eq!((upserts(&w.desk, ws) - before, asked.load(Ordering::SeqCst)), (1, 0), "one event, no passkey");
     drop(ops);
     sync_once(&w.desk).await.unwrap();
     sync_once(&lap).await.unwrap();
     let svc = open_service(&lap).unwrap();
-    let a = svc
-        .workspace_config(ws)
-        .unwrap()
-        .unwrap()
-        .agents()
-        .iter()
-        .find(|a| a.name == "scout")
-        .cloned()
-        .expect("on the laptop's fold");
+    let a = svc.workspace_config(ws).unwrap().unwrap().agents().iter().find(|a| a.name == "scout").cloned().expect("on the laptop's fold");
     assert_eq!(a.run.map(|r| r.model), Some("sonnet".to_string()));
 
     // `ligus workspace rules` on rules 4: nothing to upgrade (it reads the
@@ -114,16 +68,9 @@ async fn change_model_on_rules4_is_one_event_without_a_passkey() {
     let desk = w.desk.clone();
     tokio::task::spawn_blocking(move || {
         crate::rules_cmd::cmd(&desk, &["rules".into()]).unwrap();
-        crate::rules_cmd::cmd(
-            &desk,
-            &["rules".into(), "upgrade".into(), "--dry-run".into()],
-        )
-        .unwrap();
+        crate::rules_cmd::cmd(&desk, &["rules".into(), "upgrade".into(), "--dry-run".into()]).unwrap();
         let svc = open_service(&desk).unwrap();
-        assert_eq!(
-            svc.rules4_report(ws).unwrap().rules,
-            ligus_core::authz::RULES_V4
-        );
+        assert_eq!(svc.rules4_report(ws).unwrap().rules, ligus_core::authz::RULES_V4);
     })
     .await
     .unwrap();
