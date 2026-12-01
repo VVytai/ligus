@@ -4,19 +4,6 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
-## Unreleased
-
-### Fixed
-
-- **An agent on your other device that doesn't pick a turn up now says so.**
-  When you message an agent placed on another of your devices (for example
-  `lt` on your laptop) and that device is online but hasn't taken the turn
-  after about half a minute, the line under your message now reads "@agy runs
-  on lt on MacBook Air, which is online but hasn't picked this up yet", with
-  **Run here this time**. Before, nothing showed. A chat with a recent
-  unanswered message also checks again every few seconds, so the line
-  appears without reopening the chat.
-
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one
