@@ -4,22 +4,6 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
-## 0.6.0
-
-### Added
-
-- **Sync my fork.** When you work through your own fork, Ligus now keeps
-  the fork's default branch on GitHub (or another code host) current with
-  the parent project, like GitHub's Sync fork: on the desktop (**Settings →
-  Repositories**, a fork checkout's menu), with `ligus repos sync-fork
-  <repo>`, and from the phone through your box
-  (`POST /v1/chats/:id/repo/sync-fork`, next to Pull latest). It only
-  fast-forwards: if your fork's branch has commits the parent doesn't, it
-  changes nothing and says so. It pushes only to your fork. A box can also
-  do it on a schedule you set (`ligus repos sync-fork <repo> --every 1d`, or
-  from the phone). See
-  [Keeping your fork current](../../operate/ops/serve-repos.md#keeping-your-fork-current).
-
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one
