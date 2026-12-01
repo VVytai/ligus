@@ -2,8 +2,9 @@
 
 !!! danger "Partly implemented"
     This page describes a design for one self-hosted deployment serving
-    several unrelated organisations (tenants). Relay v0.3.0 implements the
-    relay side of layer 2 (below) as **tenancy**, off by default; the SSO and
+    several unrelated organisations (tenants). The relay implements the
+    relay side of layer 2 (below) as **tenancy** (since v0.3.0, unchanged
+    through v0.5.0), off by default; the SSO and
     SCIM coupling to the Ligus roster (layer 3) is a design. Tenancy is
     logical isolation inside one relay process, not separate infrastructure,
     and the relay operator still sees every tenant's metadata. The
@@ -30,7 +31,7 @@ never holds keys. It stays authoritative in a multi-tenant design; the
 layers below only decide who may reach the relay. See the
 [security model](../security/index.md).
 
-### 2. Relay tokens with tenant and workspace claims (relay v0.3.0)
+### 2. Relay tokens with tenant and workspace claims (relay v0.3.0 and later)
 
 Signed `hrt1` tokens can carry a `workspaces` claim and, from
 [langstroth-auth](ligus-auth.md), a `tid` (tenant) claim. Two relay settings
@@ -66,6 +67,13 @@ use them:
     deployments. The relay repository's `docs/tenancy.md` has the details; the
     Helm chart takes the JSON from a Secret (`tenancy.existingSecret`).
 
+Approval mailboxes and short link codes (relay v0.4 and v0.5, used for
+code-match approval; [Self-hosting a relay](../networking/self-host.md#approval-mailboxes))
+follow tenancy: a mailbox belongs to the tenant that registered it, and
+`LANGSTROTH_RELAY_MAX_MAILBOXES_PER_TENANT` (default 1000) caps each
+tenant's share. They live in the relay process only, like the rest of the
+code-match state.
+
 ### 3. The tenant's SSO and SCIM (design)
 
 The tenant's identity provider decides who is an employee. Token issuance
@@ -79,6 +87,6 @@ only a member's device can rotate a workspace key.
 - How SCIM deprovisioning reaches workspaces with headless devices, which
   can't follow a key rotation today.
 - Whether tenants should get separate relay processes or databases rather
-  than relay v0.3.0's tenant-prefixed storage in one process.
+  than the relay's tenant-prefixed storage in one process.
 - How much metadata (workspace ids, timing, IPs) one tenant's operator may
   see about another's.
