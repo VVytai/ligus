@@ -224,16 +224,9 @@ const VIEWS = {
   ],
   // An agy agent's Runs on: the places it can't run are dimmed, with why.
   "setup-agent-agy": [
-    async (p) => {
-      await palette(p, "Add an agent");
-      await p.waitForTimeout(300);
-      await p.keyboard.press("Enter");
-      await p.waitForTimeout(700);
-      await p.getByRole("dialog").getByText("Google Antigravity CLI", { exact: false }).first().click();
-      await p.waitForTimeout(700);
-    },
-    "",
-    { "setup-agent-agy": [1000, 0, 1440, 900] },
+    async (p) => p.getByRole("button", { name: "Add an agent" }).first().click(),
+    "&agy=1",
+    { "setup-agent-agy": [490, 60, 950, 840] },
   ],
   // An agy agent already placed on a Mac: one quiet line in Agents & tools.
   "tools-agy": [pane("Agents & tools"), "&agy=1", { "tools-agy": [1100, 56, 1440, 520] }],

@@ -38,6 +38,9 @@ const AGY_RUNS_ON = [
   { value: "build-1-id", label: "build-1", hint: "signed in" },
 ];
 
+// ?agy=1: Add an agent starts on agy, for the Runs on screenshot.
+const AGY_DEMO = new URLSearchParams(window.location.search).get("agy") === "1";
+
 function steps(flow: string, inputs: Record<string, string>) {
   switch (flow) {
     case "agent":
@@ -52,6 +55,7 @@ function steps(flow: string, inputs: Record<string, string>) {
               label: "Harness",
               type: "choice",
               required: true,
+              ...(AGY_DEMO ? { default: "antigravity" } : {}),
               help: "The coding CLI or model the agent runs. It must be installed and signed in on this device.",
               options: [
                 { value: "claude-code", label: "Claude Code", hint: "signed in" },
@@ -69,7 +73,7 @@ function steps(flow: string, inputs: Record<string, string>) {
         },
         { id: "name", title: "Name", kind: "input", fields: [{ id: "name", label: "Name", type: "text", required: true, help: "You @mention it by this name." }] },
         { id: "model", title: "Model", kind: "input", fields: [{ id: "model", label: "Model", type: "suggest", required: false, options: models(inputs.harness ?? ""), help: "Leave it empty for the harness's own default." }] },
-        ...(inputs.harness === "antigravity"
+        ...(inputs.harness === "antigravity" || AGY_DEMO
           ? [
               {
                 id: "runs-on",
