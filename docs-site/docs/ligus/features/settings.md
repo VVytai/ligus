@@ -154,13 +154,15 @@ paste it into the **Relay access token** field above.
 
 ## Workspace rules
 
-What every device accepts on this workspace. Below rules 4 the Owner sees
+What every device accepts on this workspace. Below rules 5 the Owner sees
 **Upgrade workspace rules**: the readiness list (devices on Ligus before
-0.5 by name and build, which go read-only there; agents whose host wouldn't
-count; members with no account; model server addresses kept on the
-workspace), **What changes** behind a disclosure, and one button that asks
-for the passkey once and can't be undone. On rules 4, agents that still name
-a runtime are listed with **Pin**. See [Workspace rules](workspace-rules.md).
+0.6 by name and build, which go read-only there; from rules 3, also agents
+whose host wouldn't count, members with no account and model server
+addresses kept on the workspace), **What changes** behind a disclosure, and
+one button that asks for the passkey once and can't be undone. Other members
+see the rules version and that the Owner can upgrade it. On rules 4 and
+later, agents that still name a runtime are listed with **Pin**. See
+[Workspace rules](workspace-rules.md).
 
 ## Schedules
 

@@ -262,5 +262,5 @@ fn agents_set_and_workspace_rules_answer_without_a_workspace() {
     let o = ligus(&b, &["workspace"], None);
     assert_eq!(code(&o), 2);
     let help = ligus(&b, &["workspace", "rules", "--help"], None);
-    assert!(String::from_utf8_lossy(&help.stdout).contains("0.4.1"));
+    assert!(String::from_utf8_lossy(&help.stdout).contains("0.5.0"));
 }

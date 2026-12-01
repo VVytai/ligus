@@ -59,8 +59,11 @@ pub struct PinOfferDto {
 #[serde(rename_all = "camelCase")]
 pub struct Rules4StatusDto {
     rules: u32,
+    /// The newest rules this build enforces (what an upgrade goes to).
+    latest: u32,
     is_owner: bool,
-    /// What the switch changes, one plain line each.
+    /// What switching to `latest` changes, one plain line each (empty: on
+    /// it already).
     changes: Vec<String>,
     /// The readiness list, one plain line each (empty: nothing to say).
     readiness: Vec<String>,
@@ -93,9 +96,10 @@ pub async fn workspace_rules4_status(ligus_app: AppHandle, workspace_id: String)
         let rules4 = report.rules >= ligus_core::authz::RULES_V4;
         Ok(Rules4StatusDto {
             rules: report.rules,
+            latest: report.latest,
             is_owner: report.is_owner,
-            changes: ligus_runtime::chat_service::RULES4_CHANGES.iter().map(|s| s.to_string()).collect(),
-            readiness: if rules4 { Vec::new() } else { report.lines() },
+            changes: ligus_runtime::chat_service::rules_changes(report.rules),
+            readiness: if report.rules >= report.latest { Vec::new() } else { report.lines() },
             old_devices: report.old_devices.iter().map(device_dto).collect(),
             unknown_devices: report.unknown_devices.iter().map(device_dto).collect(),
             endpoint_runtimes: report
@@ -114,7 +118,8 @@ pub async fn workspace_rules4_status(ligus_app: AppHandle, workspace_id: String)
     .await
 }
 
-/// Switch the workspace the view shows to rules 4: the Owner, one passkey.
+/// Switch the workspace the view shows to the newest rules: the Owner, one
+/// passkey.
 #[tauri::command]
 pub async fn workspace_rules_upgrade(app: AppHandle, workspace_id: String) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {

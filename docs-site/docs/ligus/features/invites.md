@@ -132,7 +132,7 @@ Right-click a workspace in the rail and choose **Leave workspace**. One line
 says what happens, and it depends on the workspace's
 [rules](workspace-rules.md):
 
-- **Rules 4** (every workspace made by 0.5, and older ones an Owner
+- **Rules 4 and later** (every workspace made by 0.5 or later, and older ones an Owner
   upgraded): "You'll be removed from *workspace*, and this device stops
   syncing it." You stop being a member straight away (see below).
 - **Rules 3 and older**: "Others see you as asked to leave until an Admin
@@ -161,7 +161,7 @@ A box leaves the same way with `ligus serve leave --yes`
 **Leave workspace** in its palette.
 
 On a workspace on [rules 4](../../operate/security/threat-model.md#rules-4)
-(every workspace made by 0.5, and older ones an Owner switched), leaving is a
+(every workspace made by 0.5 or later, and older ones an Owner switched), leaving is a
 removal: you stop being a member at once, write nothing more there, and the
 next key rotation leaves your devices out. A box that leaves takes its host
 with it, and the agents placed on it wait for someone to place them again.

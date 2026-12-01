@@ -581,6 +581,36 @@ Residual risks:
   On a workspace founded on rules 4 only the founder was a member before
   the switch.
 
+### Workspace rules 5 {#rules-5}
+
+Ligus 0.6 founds every new workspace on rules 5; an existing one moves to it
+when an Owner switches it, with a passkey (from rules 3 or 4, straight to
+5; it never goes back). A build that doesn't know rules 5 (0.5 and earlier)
+opens such a workspace read-only and says to update. Rules 5 keeps every
+rules-4 check and adds one.
+
+| Threat | Mitigation under rules 5 |
+|---|---|
+| A teammate's device posts a reply as a chat's Ligus in someone else's chat, which marks that person's `@ligus` question answered so their own devices never answer it | A chat's Ligus has no agent record: it runs on the devices of the person who started the chat, and "Run here this time" never applies to it. A reply from it (an assistant message with no agent id) counts only when a trusted device of that person signed it, as that person. For a chat a box started while it was its own member, before it was enrolled as its owner's device, the owner's devices count too (the same link that routes its turns). Every device refuses anything else, so the question stays open and the person's own device answers it. |
+| The same reply, stamped with a position before the switch | A reply is judged by the newer of its own position's rules and the rules in force when the question it answers was asked. A question asked under rules 5 can't be answered as of rules 4. |
+
+Residual risks:
+
+- **Chats without a person behind them.** A chat whose creator left or
+  retired, or one a box's own service member started, singles out no one's
+  devices: a reply as its Ligus is judged as before rules 5. In a workspace
+  with more than one person, no device runs such a chat's Ligus.
+- **Older questions.** A question asked before the switch can still be
+  answered as of before it by any member's device, as before; most were
+  answered long ago.
+- **Older builds show it.** A 0.5 device on a rules-5 workspace is
+  read-only, but it still folds by rules 4, so it shows a refused reply
+  until it's updated.
+- **A turn claim isn't a reply.** Any member's device can still claim a
+  turn without answering it. The other devices hand the turn over once the
+  claim goes quiet (25 seconds, or 2 minutes for a holder that's still
+  online), so this delays an answer and doesn't block it.
+
 ### Someone with your phone {#lost-phone}
 
 The phone app holds a credential that lets it act through your box with the

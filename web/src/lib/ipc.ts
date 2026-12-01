@@ -2719,7 +2719,7 @@ export const passkeyRegister = (label: string) => invoke<void>("passkey_register
 export const recoveryKeyCreate = () => invoke<string>("recovery_key_create");
 export const passkeyRemove = (credentialId: string) => invoke<void>("passkey_remove", { workspaceId: shownWorkspace(), credentialId });
 export const workspaceRulesSet = (version: number) => invoke<void>("workspace_rules_set", { workspaceId: shownWorkspace(), version });
-// ── Workspace rules 4 (workspace model v3, 15.2; app/src/rules4_ui.rs) ─────
+// ── Workspace rules (rules 4: workspace model v3, 15.2; rules 5: 0.6; app/src/rules4_ui.rs) ─────
 
 export type DeviceBuildDto = { name: string; person: string; build: string | null };
 export type EndpointRuntimeDto = {
@@ -2732,8 +2732,10 @@ export type EndpointRuntimeDto = {
 export type PinOfferDto = { agentId: string; name: string; label: string; mine: boolean };
 export type Rules4StatusDto = {
   rules: number;
+  /** The newest rules this build enforces: what an upgrade switches to. */
+  latest: number;
   isOwner: boolean;
-  /** What switching to rules 4 changes, one plain line each. */
+  /** What switching to `latest` changes, one plain line each (empty: on it already). */
   changes: string[];
   /** The readiness list, one plain line each (empty: nothing to say). */
   readiness: string[];
@@ -2744,7 +2746,7 @@ export type Rules4StatusDto = {
   pins: PinOfferDto[];
 };
 export const workspaceRules4Status = () => invoke<Rules4StatusDto>("workspace_rules4_status", { workspaceId: shownWorkspace() });
-/** The Owner's switch to rules 4: one passkey, never back. `true` when it switched. */
+/** The Owner's switch to the newest rules: one passkey, never back. `true` when it switched. */
 export const workspaceRulesUpgrade = () => invoke<boolean>("workspace_rules_upgrade", { workspaceId: shownWorkspace() });
 /** Move a runtime's model server address to this computer (rules 4); returns how many agents moved. */
 export const runtimeEndpointMove = (runtimeId: string) => invoke<number>("runtime_endpoint_move", { workspaceId: shownWorkspace(), runtimeId });
