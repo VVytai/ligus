@@ -2637,6 +2637,8 @@ fn message_dto_in(s: &ChatSession, m: &ChatMessage, viewer: Viewer, me: &str) ->
         s.workspace_hosts.iter().find(|x| x.id == h).map(|x| shown(&x.label)).filter(|l| !l.trim().is_empty()).unwrap_or_else(|| format!("host {}", h.get(..8).unwrap_or(h)))
     };
     dto.outcome = ligus_runtime::turn_route::outcome_dto(m, &label);
+    // A failed reply reads as its plain sentence (the footer says Failed).
+    dto.body = ligus_runtime::turn_route::shown_body(m);
     // Shown at when it was posted, never before the message it answers (E1).
     dto.created_at = rfc3339(s.display_at(m));
     if let Some(r) = ligus_runtime::parse_mentions(&m.body, s).you.then(|| ligus_runtime::requester_of(s, m)).flatten() {
