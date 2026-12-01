@@ -6,6 +6,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { TooltipLayer } from "@/components/Tooltip";
 import "@/styles.css";
 import { applyDensity, loadDensity } from "@/lib/density";
+import { installPlainTextFields } from "@/lib/plainText";
 // NOTE: Monaco is intentionally NOT imported here — it's the bulk of the JS
 // bundle. It loads lazily with the Diff view (App.tsx + DiffView.tsx) so the
 // app starts light.
@@ -17,6 +18,8 @@ import { applyDensity, loadDensity } from "@/lib/density";
 // via explicit invalidateQueries after mutations and the sync event.
 // Before first paint, so rows don't jump when the stored density applies.
 applyDensity(loadDensity());
+// No autocorrect, autocapitalize or spell-check underlines in any text field.
+installPlainTextFields(document);
 
 const queryClient = new QueryClient({
   defaultOptions: {

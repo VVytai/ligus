@@ -136,4 +136,8 @@ describe("Set up Ligus", () => {
     }
     expect(rowActionTarget("push").kind).toBe("none");
   });
+
+  it("sends the workspace rules Upgrade to Workspace rules, not Passkeys", () => {
+    expect(rowActionTarget("upgradeRules")).toEqual({ kind: "settings", tab: "rules" });
+  });
 });

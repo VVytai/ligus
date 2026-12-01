@@ -70,6 +70,7 @@ mod notices;
 mod chat_models;
 mod dispatch_outcome;
 mod local_tables_ui;
+mod plain_text;
 /// In-app live test support (see `tests/app_live.rs`); not in release builds.
 #[cfg(feature = "e2e")]
 #[doc(hidden)]
@@ -16998,6 +16999,9 @@ mod startup_tests {
 pub fn run() {
     // reqwest 0.13 / rustls: one process-wide crypto provider (ring).
     ligus_forge::install_tls_provider();
+    // Before any webview exists: no smart quotes, dashes, text replacement
+    // or autocorrect in the app's text fields (macOS).
+    plain_text::turn_off_text_substitutions();
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         // Auto-updater (scaffold): registered but inert until tauri.conf.json's
