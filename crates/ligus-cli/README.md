@@ -13,10 +13,16 @@ spec §12 (D21–D23).
 brew install langstroth-ai/ligus/ligus   # macOS + Linux; tracks releases
 # or the one-line installer (prebuilt binary onto your PATH):
 curl -fsSL https://raw.githubusercontent.com/langstroth-ai/ligus/main/install.sh | sh
+# Windows x64 (PowerShell): ligus.exe into %LOCALAPPDATA%\Programs\ligus\bin, on your PATH
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/langstroth-ai/ligus/main/install.ps1 | iex"
 # or from source:
 cargo build --release -p ligus-cli         # → target/release/ligus
 cargo run -p ligus-cli -- <command>        # run in place
 ```
+
+On Windows, `ligus worker` and `ligus serve` refuse to start (exit 3):
+Windows has no agent sandbox, so agent turns that run local programs are
+refused there. Setup, admin, gateways, secrets and devices commands work.
 
 ## Configuration (environment)
 

@@ -10,8 +10,8 @@ every CLI build (release-cli.yml) and the updater check have succeeded. The
 on THIS release, so a job that "succeeded" without uploading (or uploaded
 elsewhere) cannot get a release published. It fails unless:
 
-  - every CLI target in CLI_TARGETS has ligus-<target> and
-    ligus-<target>.sha256, the .sha256 names that file, and its hash equals
+  - every CLI target in CLI_TARGETS has ligus-<target> (ligus-<target>.zip
+    on Windows) and the same name plus .sha256, the .sha256 names that file, and its hash equals
     the binary's digest as GitHub recorded it (when GitHub reports one),
   - the desktop assets the tap and the updater need are there: the macOS DMG
     the cask bump downloads and latest.json (verify-latest-json.py checks
@@ -38,8 +38,14 @@ CLI_TARGETS = (
     "x86_64-apple-darwin",
     "x86_64-unknown-linux-musl",
     "aarch64-unknown-linux-musl",
+    "x86_64-pc-windows-msvc",
 )
 TAG_RE = re.compile(r"^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)$")
+
+
+def cli_asset(target: str) -> str:
+    """The file release-cli.yml uploads for a target: Windows ships a zip."""
+    return f"ligus-{target}.zip" if "-windows-" in target else f"ligus-{target}"
 
 
 def desktop_assets(version: str) -> list[str]:
@@ -60,7 +66,8 @@ def check(assets: list[dict], sums: dict[str, str], tag: str) -> list[str]:
         if name not in by_name:
             errors.append(f"{name}: missing from the release")
     for t in CLI_TARGETS:
-        binary, sumfile = f"ligus-{t}", f"ligus-{t}.sha256"
+        binary = cli_asset(t)
+        sumfile = f"{binary}.sha256"
         if binary not in by_name:
             errors.append(f"{binary}: missing from the release")
             continue

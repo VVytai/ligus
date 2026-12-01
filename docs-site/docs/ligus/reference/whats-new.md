@@ -4,6 +4,20 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
+## 0.6.0
+
+### Added
+
+- **The `ligus` CLI on Windows.** Releases now ship
+  `ligus-x86_64-pc-windows-msvc.zip` with its `.sha256`, and a PowerShell
+  one-liner installs it: `powershell -ExecutionPolicy Bypass -c "irm
+  https://raw.githubusercontent.com/langstroth-ai/ligus/main/install.ps1 |
+  iex"`. Setup, admin, gateways, secrets and devices commands work, so a
+  Windows desktop has a CLI next to it. Agent turns that run local programs
+  still don't run on Windows (no agent sandbox): `ligus worker` and `ligus
+  serve` refuse to start there and say to run them on a macOS or Linux box.
+  See [Install the CLI](../../operate/concepts/headless-agents.md#install-the-cli).
+
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one
