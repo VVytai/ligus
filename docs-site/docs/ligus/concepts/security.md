@@ -197,7 +197,8 @@ turns refused, where neither is available. The table shows the first.
 - **Egress proxy.** Each turn gets its own HTTP `CONNECT` proxy on
   `127.0.0.1`, with a random credential in the child's `HTTPS_PROXY`. It
   allows exactly the runtime's model endpoints (Claude Code:
-  `api.anthropic.com`, `console.anthropic.com`, `claude.ai`; Codex:
+  `api.anthropic.com`, `platform.claude.com` (where its sign-in token is
+  refreshed), `console.anthropic.com`, `claude.ai`; Codex:
   `api.openai.com`, `chatgpt.com`, `auth.openai.com`; Copilot:
   `api.githubcopilot.com`, `github.com`, `api.github.com`; Antigravity: the
   Google endpoints; an API runtime: its base URL) plus the hosts of the MCP

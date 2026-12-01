@@ -336,6 +336,17 @@ pub fn route_dto(route: &TurnRoute, names: &Names<'_>, run_here: bool, use_claud
     })
 }
 
+/// The text a reader shows for `m`: a failed reply without its stored
+/// "[error] " marker or an older reply's raw "subprocess error: " prefix
+/// (its Failed footer says it failed); anything else as it is.
+pub fn shown_body(m: &ligus_core::ChatMessage) -> String {
+    let failed = m.outcome.as_ref().is_some_and(|o| o.status == ligus_core::outcome::ReplyStatus::Failed);
+    match m.body.strip_prefix("[error] ") {
+        Some(rest) if failed => crate::turn_engine::plain_failure(rest).to_string(),
+        _ => m.body.clone(),
+    }
+}
+
 /// The outcome a reader shows for a finished reply, with its host by label.
 pub fn outcome_dto(m: &ligus_core::ChatMessage, host_label: &dyn Fn(&str) -> String) -> Option<ligus_proto::ReplyOutcomeDto> {
     if m.is_streaming {
@@ -472,6 +483,19 @@ mod tests {
         assert_eq!(w.route(&a, &Here { eligible: true, resolves: Ok(()) }, 0), TurnRoute::RunsHere);
         // Another person's agent on their own devices: queued, never here.
         assert!(matches!(w.route(&a, &away(), 0), TurnRoute::Queued { on, .. } if on.is_empty()));
+    }
+
+    /// A failed reply reads as its plain sentence: no "[error] " marker
+    /// and no raw "subprocess error: " prefix, since the footer says it
+    /// failed. A reply that only quotes the marker is left alone.
+    #[test]
+    fn a_failed_reply_shows_the_plain_sentence() {
+        let mut m = ligus_core::ChatMessage::new(ligus_core::MessageRole::Assistant, "Ligus", "[error] subprocess error: claude exited with exit status 1: OAuth token refresh failed");
+        m.outcome = Some(ligus_core::outcome::ReplyOutcome { status: ligus_core::outcome::ReplyStatus::Failed, ..Default::default() });
+        assert_eq!(shown_body(&m), "claude exited with exit status 1: OAuth token refresh failed");
+        m.outcome = None;
+        assert_eq!(shown_body(&m), m.body, "only a failed reply");
+        assert_eq!(crate::turn_engine::plain_failure("subprocess error: x"), "x");
     }
 
     #[test]

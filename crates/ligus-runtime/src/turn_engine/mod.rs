@@ -315,6 +315,13 @@ pub trait TurnHost: Sync {
     }
 }
 
+/// A failed turn's reason without the error type's raw prefix
+/// ("subprocess error: "): the reply's Failed footer already says it
+/// failed, so the reply reads as the plain sentence.
+pub fn plain_failure(error: &str) -> &str {
+    error.strip_prefix("subprocess error: ").unwrap_or(error)
+}
+
 /// The host's service, locked and pinned for this turn.
 fn locked<H: TurnHost>(host: &H) -> MutexGuard<'_, ChatService> {
     let mut g = host.service().lock().unwrap_or_else(|e| e.into_inner());
@@ -885,10 +892,10 @@ pub async fn run<H: TurnHost>(host: &H, input: TurnInput) -> Result<TurnOutcome,
             }
             tracing::error!(target: "dispatch", error = %msg, "turn failed");
             host.usage_error(rt.provider, &msg);
-            let shown = host.error_text(&msg);
+            let shown = host.error_text(plain_failure(&msg));
             let _ = locked(host).complete_assistant_message_as(chat_id, workspace_id, mid, format!("[error] {shown}"), ligus_core::outcome::ReplyStatus::Failed);
             host.changed();
-            host.phase(mid, Phase::Error, &msg);
+            host.phase(mid, Phase::Error, plain_failure(&msg));
             Err(fail(shown))
         }
     }
