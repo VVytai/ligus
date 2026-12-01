@@ -68,10 +68,19 @@ async function pasteAddress() {
 }
 
 describe("LinkThisDevice", () => {
+  it("sends the name typed for this computer with the request", async () => {
+    render(<LinkThisDevice onBack={vi.fn()} />);
+    await userEvent.type(screen.getByTestId("link-device-name"), "Work laptop");
+    await pasteAddress();
+    expect(ipc.linkRequestStart).toHaveBeenLastCalledWith(ADDRESS, undefined, "Work laptop");
+  });
+
   it("links by matching codes: no name, then the code, then who it links as", async () => {
     const onLinked = vi.fn();
     render(<LinkThisDevice onBack={vi.fn()} onLinked={onLinked} />);
-    expect(screen.queryByPlaceholderText(/name/i)).toBeNull();
+    // Never your name: only this computer's, optional.
+    expect(screen.queryByPlaceholderText(/your name/i)).toBeNull();
+    expect(screen.getByTestId("link-device-name")).toHaveValue("");
     await pasteAddress();
     expect(ipc.linkRequestStart).toHaveBeenCalledWith(ADDRESS);
     await screen.findByTestId("link-waiting");

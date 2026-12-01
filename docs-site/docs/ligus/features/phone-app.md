@@ -83,15 +83,15 @@ itself, through your `ligus serve` box.
 3. The phone asks the box who showed the code and shows one screen:
    **Name this phone**, already filled in, and "Add this phone to *Ana*
    (*role*)'s devices in *workspace*?". iOS doesn't let apps read the name
-   you gave your iPhone, so a phone that would call itself just "iPhone"
-   starts with your first name and the device ("Ana's iPhone"); change it
-   if you like. Check that it is you, then choose **Add** and confirm with
+   you gave your iPhone, so it starts as what it is ("iPhone"), never with
+   your name; change it if you like
+   ([who sees the name](linked-devices.md#device-names)). Check that it is you, then choose **Add** and confirm with
    Face ID (or your passcode). That one confirmation also signs the phone's
    own statement that it is your phone in this workspace (under **Why**):
    the app hands it to the box once it is paired, with no second question.
    The phone then shows its fingerprint (`XXXX-XXXX-XXXX-XXXX-XXXX`, five
    groups of four) and waits.
-4. **On the desktop:** a card says "*Ana's iPhone* wants to be added",
+4. **On the desktop:** a card says "*iPhone* wants to be added",
    "Relayed by *box*", who the phone will act as, and the fingerprint. **Compare the
    fingerprint with the phone's screen**, group by group, and tick "Your
    phone shows the same fingerprint". The phone's name is only what the
@@ -113,8 +113,9 @@ itself, through your `ligus serve` box.
    off, or not available in this build. There is nothing to retry by hand.
 
 **My devices** lists the phone once, under the name it chose (cleaned, as
-every name is). The desktop that adds the phone writes that name to the
-workspace in the same step, so every desktop and box shows it; a phone that
+every name is). The desktop that adds the phone keeps that name, and writes
+it to the workspace in the same step where you show your device names
+([Device names](linked-devices.md#device-names)); a phone that
 chose none is "Phone · added 24 Nov", never a bare id. Its fingerprint is
 under Details. Adding a phone that is already yours again replaces the old
 name rather than adding a second row: the phone says "This phone is already
@@ -278,16 +279,18 @@ pairing on the box (`ligus phones revoke`; see
 
 ### Revoking a phone, and getting it back {#revoked-phone}
 
-Revoking a phone in **My devices** is permanent **for its key**. A phone's
+Revoking a phone in **My devices** (**Revoke everywhere…**: every workspace
+on that desktop where it is yours, one passkey each; see
+[Revoke everywhere](linked-devices.md#revoke-everywhere)) is permanent **for
+its key**. A phone's
 device id is derived from its Secure Enclave key, and that key survives
 deleting and reinstalling the app, so the same phone can't be added again
 until it has a new key. Every box that paired it cuts the pairing.
 
 Before you revoke, check the row: My devices lists each device once, says
 which box a phone is paired with and when it was last seen, and the
-confirmation names it ("This is the iPhone paired with home-server right
-now; it will be signed out of this workspace and can't be added back with
-its current key"). If that is the phone in your hand, you probably don't
+Revoke everywhere sheet names it ("This is the iPhone paired with home-server
+right now (seen 2 min ago). It can't be added back with its current key"). If that is the phone in your hand, you probably don't
 want to revoke it.
 
 To bring a revoked phone back:

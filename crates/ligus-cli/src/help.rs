@@ -209,7 +209,9 @@ pub const COMMANDS: &[Cmd] = &[
                   computer) with your passkey; the desktop shows a grant sealed to this computer (the workspace key \
                   inside, readable only here); you redeem it here. The computer then acts as you without your account \
                   key: votes ask for your passkey, and account changes (devices, phones, passkeys, keys) stay on the \
-                  desktop. One person per data dir. Revoke it from My devices.",
+                  desktop. One person per data dir. Revoke it from My devices (Revoke everywhere), or one of your \
+                  devices from here with `ligus devices revoke`. New devices are named for what they are (\"ligus on \
+                  Mac\"), never after the computer's host name; --label names it.",
         synopsis: &[
             "ligus devices link [--wait 10m] [--json]",
             "ligus devices request --code K7Q-4MX [--relay URL] [--label NAME]",
@@ -218,17 +220,18 @@ pub const COMMANDS: &[Cmd] = &[
             "ligus devices approve <liguslink1:request> | --code-file PATH --fingerprint FP --recovery-words-file PATH [--out PATH]",
             "ligus devices list",
             "ligus devices rename <device-id> <name>",
+            "ligus devices revoke <device-id> [--timeout 10m | --no-wait | --recovery-words-file PATH]",
         ],
         flags: &[JSON],
         conn: true,
-        examples: &["ligus devices link", "ligus devices request --code K7Q-4MX", "ligus devices redeem"],
+        examples: &["ligus devices link", "ligus devices request --code K7Q-4MX", "ligus devices revoke 3c1e0f2a-..."],
         exit: &[
             (3, "no usable relay URL"),
             (4, "a person must act: approve on the desktop, compare a fingerprint, confirm the approving desktop"),
             (6, "refused: a box, a computer already someone else's, lockdown, revoked"),
             (7, "the relay is unreachable, or the desktop's approval hasn't synced yet (retry)"),
         ],
-        see_also: &["ligus devices link", "ligus devices request", "ligus devices redeem", "ligus devices approve", "ligus devices list", "desktop: Settings > Profile > My devices > Add a computer"],
+        see_also: &["ligus devices link", "ligus devices request", "ligus devices redeem", "ligus devices approve", "ligus devices list", "ligus devices revoke", "desktop: Settings > Profile > My devices > Add a computer"],
         ..D
     },
     Cmd {
@@ -260,7 +263,7 @@ pub const COMMANDS: &[Cmd] = &[
             "ligus devices request --code K7Q-4MX [--relay URL] [--label NAME] [--wait 15m] [--new-device] [--json]",
         ],
         flags: &[
-            f("--label NAME", "ligus on <host name>", "the label your desktop shows"),
+            f("--label NAME", "ligus on Mac (Linux box, Windows PC): never the host name", "this computer's name: kept on your devices, and on the workspace's log only where you show your device names"),
             f("--new-device", "off (on when this data dir was connected)", "ask with a new device key"),
             f("--copy", "off", "copy the request to the clipboard instead of printing it"),
             f("--to ligusaddr1:…", "none (print the request to paste)", "send the request to the workspace's approval address (code match): it reaches your desktop's Inbox"),
@@ -318,13 +321,48 @@ pub const COMMANDS: &[Cmd] = &[
         ..D
     },
     Cmd {
+        name: "devices revoke",
+        group: G_START,
+        summary: "revoke one of your devices in this workspace (your desktop finishes the others)",
+        purpose: "Revoke one of your devices (a lost phone, a computer you gave away) in this data dir's workspace: \
+                  every member stops accepting its events, and every box there cuts its pairings, push and sessions. It \
+                  takes your passkey, handed off to your desktop or phone (it waits up to --timeout; --no-wait exits 4 \
+                  with the hand-off to finish), or your recovery key (--recovery-words-file, in your own terminal). It \
+                  syncs before and after: members refuse the device once they have the revocation, so exit 7 means it \
+                  is written here but not on the relay yet (run `ligus sync`). A data dir holds one workspace, so the \
+                  device may still be active in your others: your desktop's My devices shows where, and Revoke \
+                  everywhere finishes it with one passkey per workspace. A revoked device keeps what it already read; \
+                  rotate the workspace key from the desktop to cut that too. --json prints one report whose result has \
+                  deviceId and workspaces[] ({workspace, state: revoked | alreadyRevoked | waiting}).",
+        synopsis: &["ligus devices revoke <device-id> [--timeout 10m | --no-wait | --recovery-words-file PATH] [--json]"],
+        flags: &[
+            f("--timeout DUR", "10m", "how long to wait for your desktop or phone to confirm with your passkey"),
+            f("--no-wait", "off", "hand off and exit 4; finish with `ligus handoff wait`, then run this again"),
+            f("--recovery-words-file PATH", "none", "confirm with your recovery key instead (owner-only file)"),
+            JSON,
+        ],
+        conn: true,
+        examples: &["ligus devices list --json", "ligus devices revoke 3c1e0f2a-...", "ligus devices revoke 3c1e0f2a-... --recovery-words-file ~/recovery.txt"],
+        exit: &[
+            (2, "no device id, or not a device id"),
+            (4, "your passkey is needed: confirm on your desktop or phone, or pass --recovery-words-file"),
+            (5, "not one of your devices in this workspace"),
+            (6, "refused: this computer itself, a box, or the workspace's rules"),
+            (7, "revoked here, not on the relay yet: run `ligus sync`"),
+        ],
+        see_also: &["ligus devices list", "ligus sync", "ligus handoff wait", "desktop: Settings > Profile > My devices > Revoke everywhere"],
+        ..D
+    },
+    Cmd {
         name: "devices rename",
         group: G_START,
-        summary: "give one of your devices (or this one) a name every member sees",
-        purpose: "Set the synced name of one of your devices in this workspace: this computer, or another device of \
-                  yours (from a computer that holds your account key; a linked computer renames only itself). Every \
-                  member's My devices and People show it. An empty name clears it. `ligus devices list --json` lists the \
-                  device ids.",
+        summary: "name one of your devices (or this one)",
+        purpose: "Name one of your devices in this workspace: this computer, or another device of yours (from a \
+                  computer that holds your account key; a linked computer renames only itself). The name is kept on \
+                  this computer, and goes on the workspace's log only where you show your device names (on while \
+                  you're the workspace's only person, off once anyone else is in it; the desktop's Settings > Profile > \
+                  Privacy switches it per workspace). Where it's off, other members see \"one of <you>'s devices\". An \
+                  empty name clears it. `ligus devices list --json` lists the device ids.",
         synopsis: &["ligus devices rename <device-id> <name> [--json]", "ligus devices rename this <name> [--json]"],
         flags: &[JSON],
         conn: true,

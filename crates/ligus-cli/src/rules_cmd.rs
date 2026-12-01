@@ -3,7 +3,8 @@
 //!
 //! * `ligus workspace rules [--json]` prints the version and, below rules 4,
 //!   what the switch changes and the readiness list: devices on a build
-//!   below 0.5 by name and build (they go read-only), devices that haven't
+//!   below 0.5 and their build (they go read-only; your own devices and
+//!   boxes by name, another person's counted: "2 of Ben's devices"), devices that haven't
 //!   said which build they run, agents whose placement wouldn't resolve,
 //!   host records not signed by their device, accountless members and model
 //!   server addresses on the log.
@@ -18,7 +19,7 @@ use crate::problem::{Problem, EXIT_HUMAN, EXIT_REFUSED};
 use crate::{help, Config};
 
 fn report_json(r: &ligus_runtime::chat_service::Rules4Report) -> serde_json::Value {
-    let dev = |d: &ligus_runtime::chat_service::DeviceBuild| serde_json::json!({ "device": d.device_id, "name": d.name, "person": d.person, "build": d.build });
+    let dev = |d: &ligus_runtime::chat_service::DeviceBuild| serde_json::json!({ "device": d.device_id, "name": d.name, "person": d.person, "build": d.build, "named": d.named });
     serde_json::json!({
         "rules": r.rules,
         "isOwner": r.is_owner,
@@ -132,11 +133,11 @@ fn upgrade(cfg: &Config, svc: &mut ligus_runtime::ChatService, ws: uuid::Uuid, r
     match svc.upgrade_workspace_rules(ws) {
         Ok(_) => {
             if json {
-                println!("{}", serde_json::json!({ "rules": ligus_core::authz::RULES_V4, "changed": true, "readOnly": report.old_devices.iter().map(|d| d.name.clone()).collect::<Vec<_>>() }));
+                println!("{}", serde_json::json!({ "rules": ligus_core::authz::RULES_V4, "changed": true, "readOnly": report.read_only_names() }));
             } else {
                 println!("done: this workspace is on rules 4. Share it with `ligus sync`.");
-                for d in &report.old_devices {
-                    println!("  {} is read-only here until it's updated to 0.5", d.name);
+                for name in report.read_only_names() {
+                    println!("  {name}: read-only here until updated to 0.5");
                 }
             }
             Ok(())

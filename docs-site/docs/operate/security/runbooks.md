@@ -18,8 +18,16 @@ says what the step achieves and what it doesn't. Background:
 
 For a `ligus serve` box (or another device) enrolled as **your** device.
 
-1. On a desktop: **Settings → Profile → My devices → Revoke** on that
-   device. You can't revoke the device you're using.
+1. On a desktop: **Settings → Profile → My devices → Revoke everywhere…**
+   on that device. It revokes it in every workspace on that desktop where it
+   is yours, one passkey per workspace, and says for each whether it is
+   revoked, **waiting for the relay** (written, not sent yet: **Retry**), or
+   not revoked (a cancelled passkey: **Retry**). A device still active in a
+   workspace that desktop isn't in shows up later, with **Finish revoking**,
+   on a desktop that is. Without a desktop: `ligus devices revoke
+   <device-id>` in each data dir (exit 7: run `ligus sync`). You can't
+   revoke the device you're using
+   ([Revoke everywhere](../../ligus/features/linked-devices.md#revoke-everywhere)).
 2. Effect: updated devices quarantine its events from then on; a revoked
    `ligus serve` goes read-only and reports `identity.mode` `revoked` on
    `/v1/health`.
@@ -43,7 +51,7 @@ For a `ligus serve` box (or another device) enrolled as **your** device.
 6. **A phone is revoked for good under its key.** Its device id comes from
    its Secure Enclave key, which survives reinstalling the app. My devices
    says which box a phone is paired with and when it was last seen, and the
-   confirmation names the phone you're holding ("This is the iPhone paired
+   Revoke everywhere sheet names the phone you're holding ("This is the iPhone paired
    with home-server right now"): check it before you revoke. To use a
    revoked phone again, on the phone choose **Reset this phone's key** (on
    the screen that says it was revoked, or **This phone was revoked? Reset

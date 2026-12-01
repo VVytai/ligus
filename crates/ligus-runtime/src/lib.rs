@@ -36,6 +36,7 @@ pub mod context;
 pub mod device_binding;
 pub mod device_enroll;
 pub mod device_lifecycle;
+pub mod device_names;
 pub mod directory_trust;
 pub mod display;
 pub mod dm;

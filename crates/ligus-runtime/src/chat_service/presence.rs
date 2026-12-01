@@ -116,6 +116,9 @@ pub fn summarize(payload: &SessionEvent) -> String {
         SessionEvent::WorkspaceKeyRotated { rotation } => {
             format!("Rotate the workspace key to version {} ({} devices)", rotation.version, rotation.sealed.len())
         }
+        SessionEvent::PasskeyRegistered { credential } if credential.label.trim().is_empty() => {
+            if credential.recovery { "Register your recovery key".to_string() } else { "Register a passkey".to_string() }
+        }
         SessionEvent::PasskeyRegistered { credential } => format!("Register passkey {}", shown(&credential.label)),
         SessionEvent::PasskeyRemoved { .. } => "Remove a passkey".into(),
         SessionEvent::MemberLeft { .. } => "Leave this workspace (you're listed as asked to leave)".into(),
@@ -477,9 +480,13 @@ impl ChatService {
     pub fn register_passkey(
         &mut self,
         workspace_id: Uuid,
-        credential: PasskeyCredential,
+        mut credential: PasskeyCredential,
         prove: &dyn Fn(&PresenceRequest) -> std::result::Result<PresenceAssertion, String>,
     ) -> Result<SessionEventEnvelope> {
+        // What a passkey is called ("MacBook Touch ID", "YubiKey 5C") says
+        // what hardware you own: nobody else needs it, so it never goes on
+        // the workspace's log. `recovery` still says which is the recovery key.
+        credential.label.clear();
         if self.delegated {
             return Err(ChatError::Unauthorized("a delegated host can't register its owner's passkeys".into()));
         }

@@ -63,7 +63,7 @@ export function WorkspaceRulesSection() {
           </p>
         </Section>
       );
-    const readOnly = st.oldDevices.map((d) => d.name);
+    const readOnly = st.readOnly ?? st.oldDevices.map((d) => d.name);
     return (
       <Section
         title="Upgrade workspace rules"

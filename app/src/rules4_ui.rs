@@ -66,6 +66,9 @@ pub struct Rules4StatusDto {
     readiness: Vec<String>,
     old_devices: Vec<DeviceBuildDto>,
     unknown_devices: Vec<DeviceBuildDto>,
+    /// The devices that go read-only, for the confirm sentence ("lt on Mac",
+    /// "2 of Ben's devices"): another person's devices are never named.
+    read_only: Vec<String>,
     endpoint_runtimes: Vec<EndpointRuntimeDto>,
     /// On rules 4: agents a person here may pin to their source.
     pins: Vec<PinOfferDto>,
@@ -98,6 +101,7 @@ pub async fn workspace_rules4_status(ligus_app: AppHandle, workspace_id: String)
             readiness: if rules4 { Vec::new() } else { report.lines() },
             old_devices: report.old_devices.iter().map(device_dto).collect(),
             unknown_devices: report.unknown_devices.iter().map(device_dto).collect(),
+            read_only: report.read_only_names(),
             endpoint_runtimes: report
                 .endpoint_runtimes
                 .iter()
@@ -222,7 +226,7 @@ pub async fn runtime_endpoint_move(app: AppHandle, workspace_id: String, runtime
         let mut svc = state.service.lock().unwrap();
         // This computer now offers it by name (G2 reads the offers).
         let here = svc.device_id().to_string();
-        let label = if host_label.trim().is_empty() { crate::computer_name().unwrap_or_else(|| "Desktop".into()) } else { host_label };
+        let label = if host_label.trim().is_empty() { crate::revoke_everywhere_ui::desktop_host_label(&svc, ws) } else { host_label };
         let mut host = ligus_core::WorkspaceHost::new(here, ligus_core::HostKind::Device, label);
         host.offers = Some(ligus_runtime::host_offers::offers_now(ligus_runtime::host_offers::HostRole::OwnComputer, Some(ws)));
         svc.ensure_host(ws, host).map_err(|e| e.to_string())?;
@@ -298,6 +302,7 @@ mod tests {
             readiness: vec!["lt on mbp (Ana) is on 0.4.1: it goes read-only here until it's updated".into()],
             old_devices: vec![DeviceBuildDto { name: "lt on mbp".into(), person: "Ana".into(), build: Some("0.4.1".into()) }],
             unknown_devices: Vec::new(),
+            read_only: vec!["lt on mbp".into()],
             endpoint_runtimes: Vec::new(),
             pins: Vec::new(),
         };

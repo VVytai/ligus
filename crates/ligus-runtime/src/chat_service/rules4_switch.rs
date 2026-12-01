@@ -49,6 +49,9 @@ pub struct DeviceBuild {
     pub person: String,
     /// The build its signed beat reported (`0.4.1`), if any.
     pub build: Option<String>,
+    /// Named: your own device or a box. Another person's device is never
+    /// named here ("one of Ben's devices"): what they call it is theirs.
+    pub named: bool,
 }
 
 /// A workspace runtime whose server address is on the log.
@@ -86,13 +89,21 @@ impl Rules4Report {
     /// The list in plain words, one line each (empty: nothing to say).
     pub fn lines(&self) -> Vec<String> {
         let mut out = Vec::new();
-        for d in &self.old_devices {
-            let b = d.build.as_deref().unwrap_or("an older build");
-            out.push(format!("{} ({}) is on {b}: it goes read-only here until it's updated", d.name, d.person));
+        for (who, build, n) in grouped(&self.old_devices) {
+            let b = build.unwrap_or_else(|| "an older build".into());
+            out.push(match (who, n) {
+                (Who::Named(name, person), _) => format!("{name} ({person}) is on {b}: it goes read-only here until it's updated"),
+                (Who::Person(p), 1) => format!("{} is on {b}: it goes read-only here until it's updated", crate::device_names::counted(1, &p)),
+                (Who::Person(p), n) => format!("{} are on {b}: they go read-only here until they're updated", crate::device_names::counted(n, &p)),
+            });
         }
         match self.unknown_devices.len() {
             0 => {}
-            1 => out.push(format!("{} ({}) hasn't said which Ligus it runs: if it's before 0.5, it goes read-only", self.unknown_devices[0].name, self.unknown_devices[0].person)),
+            1 => {
+                let d = &self.unknown_devices[0];
+                let who = if d.named { format!("{} ({})", d.name, d.person) } else { crate::device_names::counted(1, &d.person) };
+                out.push(format!("{who} hasn't said which Ligus it runs: if it's before 0.5, it goes read-only"));
+            }
             n => out.push(format!("{n} devices haven't said which Ligus they run: any before 0.5 go read-only")),
         }
         for (_, name) in &self.unresolved_agents {
@@ -109,6 +120,44 @@ impl Rules4Report {
         }
         out
     }
+}
+
+impl Rules4Report {
+    /// The devices that go read-only, for one sentence: "lt on Mac", "2 of
+    /// Ben's devices".
+    pub fn read_only_names(&self) -> Vec<String> {
+        grouped(&self.old_devices)
+            .into_iter()
+            .map(|(who, _, n)| match who {
+                Who::Named(name, _) => name,
+                Who::Person(p) if n == 1 => crate::device_names::anonymous(&p),
+                Who::Person(p) => crate::device_names::counted(n, &p),
+            })
+            .collect()
+    }
+}
+
+#[derive(PartialEq, Eq)]
+enum Who {
+    Named(String, String),
+    Person(String),
+}
+
+/// Named devices one by one; another person's devices counted by person
+/// and build.
+fn grouped(devices: &[DeviceBuild]) -> Vec<(Who, Option<String>, usize)> {
+    let mut out: Vec<(Who, Option<String>, usize)> = Vec::new();
+    for d in devices {
+        if d.named {
+            out.push((Who::Named(d.name.clone(), d.person.clone()), d.build.clone(), 1));
+            continue;
+        }
+        match out.iter_mut().find(|(w, b, _)| *w == Who::Person(d.person.clone()) && *b == d.build) {
+            Some(e) => e.2 += 1,
+            None => out.push((Who::Person(d.person.clone()), d.build.clone(), 1)),
+        }
+    }
+    out
 }
 
 /// The name people know a device by.
@@ -143,11 +192,23 @@ impl ChatService {
             let Some(account) = d.accounts.iter().find(|a| head.members.values().any(|m| m.account_id == Some(**a))).copied() else { continue };
             let person = crate::profiles::name_of(&cfg, account, "someone");
             let id = device.to_string();
-            let label = hosts.iter().find(|h| h.id == id).map(|h| shown(&h.label)).unwrap_or_default();
-            let synced = cfg.device_labels.get(device).and_then(|m| m.get(&account)).map(|s| shown(s));
-            let name = device_name(&label, synced.as_deref(), &shown(&person), *device);
+            // Your own devices and boxes by name; another person's devices
+            // never (`crate::device_names`).
+            let mine = self.author.account_id == Some(account);
+            let a_box = cfg.members.iter().any(|m| m.actor.account_id == Some(account) && m.actor.kind == ligus_core::ActorKind::Service);
+            let named = mine || a_box;
+            let name = if named {
+                let label = hosts.iter().find(|h| h.id == id).map(|h| shown(&h.label)).unwrap_or_default();
+                let synced = if mine { self.own_device_name(workspace_id, *device) } else { None }
+                    .or_else(|| cfg.device_labels.get(device).and_then(|m| m.get(&account)).cloned())
+                    .map(|s| shown(&s));
+                let label = if mine { synced.clone().unwrap_or(label) } else { label };
+                device_name(&label, synced.as_deref(), &shown(&person), *device)
+            } else {
+                crate::device_names::anonymous(&shown(&person))
+            };
             let build = self.host_build(&id);
-            let entry = DeviceBuild { device_id: *device, name, person: shown(&person), build: build.clone() };
+            let entry = DeviceBuild { device_id: *device, name, person: shown(&person), build: build.clone(), named };
             match build {
                 Some(b) if !super::agent_run::build_runs_full_specs(&b) => old_devices.push(entry),
                 Some(_) => {}
@@ -387,6 +448,75 @@ mod tests {
         let err = admin.upgrade_workspace_rules(ws).unwrap_err().to_string();
         assert!(err.contains("only the workspace's Owner"), "{err}");
         assert!(!admin.rules4_report(ws).unwrap().is_owner);
+    }
+
+    /// The readiness list never names another person's device: their own
+    /// name for it is theirs ("one of Bea's devices", counted per person
+    /// and build). Your own devices and boxes keep their names.
+    #[test]
+    fn readiness_counts_other_peoples_devices_without_names() {
+        let mut w = world(ligus_core::authz::RULES_V3);
+        let ws = w.ws;
+        let cfg = ligus_core::workspace_config_session_id(ws);
+        let bea_account_kp = SigningKeypair::generate().unwrap();
+        let bea_account = Uuid::new_v4();
+        let mut actor = ActorIdentity::new(bea_account.to_string(), "Bea", ligus_core::ActorKind::Human);
+        actor.account_id = Some(bea_account);
+        let member = ligus_core::WorkspaceMember {
+            id: actor.id.clone(),
+            actor: actor.clone(),
+            role: ligus_core::WorkspaceRole::Contributor,
+            title: String::new(),
+            index: 0,
+            joined_at: ligus_core::Timestamp::now(),
+        };
+        w.desk.add_member(cfg, ws, member).unwrap();
+        let mut bea = ChatService::new(EventStore::open(&w.path).unwrap(), SigningKeypair::generate().unwrap(), bea_account_kp, actor);
+        bea.publish_identity(cfg, ws).unwrap();
+        let bea_device = bea.device_id();
+        bea.register_host(ws, ligus_core::WorkspaceHost::new(bea_device.to_string(), ligus_core::HostKind::Device, "Bea's MacBook Pro")).unwrap();
+        bea.set_device_label(ws, bea_device, "Bea's MacBook Pro").unwrap();
+        let presence = crate::HostPresence::new();
+        presence.record_status(&bea_device.to_string(), now_seq(), ligus_core::HostStatus { build: "0.4.1".into(), ..Default::default() });
+        w.desk.set_host_presence(presence);
+
+        let r = w.desk.rules4_report(ws).unwrap();
+        let d = r.old_devices.iter().find(|d| d.device_id == bea_device).expect("Bea's device is listed");
+        assert_eq!((d.name.as_str(), d.named), ("one of Bea's devices", false));
+        let lines = r.lines().join("\n");
+        assert!(lines.contains("One of Bea's devices is on 0.4.1"), "{lines}");
+        assert!(!lines.contains("MacBook"), "{lines}");
+        assert_eq!(r.read_only_names(), vec!["one of Bea's devices".to_string()]);
+    }
+
+    /// Two of one person's devices on one build are one line.
+    #[test]
+    fn readiness_lines_group_by_person_and_build() {
+        let dev = |n: u128, name: &str, person: &str, named: bool, build: &str| super::DeviceBuild {
+            device_id: Uuid::from_u128(n),
+            name: name.into(),
+            person: person.into(),
+            build: Some(build.into()),
+            named,
+        };
+        let r = super::Rules4Report {
+            old_devices: vec![
+                dev(1, "one of Ben's devices", "Ben", false, "0.4.1"),
+                dev(2, "one of Ben's devices", "Ben", false, "0.4.1"),
+                dev(3, "one of Ben's devices", "Ben", false, "0.4.3"),
+                dev(4, "lt on Mac", "Mara", true, "0.4.1"),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(
+            r.lines(),
+            vec![
+                "2 of Ben's devices are on 0.4.1: they go read-only here until they're updated".to_string(),
+                "One of Ben's devices is on 0.4.3: it goes read-only here until it's updated".to_string(),
+                "lt on Mac (Mara) is on 0.4.1: it goes read-only here until it's updated".to_string(),
+            ]
+        );
+        assert_eq!(r.read_only_names(), vec!["2 of Ben's devices", "one of Ben's devices", "lt on Mac"]);
     }
 
     fn full(svc: &ChatService, source: &str, model: &str) -> WorkspaceAgent {

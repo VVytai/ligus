@@ -461,7 +461,7 @@ async fn the_box_refuses_and_relays_and_the_desktop_catches_two_phones() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_co_members_qr_is_named_and_a_box_that_cant_relay_says_so() {
     let (endpoint, _) = spawn_model(vec![]).await;
-    let desktop_name = crate::box_name(crate::env_opt("LIGUS_SERVE_LABEL"), ligus_runtime::machine_hostname());
+    let desktop_name = crate::default_box_label();
     let h = harness_with(&endpoint, "m", &[("README.md", "hi\n")], move |o| {
         o.test_person = true;
         o.name = Some(desktop_name.to_uppercase());

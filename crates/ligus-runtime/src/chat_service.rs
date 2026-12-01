@@ -34,6 +34,8 @@ mod attachments;
 mod changes;
 mod computer_link;
 pub use computer_link::LinkPreview;
+mod device_privacy;
+pub use device_privacy::{DeviceStanding, PartlyRevoked};
 pub use leave::{leave_consequence, LeaveCheck, LEAVE_CONSEQUENCE, NOT_REVOKING};
 pub use changes::{ChangeFeed, ChangeOrigin, ChatChange, CHANGE_FEED_CAPACITY};
 mod facts;
