@@ -50,7 +50,20 @@ pub(crate) fn setup_checklist_sync(state: State<AppState>) -> Result<Value, Stri
         now,
     };
     let facts = checklist::gather(&svc, ws, &Viewer::author(&svc), &live);
-    serde_json::to_value(checklist::checklist(&facts)).map_err(|e| e.to_string())
+    drop(svc);
+    let mut doc = serde_json::to_value(checklist::checklist(&facts)).map_err(|e| e.to_string())?;
+    // This Mac only: agy placed here and the Linux sandbox not ready (or agy
+    // not signed in inside it). One row after Agents; never on other surfaces.
+    if let Some((detail, label)) = crate::linux_sandbox_ui::checklist_need(&state) {
+        if let Some(rows) = doc.get_mut("rows").and_then(Value::as_array_mut) {
+            let at = rows.iter().position(|r| r.get("id").and_then(Value::as_str) == Some("agents")).map(|i| i + 1).unwrap_or(rows.len());
+            rows.insert(
+                at,
+                serde_json::json!({ "id": "linuxSandbox", "title": "Linux sandbox", "state": "attention", "detail": detail, "action": { "id": "linuxSandbox", "label": label } }),
+            );
+        }
+    }
+    Ok(doc)
 }
 
 #[tauri::command]

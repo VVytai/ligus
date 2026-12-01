@@ -2251,7 +2251,7 @@ pub fn local_servers_rule(kind: ExecutorKind, granted: bool) -> String {
             "allowed on the loopback of the turn's own network namespace, inside a Linux VM that has no network device (nothing else can reach it), with or without the grant".into()
         }
         (ExecutorKind::Seatbelt, _) => {
-            "not available on macOS yet: the Mac's sandbox can't keep a listener loopback-only, so agents here run without local servers (grant or not)".into()
+            "not in the Mac sandbox, which can't keep a listener loopback-only, so agents here run without local servers (grant or not); a Mac's Linux sandbox allows them".into()
         }
         (ExecutorKind::Landlock, true) => {
             "granted, but this tier has no network namespace to contain it, so it stays off (bubblewrap with user namespaces gives the agent its own loopback)".into()
@@ -2379,10 +2379,14 @@ pub fn effective_policy_in(
         "the workspace Owner's turns only (the device owner's in the local workspace); other members' turns run without it".to_string()
     };
     let status = sandbox_status();
-    let local_servers = local_servers_rule(status.kind, plan.local_servers);
+    // agy on a Mac with the Linux sandbox on runs there (the same plan, in
+    // the VM).
+    let in_vm = kind.is_some_and(|k| matches!(crate::vm::choose(k, None), crate::vm::Choice::LinuxVm));
+    let (tier_kind, tier) = if in_vm { (ExecutorKind::LinuxVm, "linux-vm") } else { (status.kind, status.tier()) };
+    let local_servers = local_servers_rule(tier_kind, plan.local_servers);
     EffectivePolicy {
         runtime: kind.map(|k| format!("{k:?}")).unwrap_or_else(|| "commands and pre-flight tests".into()),
-        tier: status.tier().into(),
+        tier: tier.into(),
         home: plan.home.as_ref().map(|h| h.display().to_string()),
         entries,
         shell,

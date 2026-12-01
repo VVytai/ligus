@@ -13,6 +13,9 @@ vi.mock("@/lib/ipc", () => ({
   setSandboxGrants: (g: SandboxGrants) => setGrants(g),
   setSandboxGrantsHere: (a: boolean | null) => setHere(a),
   ackSandboxGrants: () => ack(),
+  // This Mac's Linux sandbox: not available here (its section stays hidden).
+  linuxSandboxStatus: vi.fn(async () => ({ supported: false, enabled: false, runIn: {} })),
+  linuxSandboxSetRunIn: vi.fn(),
 }));
 vi.mock("@/components/Toast", () => ({ toast: { success: vi.fn(), error: vi.fn() }, errMsg: (e: unknown) => String(e) }));
 
@@ -130,7 +133,7 @@ describe("SandboxSection", () => {
     await waitFor(() =>
       expect(setGrants).toHaveBeenCalledWith({ workspace: { readOnly: ["~/data"] }, agents: { [AGENT]: { localServers: true } } }),
     );
-    expect(screen.getByText(/so it has no effect on this Mac/)).toBeTruthy();
+    expect(screen.getByText(/No effect in the Mac sandbox/)).toBeTruthy();
   });
 
   it("an Admin who isn't the Owner can't change local servers", async () => {

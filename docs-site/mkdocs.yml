@@ -278,6 +278,7 @@ nav:
           - Repos on the home host: operate/ops/serve-repos.md
           - Remote access for your phone: operate/networking/remote-access.md
           - The Linux agent sandbox: operate/ops/linux-sandbox.md
+          - Linux sandbox on a Mac: operate/ops/mac-linux-sandbox.md
       - Operations:
           - Health, logs, backups: operate/ops/operations.md
           - Building the dist: operate/ops/build.md

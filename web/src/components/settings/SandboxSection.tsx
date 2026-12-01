@@ -13,6 +13,8 @@ import { InfoTip, Button, Field, Section, Switch, fieldStyle } from "@/component
 import { toast, errMsg } from "@/components/Toast";
 import { SELECT_CLASS } from "@/components/settings/shared";
 import { SANDBOX_AGENT_EVENT, takeSandboxAgentRequest } from "@/lib/nav";
+import { linuxSandboxSetRunIn, linuxSandboxStatus, type LinuxSandboxDto } from "@/lib/ipc";
+import { LINUX_SANDBOX_KEY, LinuxSandboxSection } from "@/components/settings/LinuxSandboxSection";
 
 type AgentDraft = { ro: string; rw: string; shell: boolean; localServers: boolean };
 
@@ -192,6 +194,16 @@ export function SandboxSection() {
     mutationFn: ackSandboxGrants,
     onSuccess: () => qc.invalidateQueries({ queryKey: ["sandbox-policy"] }),
   });
+  // This Mac's Linux sandbox (device-local): where an agent runs here.
+  const vm = useQuery({ queryKey: LINUX_SANDBOX_KEY, queryFn: linuxSandboxStatus, retry: false });
+  const runIn = useMutation({
+    mutationFn: (v: { id: string; to: "mac" | "linux" | "linux-only" }) => linuxSandboxSetRunIn(v.id, v.to),
+    onSuccess: (x: LinuxSandboxDto) => {
+      qc.setQueryData(LINUX_SANDBOX_KEY, x);
+      qc.invalidateQueries({ queryKey: ["sandbox-policy"] });
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
 
   if (q.isError) {
     return (
@@ -248,6 +260,8 @@ export function SandboxSection() {
         )}
       </Section>
 
+      <LinuxSandboxSection />
+
       <Section
         title="Signed grants"
         info="Grants are signed into the workspace and reach every device that runs these agents and applies them. Changing paths needs an Admin and a passkey; only the workspace Owner grants an agent the shell for other members' turns or lets it run local servers."
@@ -297,6 +311,27 @@ export function SandboxSection() {
         {agent ? (
           <div className="space-y-2.5 border-l pl-3" style={{ borderColor: "var(--ligus-line)" }}>
             <span className="text-[12.5px] font-semibold">@{agent.name} only</span>
+            {vm.data?.supported && vm.data.enabled && agent.runtime === "Antigravity" && (
+              <p className="text-[12px]" style={{ color: "var(--ligus-ink-soft)" }}>
+                Runs in the Linux sandbox on this Mac.
+              </p>
+            )}
+            {vm.data?.supported && vm.data.enabled && agent.runtime !== "Antigravity" && ["ClaudeCode", "Codex", "Copilot", "Pi", "Aider", "Hermes"].includes(agent.runtime) && (
+              <Field label="On this Mac, runs in" hint="This Mac only. The Linux sandbox needs the agent's Linux build (ligus sandbox vm tools).">
+                <select
+                  aria-label={`On this Mac, @${agent.name} runs in`}
+                  className={`${SELECT_CLASS} w-full`}
+                  style={fieldStyle}
+                  value={vm.data.runIn[agent.id] ?? "mac"}
+                  disabled={runIn.isPending}
+                  onChange={(e) => runIn.mutate({ id: agent.id, to: e.target.value as "mac" | "linux" | "linux-only" })}
+                >
+                  <option value="mac">The Mac sandbox</option>
+                  <option value="linux">The Linux sandbox</option>
+                  <option value="linux-only">Only the Linux sandbox</option>
+                </select>
+              </Field>
+            )}
             <PathsField label={`@${agent.name}: read-only`} value={cur.ro} onChange={(v) => setCur({ ro: v })} disabled={!d.canEditPaths} />
             <PathsField label={`@${agent.name}: read and write`} value={cur.rw} onChange={(v) => setCur({ rw: v })} disabled={!d.canEditPaths} />
             <div
@@ -319,7 +354,7 @@ export function SandboxSection() {
                 <span className="text-[12.5px]">May run local servers</span>
                 <InfoTip
                   label="May run local servers"
-                  text="Some agent CLIs run their own helper server (agy does) and fail without it. Linux with bubblewrap: each turn has its own loopback, where that works; the Landlock tier keeps it off. Not available on macOS yet: the Mac's sandbox can't keep a listener loopback-only, so here it has no effect. Files, keys, unix sockets and egress never change."
+                  text="Some agent CLIs run their own helper server (agy does) and fail without it. Linux with bubblewrap, and a Mac's Linux sandbox: each turn has its own loopback, where that works; the Landlock tier keeps it off. The Mac sandbox can't keep a listener loopback-only, so there it has no effect. Files, keys, unix sockets and egress never change."
                 />
               </span>
               <Switch
@@ -331,7 +366,7 @@ export function SandboxSection() {
             </div>
             {d.policies.some((p) => p.tier === "seatbelt") && (
               <p className="text-[12px]" style={{ color: "var(--ligus-ink-soft)" }}>
-                Not available on macOS yet: the Mac's sandbox can't keep a listener loopback-only, so it has no effect on this Mac.
+                No effect in the Mac sandbox, which can't keep a listener loopback-only. Agents in this Mac's Linux sandbox can.
               </p>
             )}
           </div>

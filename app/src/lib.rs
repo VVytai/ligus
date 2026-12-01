@@ -70,6 +70,7 @@ mod notices;
 mod chat_models;
 mod dispatch_outcome;
 mod local_tables_ui;
+mod linux_sandbox_ui;
 /// In-app live test support (see `tests/app_live.rs`); not in release builds.
 #[cfg(feature = "e2e")]
 #[doc(hidden)]
@@ -17046,6 +17047,7 @@ pub fn run() {
             #[cfg(feature = "p2p")]
             let p2p = (ensure_p2p_secret(&state), state.data_dir.clone(), state.db_path.clone());
             app.manage(state);
+            app.manage(linux_sandbox_ui::SigninSlot::default());
             // langstroth-auth: keep a signed-in session's relay token fresh.
             ligus_auth_ui::start(&app.state::<AppState>());
             // B3: governance asks for a passkey through the system browser.
@@ -17206,6 +17208,14 @@ pub fn run() {
             guards::get_dearth_state,
             guards::get_egress_presets,
             guards::get_sandbox_policy,
+            linux_sandbox_ui::linux_sandbox_status,
+            linux_sandbox_ui::linux_sandbox_enable,
+            linux_sandbox_ui::linux_sandbox_disable,
+            linux_sandbox_ui::linux_sandbox_set_run_in,
+            linux_sandbox_ui::linux_sandbox_set_resources,
+            linux_sandbox_ui::linux_sandbox_signin_start,
+            linux_sandbox_ui::linux_sandbox_signin_input,
+            linux_sandbox_ui::linux_sandbox_signin_cancel,
             guards::set_sandbox_grants,
             guards::set_sandbox_grants_here,
             guards::ack_sandbox_grants,

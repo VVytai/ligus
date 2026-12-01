@@ -319,7 +319,7 @@ mod tests {
         use crate::executor::ExecutorKind as K;
         use crate::provider::cli_agent::{local_server_message, CliKind};
         let mac = local_server_message(CliKind::Antigravity, K::Seatbelt);
-        assert_eq!(mac, "agy needs a local helper server, which the macOS sandbox can't allow safely yet; run agy agents on a Linux host with the bubblewrap sandbox, or use another harness.");
+        assert_eq!(mac, "agy needs a local helper server, which the Mac sandbox can't allow; on a Mac agy runs in the Linux sandbox: turn it on in Settings → Sandbox (or ligus sandbox vm enable).");
         let bwrap = local_server_message(CliKind::Antigravity, K::Bwrap);
         assert!(bwrap.contains("May run local servers") && bwrap.contains("ligus agents set <agent> --local-servers on"), "{bwrap}");
         let ll = local_server_message(CliKind::Antigravity, K::Landlock);

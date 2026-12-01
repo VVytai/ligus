@@ -51,3 +51,76 @@ pub fn mark_agy_signed_in() {
 pub fn agy_signed_in() -> bool {
     super::dir().is_some_and(|d| super::state::home_in(&d, ModelProviderKind::Antigravity).join(MARK).is_file())
 }
+
+/// The sign-in run behind a pseudo-terminal on the Mac (the desktop's
+/// sign-in sheet): agy sees a terminal in the VM, its output comes back
+/// through `on_output`, and [`SigninHandle::send`] types into it.
+#[cfg(target_os = "macos")]
+pub struct SigninHandle {
+    input: std::sync::Mutex<std::fs::File>,
+    pid: u32,
+}
+
+#[cfg(target_os = "macos")]
+impl SigninHandle {
+    /// Type `text` into agy's terminal.
+    pub fn send(&self, text: &str) -> Result<(), String> {
+        use std::io::Write;
+        self.input.lock().unwrap().write_all(text.as_bytes()).map_err(|e| e.to_string())
+    }
+    /// Stop the sign-in (the VM goes with it).
+    pub fn cancel(&self) {
+        unsafe { libc::kill(-(self.pid as i32), libc::SIGTERM) };
+    }
+}
+
+/// Start the sign-in behind a pseudo-terminal. `on_done(ok, message)` runs
+/// once when agy exits (after its sign-in is kept).
+#[cfg(target_os = "macos")]
+pub fn start_agy_pty(on_output: impl Fn(String) + Send + 'static, on_done: impl FnOnce(bool, String) + Send + 'static) -> Result<SigninHandle, String> {
+    use std::fs::File;
+    use std::io::Read;
+    use std::os::fd::FromRawFd;
+    let prepared = agy_command()?;
+    let (mut m, mut s) = (0, 0);
+    let mut ws: libc::winsize = unsafe { std::mem::zeroed() };
+    ws.ws_row = 30;
+    ws.ws_col = 100;
+    if unsafe { libc::openpty(&mut m, &mut s, std::ptr::null_mut(), std::ptr::null_mut(), &mut ws) } != 0 {
+        return Err(format!("openpty: {}", std::io::Error::last_os_error()));
+    }
+    // SAFETY: openpty returned two new descriptors we now own.
+    let (master, slave) = unsafe { (File::from_raw_fd(m), File::from_raw_fd(s)) };
+    let mut cmd = prepared.command;
+    let dup = |f: &File| f.try_clone().map_err(|e| e.to_string());
+    cmd.stdin(dup(&slave)?).stdout(dup(&slave)?).stderr(slave);
+    let mut child = cmd.spawn().map_err(|e| format!("couldn't start the Linux sandbox: {e}"))?;
+    drop(cmd);
+    let pid = child.id();
+    let input = master.try_clone().map_err(|e| e.to_string())?;
+    let mut reader = master;
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 4096];
+        while let Ok(n) = reader.read(&mut buf) {
+            if n == 0 {
+                break;
+            }
+            on_output(String::from_utf8_lossy(&buf[..n]).into_owned());
+        }
+    });
+    let guard = prepared.guard;
+    std::thread::spawn(move || {
+        let status = child.wait();
+        // Keeps agy's sign-in (the turn home's state, copied back).
+        drop(guard);
+        match status {
+            Ok(s) if s.success() => {
+                mark_agy_signed_in();
+                on_done(true, "agy is signed in inside the Linux sandbox".into());
+            }
+            Ok(s) => on_done(false, format!("agy's sign-in didn't finish (exit {})", s.code().unwrap_or(-1))),
+            Err(e) => on_done(false, e.to_string()),
+        }
+    });
+    Ok(SigninHandle { input: std::sync::Mutex::new(input), pid })
+}

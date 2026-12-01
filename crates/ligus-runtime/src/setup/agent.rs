@@ -533,7 +533,7 @@ pub(crate) fn steps(ops: &dyn SetupOps, inputs: &Inputs) -> Vec<StepDef> {
     source_fields.push(
         Field::new("local-servers", "May run local servers", FieldKind::Toggle)
             .when("source", &["antigravity"])
-            .help("agy runs its own helper server and needs this. Linux with bubblewrap only for now: not available on macOS yet (ligus help agents)."),
+            .help("agy runs its own helper server and needs this. Linux with bubblewrap, and a Mac's Linux sandbox (ligus sandbox vm); the Mac sandbox can't allow it (ligus help agents)."),
     );
     vec![
         StepDef::input(
@@ -1006,7 +1006,7 @@ pub(crate) fn local_servers(ctx: &mut Ctx, ops: &mut dyn SetupOps, inputs: &Inpu
 /// One line when this host is a Mac: the grant is stored but has no effect.
 fn held_on_macos(ctx: &mut Ctx, ops: &dyn SetupOps) {
     if ops.sandbox().tier == "seatbelt" {
-        ctx.warn("local-servers.macos", "local servers on this Mac", "not available on macOS yet: the Mac's sandbox can't keep a listener loopback-only, so it has no effect here", Some("run agy agents on a Linux host with the bubblewrap sandbox".into()));
+        ctx.warn("local-servers.macos", "local servers on this Mac", "the Mac sandbox can't keep a listener loopback-only, so it has no effect there; agy on a Mac runs in the Linux sandbox", Some("ligus sandbox vm enable (or Settings → Sandbox on the desktop)".into()));
     }
 }
 

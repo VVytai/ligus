@@ -1850,7 +1850,7 @@ fn cmd_agents_set(cfg: &Config, rest: &[String]) -> Result<()> {
     } else if on {
         println!("@{name} may now run local servers (ligus doctor --sandbox says what that means here). Share with `ligus sync`.");
         if ligus_runtime::executor::sandbox_status().kind == ligus_runtime::executor::ExecutorKind::Seatbelt {
-            println!("note: not available on macOS yet: the Mac's sandbox can't keep a listener loopback-only, so it has no effect here.");
+            println!("note: the Mac sandbox can't keep a listener loopback-only, so it has no effect there; agents in this Mac's Linux sandbox (ligus sandbox vm) can run local servers.");
         }
     } else {
         println!("@{name} may no longer run local servers. Share with `ligus sync`.");

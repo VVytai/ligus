@@ -174,6 +174,17 @@ function handle(cmd: string, args: Args): unknown {
     case "set_workspace_trust":
     case "trust_workspace":
       return { root: "/mock/repo", items: [] };
+    case "linux_sandbox_status":
+    case "linux_sandbox_disable":
+    case "linux_sandbox_set_run_in":
+    case "linux_sandbox_set_resources":
+      return { supported: true, unsupportedReason: null, enabled: false, ready: false, state: "off", problem: null, lastBootMs: null, agyInstalled: false, agySignedIn: false, cpus: 2, memoryMib: 2048, runIn: {}, downloadMb: 240 };
+    case "linux_sandbox_enable":
+      return { supported: true, unsupportedReason: null, enabled: true, ready: true, state: "ready", problem: null, lastBootMs: 210, agyInstalled: true, agySignedIn: false, cpus: 2, memoryMib: 2048, runIn: {}, downloadMb: 240 };
+    case "linux_sandbox_signin_start":
+    case "linux_sandbox_signin_input":
+    case "linux_sandbox_signin_cancel":
+      return null;
     case "get_sandbox_policy":
       return {
         policies: [

@@ -500,10 +500,10 @@ host applies them. Both are built from the plan the executors enforce.
 Some agent CLIs start a server on this machine and talk to it: the Google
 Antigravity CLI (`agy`) runs its language server on `127.0.0.1:0`. The
 sandbox refuses listening sockets by default, so such a turn fails with
-"agy needs to run a local helper server" (on macOS: "agy needs a local
-helper server, which the macOS sandbox can't allow safely yet"), followed by
-the CLI's own words (`listen tcp 127.0.0.1:0: bind: operation not
-permitted`).
+"agy needs to run a local helper server", followed by the CLI's own words
+(`listen tcp 127.0.0.1:0: bind: operation not permitted`). On a Mac, agy
+runs in the [Linux sandbox](../../operate/ops/mac-linux-sandbox.md), and is
+refused with "agy needs the Linux sandbox on this Mac" while that's off.
 
 **May run local servers** is a per-agent switch, off by default, in
 **Settings → Sandbox** (pick the agent; the agent row's ⋯ menu →
@@ -522,7 +522,8 @@ What it allows depends on the sandbox:
 |---|---|
 | Linux, bubblewrap | Nothing changes: every turn has its own network namespace with a loopback of its own, where agy's server already works. That loopback can't reach this machine's servers. |
 | Linux, Landlock tier | It stays off: without a network namespace there's nothing to contain a listener, so agy can't run here (`ligus doctor --sandbox` says why bubblewrap doesn't work on this host). |
-| macOS (Seatbelt) | **Not available yet.** The switch is stored but has no effect: agy fails with "agy needs a local helper server, which the macOS sandbox can't allow safely yet". Run agy agents on a Linux host with bubblewrap, or use another harness. |
+| macOS (Seatbelt) | The switch is stored but has no effect: the Mac sandbox can't keep a listener loopback-only. agy on a Mac runs in the [Linux sandbox](../../operate/ops/mac-linux-sandbox.md) instead, and is refused while that's off. |
+| macOS, Linux sandbox | Nothing changes: the turn runs in its own Linux VM, which has no network device, under bubblewrap with its own loopback, where agy's server works. Nothing outside the turn can reach it. |
 
 Why macOS is held: Seatbelt's `localhost` means *this machine* (each of its
 addresses, not just loopback), and its rules can't hold a listening socket

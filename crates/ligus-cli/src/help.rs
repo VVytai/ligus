@@ -550,7 +550,7 @@ pub const COMMANDS: &[Cmd] = &[
             f("--runs-on here|HOST", "this device for a CLI; the one host offering a gateway or key", "where turns run: here, or a host's id or name (ligus hosts)"),
             f("--endpoint URL", "http://localhost:11434", "local only: the model server (https://, or http:// on this machine)"),
             f("--test-turn", "off", "send one short test message and check the reply (on this device only)"),
-            f("--local-servers", "off", "let the agent run local servers (agy's helper server; Linux with bubblewrap; not available on macOS yet; the Owner's)"),
+            f("--local-servers", "off", "let the agent run local servers (agy's helper server; Linux with bubblewrap, and a Mac's Linux sandbox; the Owner's)"),
             f("--timeout DURATION", "10m", "how long a step that needs your passkey waits for your desktop or phone (Confirm on your desktop or phone: …, with a code)"),
             f("--no-wait", "off", "send that step to your desktop or phone and exit 4; finish with ligus handoff wait, then run this again"),
             f("--recovery-words-file PATH", "none", "your recovery key's 24 words (an owner-only file): your presence when the workspace's rules need your passkey, instead of your desktop or phone"),
@@ -3640,8 +3640,10 @@ local-servers switch, off by default and the Owner's:
   ligus agents set <agent> --local-servers on     # or: ligus setup agent … --local-servers
   verify: ligus agents ; ligus doctor --sandbox --agent <agent-id>
 Linux with bubblewrap: each turn has its own loopback, where agy's server runs.
-Linux Landlock tier: it stays off. macOS: not available yet (the Mac's sandbox
-can't keep a listener loopback-only): run agy agents on a Linux host.
+Linux Landlock tier: it stays off. macOS: the Mac sandbox can't keep a listener
+loopback-only, so agy runs in this Mac's Linux sandbox (a per-turn Linux VM):
+  ligus sandbox vm enable ; ligus sandbox vm signin agy
+Other agents can run there too: ligus sandbox vm run-in <agent> linux.
 
 Access controls:
 - Who may use an agent (only its owner, or everyone; daily turn limits; spending
@@ -3709,10 +3711,9 @@ Start with:  ligus status ; ligus doctor ; ligus remote status
   The agent sandbox refused agy's helper server. On a Linux host with bubblewrap
   the workspace Owner turns on the agent's local-servers switch: ligus agents set
   <agent> --local-servers on (or Settings > Sandbox), then ligus sync. On the
-  Landlock tier it stays off, and on macOS it isn't available yet (\"agy needs a
-  local helper server, which the macOS sandbox can't allow safely yet\"): run agy
-  agents on a Linux host with bubblewrap (ligus doctor --sandbox), or use another
-  harness.
+  Landlock tier it stays off. On a Mac, agy runs in the Linux sandbox (\"agy needs
+  the Linux sandbox on this Mac\"): ligus sandbox vm enable, then ligus sandbox vm
+  signin agy (or Settings > Sandbox).
 
 \"this box's workspace has no relay URL\" (sync, serve, worker, join)
   A serve or worker box: it has no admission yet (ligus admit request, an Admin

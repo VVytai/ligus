@@ -64,6 +64,9 @@ export function rowActionTarget(id: string): RowActionTarget {
       return { kind: "boxUpgrade" };
     case "cleanup":
       return { kind: "cleanup" };
+    case "linuxSandbox":
+      // This Mac only: agy is placed here and its Linux sandbox isn't ready.
+      return { kind: "settings", tab: "sandbox" };
     default:
       // "push" is the phone's own switch: nothing to do here.
       return { kind: "none" };

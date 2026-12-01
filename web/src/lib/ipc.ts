@@ -2409,6 +2409,43 @@ export type SandboxPolicyDto = {
 export const getSandboxPolicy = (agentId?: string | null) =>
   invoke<SandboxPolicyDto>("get_sandbox_policy", { agentId: agentId ?? null });
 
+/// The Linux sandbox on this Mac (device-local; `ligus sandbox vm`).
+export type LinuxSandboxDto = {
+  /// This Mac can run it (macOS 13+, Apple silicon); the row is hidden otherwise.
+  supported: boolean;
+  unsupportedReason: string | null;
+  enabled: boolean;
+  ready: boolean;
+  state: "ready" | "off" | "broken";
+  problem: string | null;
+  lastBootMs: number | null;
+  agyInstalled: boolean;
+  agySignedIn: boolean;
+  cpus: number;
+  memoryMib: number;
+  /// Agent id → "linux" | "linux-only" (absent: the Mac sandbox).
+  runIn: Record<string, string>;
+  /// About how much turning it on downloads.
+  downloadMb: number;
+};
+export type LinuxSandboxProgress = { stage: "image" | "agy" | "boot"; done: number; total: number };
+export type LinuxSandboxSigninEvent = { kind: "output" | "done"; text: string; ok: boolean };
+
+export const linuxSandboxStatus = () => invoke<LinuxSandboxDto>("linux_sandbox_status");
+export const linuxSandboxEnable = () => invoke<LinuxSandboxDto>("linux_sandbox_enable");
+export const linuxSandboxDisable = (purge = false) => invoke<LinuxSandboxDto>("linux_sandbox_disable", { purge });
+export const linuxSandboxSetRunIn = (agentId: string, runIn: "mac" | "linux" | "linux-only") =>
+  invoke<LinuxSandboxDto>("linux_sandbox_set_run_in", { agentId, runIn });
+export const linuxSandboxSetResources = (cpus: number | null, memoryMib: number | null) =>
+  invoke<LinuxSandboxDto>("linux_sandbox_set_resources", { cpus, memoryMib });
+export const linuxSandboxSigninStart = () => invoke<void>("linux_sandbox_signin_start");
+export const linuxSandboxSigninInput = (text: string) => invoke<void>("linux_sandbox_signin_input", { text });
+export const linuxSandboxSigninCancel = () => invoke<void>("linux_sandbox_signin_cancel");
+export const onLinuxSandboxProgress = (cb: (e: LinuxSandboxProgress) => void): Promise<UnlistenFn> =>
+  listen<LinuxSandboxProgress>("linux-sandbox://progress", (evt) => cb(evt.payload));
+export const onLinuxSandboxSignin = (cb: (e: LinuxSandboxSigninEvent) => void): Promise<UnlistenFn> =>
+  listen<LinuxSandboxSigninEvent>("linux-sandbox://signin", (evt) => cb(evt.payload));
+
 /// Replace the workspace's sandbox grants (signed; the desktop asks for a
 /// passkey). Admin to change paths; only the Owner changes a shell grant.
 export const setSandboxGrants = (grants: SandboxGrants) => invoke<void>("set_sandbox_grants", { workspaceId: shownWorkspace(), grants });
@@ -3071,7 +3108,7 @@ export const setupFlows = () => invoke<SetupFlowDef[]>("setup_flows");
 export const setupStatus = () => invoke<SetupStatus[]>("setup_status");
 
 // ── Set up Ligus: the checklist every surface shows (`ligus.setup.v1`) ──────
-export type SetupRowId = "you" | "passkey" | "device" | "devices" | "phone" | "box" | "agents" | "workspace" | "cleanup";
+export type SetupRowId = "you" | "passkey" | "device" | "devices" | "phone" | "box" | "agents" | "linuxSandbox" | "workspace" | "cleanup";
 /// done ✓, notSetUp ○ (grey: never chosen), attention • (amber). Never red.
 export type SetupRowState = "done" | "notSetUp" | "attention";
 export interface SetupRowAction {

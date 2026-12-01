@@ -160,7 +160,7 @@ pub fn failure_error(kind: CliKind, detail: &str) -> ProviderError {
     let msg = match classify_failure(detail) {
         CliFailure::NotLoggedIn => format!("{} is not signed in on this host. {} ({detail})", kind.display(), kind.login_hint()),
         CliFailure::UsageLimit => format!("{} hit a usage limit. {} ({detail})", kind.display(), kind.usage_hint()),
-        CliFailure::LocalServerDenied => format!("{} ({detail})", local_server_message(kind, crate::executor::sandbox_status().kind)),
+        CliFailure::LocalServerDenied => format!("{} ({detail})", local_server_message(kind, crate::executor::turn_executor().kind())),
         CliFailure::Other if detail.is_empty() => format!("{} failed without an error message.", kind.display()),
         CliFailure::Other => format!("{}: {detail}", kind.display()),
     };
@@ -172,8 +172,8 @@ pub fn failure_error(kind: CliKind, detail: &str) -> ProviderError {
 pub(crate) fn local_server_message(cli: CliKind, tier: crate::executor::ExecutorKind) -> String {
     if tier == crate::executor::ExecutorKind::Seatbelt {
         return match cli {
-            CliKind::Antigravity => "agy needs a local helper server, which the macOS sandbox can't allow safely yet; run agy agents on a Linux host with the bubblewrap sandbox, or use another harness.".into(),
-            CliKind::Copilot => "Copilot CLI tried to run a local server, which the macOS sandbox can't allow safely yet; run it on a Linux host with the bubblewrap sandbox.".into(),
+            CliKind::Antigravity => "agy needs a local helper server, which the Mac sandbox can't allow; on a Mac agy runs in the Linux sandbox: turn it on in Settings → Sandbox (or ligus sandbox vm enable).".into(),
+            CliKind::Copilot => "Copilot CLI tried to run a local server, which the Mac sandbox can't allow; run this agent in the Linux sandbox on this Mac (Settings → Sandbox, or ligus sandbox vm run-in), or on a Linux host.".into(),
         };
     }
     format!("{} {}", cli.local_server_hint(), local_servers_fix_on(tier))
