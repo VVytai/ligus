@@ -161,8 +161,9 @@ others see "unknown", not "not checked out".
 
 <a id="worktree-reuse"></a>
 A turn's isolated worktree is kept for the chat's next turn (up to two per
-chat) with its build output and dependency caches, so builds start warm. Its
-changes and stray files are cleared first. This happens on every host,
+chat, at most six per checkout, oldest removed first) with its build output
+and dependency caches, so builds start warm. Its changes and stray files are
+cleared first. This happens on every host,
 workers and `ligus serve` included, and has no setting.
 
 ## A chat's repository

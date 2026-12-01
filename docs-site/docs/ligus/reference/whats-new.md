@@ -34,6 +34,9 @@ Full release notes are on the
 - **Hand-off notes and working notes reach agents wherever they run**,
   including workers and `ligus serve`, and worktree reuse is always on
   there too (no setting).
+- **Agents read working notes, hand-offs and open questions** with the
+  `ligus_read_board` tool; its description now says so (the tool id is
+  unchanged).
 
 ### Removed
 
