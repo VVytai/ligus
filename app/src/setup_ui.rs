@@ -229,6 +229,9 @@ impl SetupOps for DesktopOps<'_> {
     fn add_agent_placed(&mut self, name: &str, runtime_id: &str, host_id: &str) -> OpsResult<Uuid> {
         service::add_agent_placed(&mut self.state().service.lock().unwrap(), self.ws, name, runtime_id, host_id)
     }
+    fn add_agent_run(&mut self, name: &str, run: &(String, String, String), host_id: &str) -> OpsResult<Uuid> {
+        service::add_agent_run(&mut self.state().service.lock().unwrap(), self.ws, name, run, host_id)
+    }
     fn change_agent(&mut self, agent_id: Uuid, edit: &AgentEdit) -> OpsResult<()> {
         service::change_agent(&mut self.state().service.lock().unwrap(), self.ws, agent_id, edit)
     }
