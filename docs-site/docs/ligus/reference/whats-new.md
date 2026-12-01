@@ -4,41 +4,6 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
-## 0.6.0
-
-### Added
-
-- **Links you send are allowed for that turn.** When your own message
-  contains a link, the agent can open it: the turn's sandbox allows exactly
-  those hosts (and their `www.` twin) on port 443, Claude Code's web fetch
-  is approved for them, and the chat shows one quiet line such as *Allowed
-  amazon.com for this turn (you linked it)*. Only public addresses, only
-  your own message, never under dearth mode or a lockdown. See [Links you
-  send](../concepts/security.md#linked-hosts).
-- **Let agents use my GitHub login on this device.** A switch in
-  **Settings → Code hosts** (on a box, `LIGUS_SANDBOX_GITHUB_LOGIN=1`), off
-  by default: `gh`, `git push` and GitHub API calls work in turns you start,
-  with your GitHub login, and the agent never sees the token. See [Let
-  agents use your GitHub login](../features/code-hosts.md#github-login).
-- **A `github` network preset** for reading GitHub without npm, crates.io
-  and PyPI. `package-registries` still includes GitHub. See [Egress
-  presets](../concepts/security.md#egress-presets).
-
-### Changed
-
-- **Web search works in Claude Code turns** whenever the chat's network
-  isn't restricted (it runs on Anthropic's side). Web fetch is approved for
-  exactly the hosts the turn's sandbox lets through; before, both were
-  offered but always refused.
-- **The security page now says what "open" egress means:** agents reach
-  their model, the chat's MCP servers, your presets and the links you send,
-  not the whole internet.
-- **Agents ask for access instead of coaching you on secrets.** They're
-  told the real options (send the link, a network preset, the GitHub login
-  switch) and never to suggest copying a token or exporting one.
-- The "sandbox blocked" note names the `github` preset when GitHub was
-  blocked, and suggests sending the link otherwise.
-
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one
