@@ -671,7 +671,12 @@ async fn names_come_from_profiles_and_labels() {
     let mut lt = Dev::open(&tmp.path().join("lt"), "Alex (lt)", &relay, ws);
     lt.redeem(&grant).await.unwrap();
     assert_eq!(lt.svc.retire_previous_member(ws, &account_kp, stored.account.id, &old_member).unwrap(), None, "retired");
-    assert!(lt.svc.set_device_label(ws, new_id, "lt on mbp").unwrap());
+    // Taylor is here too, so device names are hidden by default: the name
+    // stays on the computer and nothing goes on the shared log...
+    assert!(!lt.svc.set_device_label(ws, new_id, "lt on mbp").unwrap(), "hidden: nothing on the log");
+    // ...until Alex shows his device names in this workspace.
+    assert_eq!(lt.svc.set_device_names_shown(ws, Some(true)).unwrap(), 1, "the kept name goes on the log");
+    mac.svc.set_device_names_shown(ws, Some(true)).unwrap();
     let err = lt.svc.set_profile(ws, Some("Stolen"), None, false).unwrap_err().to_string();
     assert!(err.contains("desktop"), "{err}");
     lt.sync().await;
