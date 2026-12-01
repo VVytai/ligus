@@ -220,7 +220,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&wt);
     }
 
-    /// V-sec-5 (host side): a symlink swapped in is removed, never written
+    /// A symlink swapped in is removed, never written
     /// through, and the victim it points at is untouched.
     #[test]
     fn restore_never_writes_through_a_symlink() {

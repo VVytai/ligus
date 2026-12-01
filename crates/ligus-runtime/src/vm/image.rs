@@ -541,7 +541,7 @@ pub(crate) mod tests {
         assert!(sign(&m).is_err(), "wrong arch");
     }
 
-    /// V-sec-7: a tampered image file is refused, and nothing is installed.
+    /// A tampered image file is refused, and nothing is installed.
     #[test]
     fn install_refuses_a_tampered_file_and_detects_later_tampering() {
         let src = tmp("src");

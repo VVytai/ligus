@@ -10,10 +10,10 @@
 //! `ligus-vmm` signed with the virtualization entitlement). The agy test also
 //! needs `LIGUS_VM_TEST_AGY=1`, the network and an agy Linux build.
 //!
-//! The security tests are the threat table of the Linux sandbox's review:
-//! V-sec-1 listeners, 2 egress, 3 macOS credentials, 4 read-only shares under
-//! guest root, 5 `.git`, 6 other turns, 7 a tampered image, 8 resources,
-//! plus the vsock surface, cancel, exit codes and the MCP relay.
+//! The security tests cover the Linux sandbox's threats: listeners, egress,
+//! macOS credentials, read-only shares under guest root, `.git`, other
+//! turns, a tampered image, resources, the vsock surface, cancel, exit codes
+//! and the MCP relay.
 #![cfg(all(target_os = "macos", target_arch = "aarch64"))]
 
 use std::io::{Read, Write};
@@ -214,10 +214,10 @@ fn a_turn_runs_and_reports_its_exit_code() {
     assert_eq!(o.code, 128 + 15, "{}", o.text);
 }
 
-/// V-sec-1: a listener the agent opens is on its own namespace's loopback,
+/// A listener the agent opens is on its own namespace's loopback,
 /// inside a VM with no network device: nothing outside can reach it.
 #[test]
-fn vsec1_a_listener_is_reachable_from_nowhere_but_the_turn() {
+fn a_listener_is_reachable_from_nowhere_but_the_turn() {
     if !enabled() {
         return;
     }
@@ -245,10 +245,10 @@ fn vsec1_a_listener_is_reachable_from_nowhere_but_the_turn() {
     assert!(probe.join().unwrap().is_empty(), "the Mac reached the agent's listener");
 }
 
-/// V-sec-2: no way out but the proxy; the proxy's allow-list holds and its
+/// No way out but the proxy; the proxy's allow-list holds and its
 /// refusals are recorded.
 #[test]
-fn vsec2_egress_goes_only_through_the_proxy() {
+fn egress_goes_only_through_the_proxy() {
     if !enabled() {
         return;
     }
@@ -289,9 +289,9 @@ PY"#;
     assert!(ok.contains(" 200"), "the allow-listed model host goes through: {}", o.text);
 }
 
-/// V-sec-3: nothing of the Mac's credentials exists in the guest.
+/// Nothing of the Mac's credentials exists in the guest.
 #[test]
-fn vsec3_no_macos_credentials_reach_the_guest() {
+fn no_macos_credentials_reach_the_guest() {
     if !enabled() {
         return;
     }
@@ -307,10 +307,10 @@ fn vsec3_no_macos_credentials_reach_the_guest() {
     assert!(!o.text.contains(&format!("HOME={home}\n")), "the turn's HOME is its own: {}", o.text);
 }
 
-/// V-sec-4: a read-only share stays read-only even for guest root (the
+/// A read-only share stays read-only even for guest root (the
 /// Mac's file server enforces it), and for the agent.
 #[test]
-fn vsec4_read_only_shares_hold_under_guest_root() {
+fn read_only_shares_hold_under_guest_root() {
     if !enabled() {
         return;
     }
@@ -337,11 +337,11 @@ fn vsec4_read_only_shares_hold_under_guest_root() {
     assert!(o.text.contains("done") && !o.text.contains("WROTE"), "{}", o.text);
 }
 
-/// V-sec-5: `.git` can't be changed by the agent; what guest root could do
+/// `.git` can't be changed by the agent; what guest root could do
 /// through the worktree share is put back by the Mac after the turn; and a
 /// writing turn never runs on a main checkout.
 #[test]
-fn vsec5_git_is_protected() {
+fn git_is_protected() {
     if !enabled() {
         return;
     }
@@ -408,10 +408,10 @@ fn plan_for(wt: &Path) -> executor::EnforcementPlan {
     }
 }
 
-/// V-sec-6: another turn's scratch dir (its home, its sign-ins) isn't in
+/// Another turn's scratch dir (its home, its sign-ins) isn't in
 /// this turn's VM; only this turn's paths are mounted.
 #[test]
-fn vsec6_other_turns_are_not_visible() {
+fn other_turns_are_not_visible() {
     if !enabled() {
         return;
     }
@@ -424,10 +424,10 @@ fn vsec6_other_turns_are_not_visible() {
     let _ = std::fs::remove_dir_all(&other);
 }
 
-/// V-sec-7: a tampered image is refused before boot, and agy is refused
+/// A tampered image is refused before boot, and agy is refused
 /// rather than run anywhere else.
 #[test]
-fn vsec7_tampered_image_is_refused() {
+fn tampered_image_is_refused() {
     if !enabled() {
         return;
     }
@@ -452,9 +452,9 @@ fn vsec7_tampered_image_is_refused() {
     assert!(matches!(vm::choose_with(K::Antigravity, None, &s, &vm::readiness_in(&copy, &s)), vm::Choice::Refuse(_)));
 }
 
-/// V-sec-8: the VM gets the configured memory, not the Mac's.
+/// The VM gets the configured memory, not the Mac's.
 #[test]
-fn vsec8_memory_is_capped() {
+fn memory_is_capped() {
     if !enabled() {
         return;
     }
@@ -569,7 +569,7 @@ fn mcp_socket_is_relayed() {
     assert!(o.text.contains("MCP b'pong' 127.0.0.1:29417"), "{}", o.text);
 }
 
-/// agy's VM-only state goes into the turn's home and comes back.
+/// Agy's VM-only state goes into the turn's home and comes back.
 #[test]
 fn agy_state_round_trips() {
     if !enabled() {
