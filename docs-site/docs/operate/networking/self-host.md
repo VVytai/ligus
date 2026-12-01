@@ -8,8 +8,11 @@ team; every device in a workspace points at the same relay URL and room.
 
 It lives in its own repository,
 **[github.com/langstroth-ai/langstroth-relay](https://github.com/langstroth-ai/langstroth-relay)** (MIT).
-This page covers relay **v0.3.0**: the binary `langstroth-relay` and settings
-named `LANGSTROTH_RELAY_*`.
+This page covers relay **v0.5.0**, the version Ligus 0.5 pairs with: the
+binary `langstroth-relay` and settings named `LANGSTROTH_RELAY_*`. Relay
+0.4 added approval mailboxes, attachment renewal and built-in backups; 0.5
+added short link codes. Each release's notes are in the relay repository's
+[CHANGELOG](https://github.com/langstroth-ai/langstroth-relay/blob/main/CHANGELOG.md).
 
 ## What the relay holds
 
@@ -18,6 +21,8 @@ named `LANGSTROTH_RELAY_*`.
 | Workspace event envelopes | ciphertext (ChaCha20-Poly1305, sealed on the device) plus a dedup key and timestamp |
 | Keyring, presence and candidate blobs | opaque blobs |
 | Shared files (v0.3, [blob channel](#file-attachments)) | ciphertext sealed on the device, its size, the uploader's token subject (or address) and the upload and expiry times |
+| Approval mailboxes (v0.4, [mailboxes](#approval-mailboxes)) | in memory only: the mailbox id (a hash of a key only workspace members can derive), its current put cap, and sealed requests and messages that expire after 15 minutes |
+| Short link codes (v0.5) | in memory only: a lookup id derived from the code (never the code), the mailbox and a sealed blob, for at most 10 minutes |
 | Workspace members and invites (membership mode only) | account ids, roles, invite **code hashes** |
 | Contacts (v0.3) | random contact ids, the SHA-256 of each write key, records (opaque to the relay, verified by clients) and sealed drops |
 | Directory, accounts, devices, friends, inbox (GitHub routes, off by default from v0.3) | GitHub login and id, display name, device public keys, device labels, last seen; inbox bodies are opaque |
@@ -37,7 +42,7 @@ GitHub logins that use the directory, and tunnel timing. See the
 
 ```sh
 git clone https://github.com/langstroth-ai/langstroth-relay.git && cd langstroth-relay
-git checkout v0.3.0
+git checkout v0.5.0
 go build -o langstroth-relay ./cmd/langstroth-relay       # Go 1.27+ (see go.mod)
 ./langstroth-relay                                   # listens on 0.0.0.0:8443
 curl -s localhost:8443/v1/health                # → ok
@@ -48,7 +53,7 @@ curl -s localhost:8443/v1/health                # → ok
 Build the image from the repository:
 
 ```sh
-docker build -t langstroth-relay https://github.com/langstroth-ai/langstroth-relay.git#v0.3.0
+docker build -t langstroth-relay https://github.com/langstroth-ai/langstroth-relay.git#v0.5.0
 docker run -d --name langstroth-relay --restart unless-stopped \
   -p 8443:8443 -v langstroth-data:/data -e LANGSTROTH_RELAY_DATA_DIR=/data langstroth-relay
 curl -s localhost:8443/v1/health                # → ok
@@ -70,7 +75,7 @@ docker volume create langstroth-data
 docker run --rm -v langstroth-data:/data alpine chown 65532:65532 /data
 docker run -d --name langstroth-relay --restart unless-stopped \
   -p 8443:8443 -v langstroth-data:/data -e LANGSTROTH_RELAY_DATA_DIR=/data \
-  ghcr.io/langstroth-ai/langstroth-relay:0.3.0
+  ghcr.io/langstroth-ai/langstroth-relay:0.5.0
 ```
 
 ### Docker Compose, or a container platform
@@ -116,7 +121,7 @@ curl -s localhost:8443/v1/health                # → ok
 
 ### Kubernetes
 
-Relay v0.3.0 ships Helm charts for the relay and langstroth-auth
+Relay v0.5.0 ships Helm charts for the relay (chart 0.5.0) and langstroth-auth (chart 0.1.4)
 (`deploy/helm/langstroth-relay`, `deploy/helm/langstroth-auth`, and the
 `langstroth-postgres` library); releases publish them at
 `oci://ghcr.io/langstroth-ai/charts/<name>`. `database.mode` picks the
@@ -303,6 +308,33 @@ are saved in the snapshot; size the budget and the volume for them, or use
 Postgres (tables `relay_blobs` and `relay_blob_usage`, migrated under the
 relay's advisory lock). The relay's own guide, `docs/blobs.md` in the relay
 repository, has the full details.
+
+## Approval mailboxes and short link codes {#approval-mailboxes}
+
+Ligus admits a new box, computer or phone by code match: the new device
+puts a sealed request in its workspace's **approval mailbox** on the relay,
+an Admin's device shows the same code, and the Admin approves it with a
+passkey. With relay v0.5 a person's new device can instead type a
+**6-character link code** shown on one of their devices, rather than paste
+the approval address. The relay only stores and forwards sealed blobs: it
+never sees the workspace key, the code or the approval address.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `LANGSTROTH_RELAY_MAILBOXES` | `on` | `on`: mailboxes and link codes answer, also on a token-gated relay, where a put that presents the mailbox's put cap (and resolving a code) needs no access token, since the joining device has none yet. `token`: puts need an access token too (needs an access gate, or the relay won't start). `off`: every `/v1/mailboxes/*` and `/v1/link-codes/*` route answers `404`, and Ligus falls back to pasting codes |
+| `LANGSTROTH_RELAY_MAX_MAILBOXES` | `10000` | mailboxes per process (`507 mailboxes_full`) |
+| `LANGSTROTH_RELAY_MAX_MAILBOXES_PER_CLIENT` | `20` | registrations per client address (16 times that per IPv6 /48) |
+| `LANGSTROTH_RELAY_MAX_MAILBOXES_PER_TENANT` | `1000` | tenancy relays only |
+| `LANGSTROTH_RELAY_MAILBOX_MAX_BYTES_PER_CLIENT` / `LANGSTROTH_RELAY_MAILBOX_MAX_BYTES` | 8 MiB / 64 MiB | bytes held per registering client and per relay |
+
+Fixed limits that are not settings: 64 live requests per mailbox, 10
+messages per request, 15-minute expiry; link codes live 10 minutes at most,
+4 per mailbox, 10 000 per process, and each client address may resolve 10 a
+minute. Mailboxes and codes are **in the relay process only**: a restart
+forgets them, members register again and a device that shows a code posts it
+again. Keep one process per relay URL (the Helm chart does). Watch the
+`hive_relay_link_codes` metric; `langstroth-relay check` has a `mailboxes`
+line and `langstroth-relay help mailboxes` has the routes.
 
 ## Access control
 
@@ -569,8 +601,19 @@ devices that were offline longer than peers kept serving it, relay users and
 tokens, membership rosters (if used) and phone tunnel registrations. Back it
 up for convenience, not as your only copy.
 
-- **Snapshot store:** copy `relay-state.json` from the data dir. It is
-  replaced atomically, so a copy is always consistent.
+- **Snapshot store, built in:** with `LANGSTROTH_RELAY_DATA_DIR` set the
+  relay (v0.4 and later) backs itself up: every hour and on shutdown it
+  writes a gzipped, owner-only copy of `relay-state.json` to
+  `<data dir>/backups/` and keeps the newest 24 (an empty or unchanged state
+  is not copied again). At startup a missing or unreadable
+  `relay-state.json` is restored from the newest backup that passes its
+  checks; if backups exist and none passes, the relay refuses to start
+  rather than serve an empty store. `langstroth-relay restore [--from NAME]`
+  restores a chosen backup with the relay stopped. Settings:
+  `LANGSTROTH_RELAY_BACKUP`, `_BACKUP_DIR`, `_BACKUP_INTERVAL`,
+  `_BACKUP_KEEP`, `_BACKUP_RESTORE` (`langstroth-relay help backup`);
+  `check` has a `backup` line. The copies sit next to the data, so also
+  copy them, or the state file, off the machine:
 
     ```sh
     install -d -m 700 /var/backups/langstroth-relay
@@ -583,8 +626,8 @@ up for convenience, not as your only copy.
     pg_dump --format=custom "$DATABASE_URL" > relay-$(date +%F).dump
     ```
 
-- **Restore:** stop the relay, put the snapshot back (or `pg_restore`),
-  start it. Devices resume from their own cursors.
+- **Restore:** stop the relay, then `langstroth-relay restore` (snapshot
+  store), put a copied snapshot back, or `pg_restore`; start it. Devices resume from their own cursors.
 - The snapshot file is written owner-only (`0600`) since v0.2.0; keep the
   directory private (`0700`) too, since it holds hashed tokens, push tokens
   and metadata.
