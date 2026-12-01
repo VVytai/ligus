@@ -1010,6 +1010,8 @@ pub fn router(shared: Arc<Shared>) -> Router {
         .route("/v1/chats/{id}/workspace-repo", put(super::workspace_repos_api::set_chat_repo))
         .route("/v1/chats/{id}/repo", get(super::repos_api::get_chat_repo).put(super::repos_api::put_chat_repo))
         .route("/v1/chats/{id}/repo/pull", post(super::repos_api::pull_chat_repo))
+        .route("/v1/chats/{id}/repo/sync-fork", get(super::repos_api::get_sync_fork).post(super::repos_api::sync_fork))
+        .route("/v1/chats/{id}/repo/sync-fork/schedule", put(super::repos_api::put_sync_fork_schedule))
         .route("/v1/chats/{id}/pr", post(super::repos_api::open_pr))
         .route("/v1/forges", get(super::forges_api::list).post(super::forges_api::add))
         .route("/v1/forges/{id}", delete(super::forges_api::remove))

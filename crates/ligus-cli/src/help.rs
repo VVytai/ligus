@@ -2090,6 +2090,7 @@ pub const COMMANDS: &[Cmd] = &[
             "ligus repos aliases | repo-alias <repo> [names…] | host-alias <alias> <host> | <alias> --remove",
             "ligus repos accept <alias> [--revoke]",
             "ligus repos chat <chat-id> <repo|none> [--branch B] | coverage on|off|default",
+            "ligus repos sync-fork <repo|checkout|path> [--dry-run] [--every 1d|off] [--json]",
         ],
         flags: &[f("--label NAME", "LIGUS_HOST_LABEL, else $HOSTNAME, else \"this host\"", "this host's label in messages"), JSON],
         env: &["LIGUS_HOST_LABEL", "HOSTNAME", "LIGUS_REPOS_DIR"],
@@ -2280,6 +2281,36 @@ pub const COMMANDS: &[Cmd] = &[
         conn: true,
         examples: &["ligus repos accept git.internal"],
         see_also: &["ligus repos aliases"],
+        ..D
+    },
+    Cmd {
+        name: "repos sync-fork",
+        group: G_REPOS,
+        summary: "Sync my fork: fast-forward your fork's default branch on the code host to upstream's",
+        purpose: "For a fork checkout (origin is your fork, upstream the parent project), bring the fork's own \
+                  default branch on the code host (origin/<default>) up to upstream's (upstream/<default>), as \
+                  GitHub's Sync fork does, with this host's code-host connection (ligus forge). It only ever \
+                  fast-forwards: when your fork's branch has commits upstream doesn't, nothing changes and it exits 4 \
+                  (diverged: a person merges or rebases by hand); a fork that is only ahead needs nothing. It pushes \
+                  only to origin, never to the parent project, and refuses when an origin push URL points there. This \
+                  checkout's own branches don't move (the phone's Pull latest does that). --every sets a schedule that \
+                  the ligus serve on this data dir runs (12h, 1d, 7d, at most 30d; off removes it); the first run is \
+                  due at once. The phone and the desktop have the same action.",
+        synopsis: &["ligus repos sync-fork <repo|checkout|path> [--dry-run] [--json]", "ligus repos sync-fork <repo|checkout|path> --every 1d|off [--json]"],
+        flags: &[
+            f("--dry-run", "off", "fetch and say what it would do; push nothing"),
+            f("--every 1d|off", "none (no schedule)", "run it on a schedule from ligus serve on this data dir: 12h, 1d, 7d (at most 30d), or off"),
+            JSON,
+        ],
+        env: &["LIGUS_REPOS_DIR"],
+        conn: true,
+        examples: &["ligus repos sync-fork pipelines", "ligus repos sync-fork ~/src/pipelines --dry-run --json", "ligus repos sync-fork pipelines --every 1d"],
+        exit: &[
+            (4, "your fork's branch diverged from upstream's: nothing was changed (never forced)"),
+            (5, "no such repository or checkout here, the checkout isn't a fork, or a remote lacks the branch"),
+            (7, "fetching from the code host failed (network or sign-in)"),
+        ],
+        see_also: &["ligus help repos", "ligus forge test", "docs: Serve repos > Forks"],
         ..D
     },
     Cmd {
@@ -2964,6 +2995,7 @@ pub const ENV: &[(&str, &[EnvVar])] = &[
             e("LIGUS_REPOS_DIR", "<data dir>/repos", "checkouts agents and the phone may bind and clone into"),
             e("LIGUS_SCRATCH_DIR", "<data dir>/scratch", "where this host creates scratch repositories (ligus repo scratch)"),
             e("LIGUS_SCRATCH_SWEEP_SECS", "3600", "how often ligus serve runs the scratch cleanup (at least 30)"),
+            e("LIGUS_FORK_SYNC_TICK_SECS", "600", "how often ligus serve checks the Sync my fork schedules (at least 5)"),
             e("LIGUS_REPOS_MAX_CLONE_MB", "2048", "clone size cap"),
             e("LIGUS_REPOS_CLONE_TIMEOUT_SECS", "900", "clone and fetch timeout"),
             e("LIGUS_AUTH_ADMIN_URL", "unset", "langstroth-auth admin API, to revoke a phone's sign-in (with the two below)"),
@@ -3415,6 +3447,10 @@ branch.
 
 LIGUS_REPOS_DIR (default <data dir>/repos) holds clones. SSH host aliases:
 ligus repos alias; synced aliases: ligus repos aliases, then ligus repos accept.
+
+A fork (origin is yours, upstream the parent): keep your fork's default branch on
+the code host current, never forced (refused when it diverged):
+  ligus repos sync-fork <repo> [--dry-run] ; ligus repos sync-fork <repo> --every 1d
 
 No code yet? Start a scratch repository for a chat (an empty one, on this host):
   ligus repo scratch --chat <chat-id>       # removed after 14 quiet days unless kept

@@ -1375,6 +1375,8 @@ async fn repo_actions_need_the_box_owners_certified_phone() {
         ("POST", format!("/v1/workspace-repos/{}/confirm", Uuid::new_v4()), json!({ "checkout": "nowhere" })),
         ("POST", format!("/v1/chats/{}/pr", Uuid::new_v4()), json!({ "title": "x" })),
         ("POST", format!("/v1/chats/{}/repo/pull", Uuid::new_v4()), json!({})),
+        ("POST", format!("/v1/chats/{}/repo/sync-fork", Uuid::new_v4()), json!({})),
+        ("PUT", format!("/v1/chats/{}/repo/sync-fork/schedule", Uuid::new_v4()), json!({ "everyHours": 24 })),
         ("POST", "/v1/workspace-repos".to_string(), json!({ "input": "https://github.com/a/b" })),
         ("DELETE", format!("/v1/workspace-repos/{}", Uuid::new_v4()), json!({})),
         ("GET", "/v1/repos".to_string(), json!(null)),
