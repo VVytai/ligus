@@ -69,7 +69,11 @@ def triggers(workflow)
 end
 
 def matrix_targets(workflow, job)
-  workflow.fetch("jobs").fetch(job).dig("strategy", "matrix", "include").to_h { |e| [e["target"], e["runner"]] }
+  include = workflow.fetch("jobs").fetch(job).dig("strategy", "matrix", "include")
+  # ci.yml's cli-targets list is an expression (MERGE_QUEUE_SKIP_MACOS drops
+  # macOS from merge-queue runs); its last fromJSON(...) is the full list.
+  include = JSON.parse(include.scan(/fromJSON\('(.*?)'\)/).last.first) if include.is_a?(String)
+  include.to_h { |e| [e["target"], e["runner"]] }
 end
 
 def tauri_step
