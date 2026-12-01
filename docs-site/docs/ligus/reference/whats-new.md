@@ -10,8 +10,8 @@ Full release notes are on the
 
 - **Dearth mode is now Guarded mode.** Same switch, plainer name: Settings →
   Guards shows a **Guarded mode · Off** card with one **Turn on** button and
-  the effects as a short list, dimming any that doesn't apply right now (the
-  two-Admin rule in a workspace with one Admin). The banner reads **Guarded
+  the effects as a short list. In a workspace with one Admin it says first
+  that no one new can join while it's on, with **Add a second Admin**. The banner reads **Guarded
   mode is on**, on the desktop and the phone, and refusals that used to say the workspace was "in lockdown"
   now say Guarded mode is on, so they no longer read like a
   [chat lockdown](../features/guards.md#chat-lockdown). Settings, events and

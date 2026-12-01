@@ -12,7 +12,7 @@ import {
   type ThrottleStateDto,
 } from "@/lib/ipc";
 import { toast, errMsg } from "@/components/Toast";
-import { Badge, Button, EmptyHint, ErrorState, Field, FormDisclosure, LoadingState, Section, type Tone } from "@/components/ui";
+import { Badge, Button, EmptyHint, ErrorState, Field, FormDisclosure, LinkButton, LoadingState, Section, type Tone } from "@/components/ui";
 import { IconShield } from "@/lib/icons";
 import { EgressPresetsPanel } from "./EgressPresetsPanel";
 import { CliUserConfigPanel } from "./CliUserConfigPanel";
@@ -33,7 +33,14 @@ const lines = (s: string) =>
 /// Settings → Guards: Guarded mode (`dearth` in code: the workspace's tight entrance), the
 /// joins waiting on its second approval, and the opt-in network presets
 /// (for the workspace and, when one is open, the current chat).
-export function GuardsSection({ chat }: { chat?: { id: string; title: string } | null } = {}) {
+export function GuardsSection({
+  chat,
+  onOpenPeople,
+}: {
+  chat?: { id: string; title: string } | null;
+  /// Opens the People pane, where an Admin changes a member's role.
+  onOpenPeople?: () => void;
+} = {}) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["dearth-state"], queryFn: getDearthState });
   const d = q.data;
@@ -41,7 +48,7 @@ export function GuardsSection({ chat }: { chat?: { id: string; title: string } |
     <div className="space-y-2">
       {q.isError && <ErrorState text="Couldn't load Guarded mode." onRetry={() => void q.refetch()} />}
       {q.isPending && <LoadingState rows={2} label="Loading guards" />}
-      {d && <DearthPanel d={d} onChanged={() => qc.invalidateQueries({ queryKey: ["dearth-state"] })} />}
+      {d && <DearthPanel d={d} onOpenPeople={onOpenPeople} onChanged={() => qc.invalidateQueries({ queryKey: ["dearth-state"] })} />}
       <EgressPresetsPanel chat={chat} />
       <CliUserConfigPanel />
       <ThrottlePanel />
@@ -56,13 +63,21 @@ export const GUARDED_INFO =
 
 /// One effect of Guarded mode, and why it doesn't apply right now (empty
 /// when it does). Exported for tests.
-export function guardedEffects(d: DearthStateDto): { text: string; idle: string }[] {
+export function guardedEffects(d: DearthStateDto): { text: string; idle: string; addAdmin?: boolean }[] {
   const mcp = d.allowedMcpServers.length;
+  // With one Admin the two-Admin rule is at its strictest, not idle: nobody
+  // new gets in. Say that first, at normal ink, with the way out.
+  const oneAdmin = d.adminCount < 2;
   return [
-    {
-      text: "New members and devices need two different Admins to approve.",
-      idle: d.adminCount < 2 ? "This workspace has one Admin, so no one new can join while it's on." : "",
-    },
+    oneAdmin
+      ? {
+          text: d.canManage
+            ? "No one new can join while it's on — you're the only Admin."
+            : "No one new can join while it's on — this workspace has only one Admin.",
+          idle: "",
+          addAdmin: d.canManage,
+        }
+      : { text: "New members and devices need two different Admins to approve.", idle: "" },
     {
       text:
         mcp === 0
@@ -78,7 +93,7 @@ export function guardedEffects(d: DearthStateDto): { text: string; idle: string 
   ];
 }
 
-function DearthPanel({ d, onChanged }: { d: DearthStateDto; onChanged: () => void }) {
+function DearthPanel({ d, onChanged, onOpenPeople }: { d: DearthStateDto; onChanged: () => void; onOpenPeople?: () => void }) {
   const [reason, setReason] = useState(d.reason);
   const [brood, setBrood] = useState(d.broodPaths.join("\n"));
   const [allowed, setAllowed] = useState(d.allowedMcpServers.join("\n"));
@@ -145,6 +160,13 @@ function DearthPanel({ d, onChanged }: { d: DearthStateDto; onChanged: () => voi
               <li key={e.text} data-idle={e.idle ? "" : undefined} className={e.idle ? "text-ink-soft" : ""}>
                 {e.text}
                 {e.idle && <span className="block">{e.idle}</span>}
+                {e.addAdmin && onOpenPeople && (
+                  <span className="block">
+                    <LinkButton onClick={onOpenPeople} title="Open People to change a member's role">
+                      Add a second Admin
+                    </LinkButton>
+                  </span>
+                )}
               </li>
             ))}
           </ul>

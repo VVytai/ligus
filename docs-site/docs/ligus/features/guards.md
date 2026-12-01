@@ -34,7 +34,8 @@ While it is on:
   suspended. An Admin adds the person, and a second, different Admin approves
   them under *Waiting for a second approval*. Until then they are not a
   member on any device. In a workspace with only one Admin nobody new can
-  join while it is on, so the card shows this rule dimmed, with that reason.
+  join while it is on: the card says so first, with **Add a second Admin**,
+  which opens People, where you change a member's role.
 - **New devices need a second approval.** A device a member certifies for
   themselves (say a new `ligus serve` box) only counts once an Admin of
   another account approves it. Until then every device holds its events, in
@@ -61,8 +62,8 @@ While it is on:
   the hive a colony protects most.)
 - **Everyone sees a banner.**
 
-The card lists these effects and dims any that doesn't apply right now, with a
-short reason.
+The card lists these effects and mutes any that isn't in effect right now
+(say, no protected paths are set), with a short reason.
 
 The **Entrances** list shows every way outside content or traffic reaches an
 agent in this workspace and what Guarded mode does to each.

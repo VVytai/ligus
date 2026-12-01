@@ -1487,6 +1487,11 @@ export function App() {
           onAppearanceModeChange={setAppearanceMode}
           onClose={() => setSettingsOpen(false)}
           activeChat={selectedId ? { id: selectedId, title: activeChat.data?.title ?? "" } : null}
+          onOpenPeople={() => {
+            setSettingsOpen(false);
+            setView("workspace");
+            openUtilityPane("people");
+          }}
         />
       )}
       {/* After Settings so it stacks above it when opened from there. */}

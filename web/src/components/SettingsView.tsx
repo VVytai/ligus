@@ -204,6 +204,7 @@ export function SettingsView({
   initialTab,
   onClose,
   activeChat,
+  onOpenPeople,
 }: {
   palette: ThemeName;
   onPaletteChange: (t: ThemeName) => void;
@@ -215,6 +216,8 @@ export function SettingsView({
   onClose: () => void;
   /// The chat open behind Settings, for chat-level settings (network presets).
   activeChat?: { id: string; title: string } | null;
+  /// Close Settings and open the People pane (where roles change).
+  onOpenPeople?: () => void;
 }) {
   const [tab, setTabState] = useState<SettingsTab>(initialTab ?? rememberedTab);
   const setTab = (t: SettingsTab) => {
@@ -319,7 +322,7 @@ export function SettingsView({
           {tab === "repositories" && <RepositoriesSection />}
           {tab === "code-hosts" && <CodeHostsSection />}
           {tab === "team-sync" && <TeamSyncSection />}
-          {tab === "guards" && <GuardsSection chat={activeChat} />}
+          {tab === "guards" && <GuardsSection chat={activeChat} onOpenPeople={onOpenPeople} />}
           {tab === "passkeys" && <SecuritySection />}
           {tab === "rules" && <WorkspaceRulesSection />}
           {tab === "attachments" && <AttachmentsSection />}

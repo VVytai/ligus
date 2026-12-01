@@ -108,16 +108,28 @@ describe("guards settings", () => {
 });
 
 describe("Guarded mode effects", () => {
-  it("dims the effects that don't apply right now, with a reason", async () => {
+  it("mutes only the effects that aren't in effect, with a reason", () => {
     const two = guardedEffects(base);
     expect(two.map((e) => e.idle)).toEqual(["", "", "", ""]);
-    const one = guardedEffects({ ...base, adminCount: 1, broodPaths: [] });
-    expect(one[0].idle).toContain("one Admin");
-    expect(one[2].idle).toContain("No protected paths");
+    expect(two[0].text).toContain("two different Admins");
+    const none = guardedEffects({ ...base, broodPaths: [] });
+    expect(none[2].idle).toContain("No protected paths");
+  });
+
+  it("says plainly that no one new can join with one Admin, and links to People", async () => {
+    const one = guardedEffects({ ...base, adminCount: 1 });
+    expect(one[0]).toMatchObject({ text: "No one new can join while it's on — you're the only Admin.", idle: "", addAdmin: true });
+    expect(guardedEffects({ ...base, adminCount: 1, canManage: false })[0]).toMatchObject({ addAdmin: false });
     state.d = { ...base, adminCount: 1 };
-    wrap(<GuardsSection />);
+    const onOpenPeople = vi.fn();
+    wrap(<GuardsSection onOpenPeople={onOpenPeople} />);
     await waitFor(() => expect(screen.getByTestId("guarded-effects")).toBeInTheDocument());
-    expect(screen.getByTestId("guarded-effects").querySelectorAll("li[data-idle]").length).toBe(1);
+    const effects = screen.getByTestId("guarded-effects");
+    expect(effects.querySelectorAll("li[data-idle]").length).toBe(0);
+    const line = screen.getByText(/No one new can join while it's on/).closest("li")!;
+    expect(line.className).not.toContain("text-ink-soft");
+    await userEvent.click(screen.getByText("Add a second Admin"));
+    expect(onOpenPeople).toHaveBeenCalled();
   });
 });
 
