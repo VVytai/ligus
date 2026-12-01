@@ -26,7 +26,11 @@ pub struct Flag {
 }
 
 const fn f(flag: &'static str, default: &'static str, about: &'static str) -> Flag {
-    Flag { flag, default, about }
+    Flag {
+        flag,
+        default,
+        about,
+    }
 }
 
 /// One command or subcommand's reference.
@@ -88,7 +92,9 @@ impl std::error::Error for UsageError {}
 /// Whether `e` is a usage error (exit 2).
 pub fn is_usage(e: &anyhow::Error) -> bool {
     let msg = e.to_string();
-    e.downcast_ref::<UsageError>().is_some() || msg.starts_with("usage:") || msg.starts_with("unknown `ligus ")
+    e.downcast_ref::<UsageError>().is_some()
+        || msg.starts_with("usage:")
+        || msg.starts_with("unknown `ligus ")
 }
 
 /// The help to read after a usage error on `args`: the deepest command they
@@ -119,10 +125,20 @@ const G_REPOS: &str = "Repositories and code hosts";
 const G_DATA: &str = "Memory, facts and dashboards";
 const G_CHECK: &str = "Checks and diagnostics";
 
-const GROUPS: &[&str] = &[G_START, G_CHAT, G_AGENTS, G_BOX, G_PHONE, G_REPOS, G_DATA, G_CHECK];
+const GROUPS: &[&str] = &[
+    G_START, G_CHAT, G_AGENTS, G_BOX, G_PHONE, G_REPOS, G_DATA, G_CHECK,
+];
 
-const JSON: Flag = f("--json", "off", "print one JSON document on stdout instead of text (also: -o json)");
-const DRY_RUN: Flag = f("--dry-run", "off", "check the arguments and print what would change; sign and write nothing");
+const JSON: Flag = f(
+    "--json",
+    "off",
+    "print one JSON document on stdout instead of text (also: -o json)",
+);
+const DRY_RUN: Flag = f(
+    "--dry-run",
+    "off",
+    "check the arguments and print what would change; sign and write nothing",
+);
 
 pub const COMMANDS: &[Cmd] = &[
     // ── Getting started ────────────────────────────────────────────────
@@ -215,7 +231,7 @@ pub const COMMANDS: &[Cmd] = &[
             "ligus devices request --code K7Q-4MX [--relay URL] [--label NAME]",
             "ligus devices request [--label NAME] [--new-device] [--copy]",
             "ligus devices redeem [<ligusgrant1:code> | - | --code-file PATH] [--approver-fingerprint FP]",
-            "ligus devices approve <liguslink1:request> | --code-file PATH --fingerprint FP --recovery-words-file PATH [--out PATH]",
+            "ligus devices approve <liguslink1:request> | --code-file PATH --fingerprint FP [--timeout 10m | --recovery-words-file PATH] [--out PATH]",
             "ligus devices list",
             "ligus devices rename <device-id> <name>",
         ],
@@ -256,7 +272,7 @@ pub const COMMANDS: &[Cmd] = &[
                   member, so the desktop can offer to remove the duplicate. A box can't: it joins with `ligus admit`.",
         synopsis: &[
             "ligus devices request [--label NAME] [--new-device] [--copy] [--json]",
-            "ligus devices request --to ligusaddr1:… [--label NAME] [--wait 15m] [--new-device] [--json]",
+            "ligus devices request --to ligusaddr1:… [--label NAME] [--wait 15m] [--new-device] [--insecure-relay] [--json]",
             "ligus devices request --code K7Q-4MX [--relay URL] [--label NAME] [--wait 15m] [--new-device] [--json]",
         ],
         flags: &[
@@ -303,6 +319,7 @@ pub const COMMANDS: &[Cmd] = &[
         synopsis: &["ligus devices link [--code] [--wait 10m] [--json]"],
         flags: &[
             f("--wait DUR", "10m (the code's life)", "how long to wait for the new device to type the code; 0 prints it and exits 4"),
+            f("--code", "off", "accepted for older scripts; changes nothing (the code is always shown)"),
             JSON,
         ],
         conn: true,
@@ -488,9 +505,14 @@ pub const COMMANDS: &[Cmd] = &[
                   of done, notSetUp or attention, `detail` and an optional `action{id,label}`; `cleanup[]`). `ligus setup <flow> \
                   --help` shows a flow's flags. Every flow checks first, writes only when every check passed, is safe \
                   to run again, and stops with exit 4 at a step only a person can do. `ligus help setup` is the guide.",
-        synopsis: &["ligus setup [--json]", "ligus setup <flow> [flags] [--no-wait | --timeout 10m] [--recovery-words-file PATH] [--json] [--dry-run]"],
+        synopsis: &[
+            "ligus setup [--json]",
+            "ligus setup <flow> [flags] [--no-wait | --timeout 10m] [--recovery-words-file PATH] [--json] [--dry-run]",
+            "ligus setup --apply                 (the earlier spelling of ligus setup runtimes --apply)",
+        ],
         flags: &[
             JSON,
+            f("--dry-run", "off", "with a flow: check and validate, and write nothing"),
             f("--apply", "off", "the earlier `ligus setup --apply`: now `ligus setup runtimes --apply`"),
             f("--timeout DURATION", "10m", "how long a step that needs your passkey waits for your desktop or phone to confirm it"),
             f("--no-wait", "off", "send a step that needs your passkey to your desktop or phone and exit 4 (finish with ligus handoff wait)"),
@@ -541,7 +563,11 @@ pub const COMMANDS: &[Cmd] = &[
                   workspace the agent needs your passkey, and a new workspace runtime one more (passkey 1 of 2, \
                   2 of 2), each confirmed on your desktop or phone. A failure after the runtime was defined removes it \
                   again. --harness H and --gateway G still work (they mean --source).",
-        synopsis: &["ligus setup agent --name NAME [--source S] [--model M] [--runs-on here|HOST] [--endpoint URL] [--local-servers] [--test-turn] [--no-wait | --timeout 10m] [--recovery-words-file PATH] [--json] [--dry-run]"],
+        synopsis: &[
+            "ligus setup agent --name NAME [--source S] [--model M] [--runs-on here|HOST] [--endpoint URL] [--local-servers] [--test-turn]",
+            "                  [--no-wait | --timeout 10m] [--recovery-words-file PATH] [--json] [--dry-run]",
+            "ligus setup agent --agent NAME|ID [--model M] [--runs-on here|HOST] [--no-wait | --timeout 10m] [--json] [--dry-run]",
+        ],
         flags: &[
             f("--name NAME", "required", "the agent's @name"),
             f("--agent NAME|ID", "none", "change this existing agent instead (with --model and --runs-on; ligus agents set says more)"),
@@ -689,7 +715,7 @@ pub const COMMANDS: &[Cmd] = &[
                   as a Contributor), and list the invites this workspace issued and which were accepted. The CLI never \
                   creates an invite: the code carries the workspace key, so it is made and shown on the desktop \
                   (People > Invite someone). Exit 4 says so.",
-        synopsis: &["ligus setup invite [--json]"],
+        synopsis: &["ligus setup invite [--json] [--dry-run]"],
         flags: &[JSON, DRY_RUN],
         examples: &["ligus setup invite", "ligus setup invite --json | jq '.checks[] | select(.id == \"invite.track\")'"],
         exit: &[(3, "no relay yet"), (4, "create the invite on the desktop"), (6, "inviting needs an Admin")],
@@ -701,7 +727,7 @@ pub const COMMANDS: &[Cmd] = &[
         group: G_START,
         summary: "check a relay (community or your own, https only) and switch this device to it",
         purpose: "Check the relay (one request: reachable, access token accepted, or nothing stored for this workspace \
-                  yet), switch this device's config.toml to it (written to a temp file and renamed; the token goes to \
+                  yet), switch this device's saved connection (workspaces.json) to it (written to a temp file and renamed; the token goes to \
                   the secret store), and check again. Plain http is refused except for a relay on this machine \
                   (localhost, 127.0.0.0/8, ::1). Every member's devices must use the same relay.",
         synopsis: &["ligus setup relay [--kind community | --kind own --url URL] [--token - | @FILE] [--json] [--dry-run]"],
@@ -1113,16 +1139,17 @@ pub const COMMANDS: &[Cmd] = &[
         name: "add-runtime",
         group: G_AGENTS,
         summary: "define (or replace by id) a workspace runtime",
-        purpose: "Define a workspace-owned runtime. <provider> is anthropic, openai, openrouter, ollama, custom (any \
-                  OpenAI-compatible server), claude-code, codex, antigravity (agy) or copilot. Credential: \
-                  --secret-ref NAME: each host that runs it sets LIGUS_WS_SECRET_<NAME> (or a file in \
-                  LIGUS_WS_SECRET_DIR) and declares NAME for the workspace in its host.toml (ligus help \
-                  hosts); without it the runtime is keyless. Keys are never stored in the workspace: \
-                  --secret is a usage error. Share with `ligus sync`.",
+        purpose: "Define a workspace-owned runtime (the lower-level step under `ligus setup agent`, which picks or \
+                  defines one for you). <provider> is anthropic, openai, openrouter, ollama, custom (any \
+                  OpenAI-compatible server), claude-code, codex, antigravity (agy) or copilot. A runtime that needs a \
+                  key names it with --secret-ref NAME, and the key itself stays on each host that runs the runtime: \
+                  `ligus secrets set NAME -` there keeps it in that host's secret store and declares NAME for the \
+                  workspace in its host.toml (ligus help hosts). Without --secret-ref the runtime is keyless. Keys \
+                  are never stored in the workspace, so --secret is refused (exit 2). Share with `ligus sync`.",
         synopsis: &["ligus add-runtime <id> <name> <provider> <model> [--endpoint URL] [--secret-ref NAME] [--dry-run]"],
         flags: &[
             f("--endpoint URL", "the provider's default", "model endpoint (custom, ollama, a gateway)"),
-            f("--secret-ref NAME", "none", "hosts read the key from LIGUS_WS_SECRET_<NAME>; keys are never stored in the workspace"),
+            f("--secret-ref NAME", "none", "the name of the key each host keeps (ligus secrets set NAME -); keys are never stored in the workspace"),
             DRY_RUN,
         ],
         conn: true,
@@ -1153,7 +1180,11 @@ pub const COMMANDS: &[Cmd] = &[
         summary: "list the workspace's agents",
         purpose: "List the workspace agents: name, runtime, host (an agent with no host is answered by its owner's \
                   device) and whether it may run local servers.",
-        synopsis: &["ligus agents [--json]", "ligus agents set <agent> --local-servers on|off [--json]"],
+        synopsis: &[
+            "ligus agents [--json]",
+            "ligus agents set <agent> [--model M] [--runs-on here|HOST] [--no-wait | --timeout 10m] [--dry-run] [--json]",
+            "ligus agents set <agent> --local-servers on|off [--json]",
+        ],
         flags: &[JSON],
         conn: true,
         exit: &[(2, "unknown subcommand")],
@@ -1282,20 +1313,25 @@ pub const COMMANDS: &[Cmd] = &[
                   the host's own configuration: the coding CLIs it has, its model gateways, and what its \
                   host.toml declares; readiness and model lists come from the host's signed presence beat, \
                   never the shared log. Only a record its own device signed counts.\n\n\
-                  host.toml (in the data dir, never synced):\n\
-                  \x20 list_tools = false              # a person's computer: don't list its tools\n\
-                  \x20 [[local]]                       # a local model server; the URL stays here\n\
+                  host.toml is in the data dir and never synced. An example:\n\
+                  \x20 list_tools = false                 # a person's computer: don't list its tools\n\
+                  \x20\n\
+                  \x20 [[local]]                          # a local model server; the URL stays here\n\
                   \x20 name = \"ollama\"\n\
                   \x20 url = \"http://127.0.0.1:11434\"\n\
+                  \x20\n\
                   \x20 [workspaces.\"<workspace-id>\"]\n\
-                  \x20 secrets = [\"team-claude\"]      # the only secret names this host resolves there\n\
-                  \x20 [[workspaces.\"<workspace-id>\".providers]]\n\
+                  \x20 secrets = [\"team-claude\"]         # the only secret names this host resolves there\n\
+                  \x20\n\
+                  \x20 [[workspaces.\"<workspace-id>\".providers]]   # offer a hosted API on that secret\n\
                   \x20 name = \"team-claude\"\n\
-                  \x20 harness = \"anthropic\"          # anthropic | openAI | openRouter\n\
+                  \x20 harness = \"anthropic\"             # anthropic | openAI | openRouter\n\
                   \x20 secret = \"team-claude\"\n\n\
-                  A box or worker with no host.toml declares the LIGUS_WS_SECRET_* names it already has \
-                  for its workspace on first start. `ligus secrets set NAME -` keeps a value in this device's \
-                  secret store and declares it for you. Workers and boxes always list their tools.",
+                  `ligus secrets set NAME -` keeps a value in this device's secret store and adds NAME to \
+                  `secrets` for you; a providers entry is added by hand. A box or worker with no host.toml \
+                  declares the LIGUS_WS_SECRET_* names it already has for its workspace on first start. \
+                  `ligus status` shows the workspace id. A running serve or worker reads host.toml at start: \
+                  restart it after a change. Workers and boxes always list their tools.",
         synopsis: &["ligus hosts [--json]"],
         flags: &[JSON],
         conn: true,
@@ -1307,15 +1343,16 @@ pub const COMMANDS: &[Cmd] = &[
         name: "secrets",
         group: G_AGENTS,
         summary: "keep workspace secrets on this device: set, list, rm",
-        purpose: "Keep the secrets a workspace runtime or provider names (--secret-ref NAME) on this device, \
-                  and declare which workspace may use each one in host.toml, without exporting \
-                  LIGUS_WS_SECRET_<NAME> or editing the file by hand. A value lives in this device's secret store \
-                  (LIGUS_SECRET_BACKEND; one value per name) and is read from stdin only: a value on the command \
-                  line is refused, since it would land in shell history and ps. Values are never printed, in text, \
-                  JSON or errors. LIGUS_WS_SECRET_<NAME> (or a file in LIGUS_WS_SECRET_DIR), when set, wins over \
-                  the stored value. A running serve or worker reads host.toml at start: restart it after a change.",
+        purpose: "Keep on this device the keys that workspace runtimes and hosted providers name (--secret-ref \
+                  NAME), and declare in host.toml which workspace may use each one. Use it instead of exporting \
+                  LIGUS_WS_SECRET_<NAME> or editing host.toml by hand. Each value lives in this device's secret \
+                  store (LIGUS_SECRET_BACKEND; one value per name) and is read from stdin only: a value on the \
+                  command line is refused, since it would land in shell history and ps. Values are never printed, \
+                  in text, JSON or errors. When LIGUS_WS_SECRET_<NAME> (or a file in LIGUS_WS_SECRET_DIR) is set, it \
+                  wins over the stored value. A running serve or worker reads host.toml at start: restart it after \
+                  a change.",
         synopsis: &[
-            "ligus secrets set NAME - [--workspace ID] [--json]",
+            "ligus secrets set NAME [-] [--workspace ID] [--json]",
             "ligus secrets list [--workspace ID] [--json]",
             "ligus secrets rm NAME [--workspace ID] [--json]",
         ],
@@ -1341,13 +1378,13 @@ pub const COMMANDS: &[Cmd] = &[
                   is read, and if that was a real key, treat it as exposed and rotate it. An empty value is refused. \
                   Setting a name again replaces its value for every workspace on this device that declares it. \
                   NAME is 1-64 letters, digits, _ and - (it is the --secret-ref).",
-        synopsis: &["ligus secrets set NAME - [--workspace ID] [--json]"],
+        synopsis: &["ligus secrets set NAME [-] [--workspace ID] [--json]"],
         flags: &[f("--workspace ID", "this data dir's workspace (LIGUS_WORKSPACE)", "the workspace id to declare the name for (ligus status shows it)"), JSON],
         env: &["LIGUS_WORKSPACE", "LIGUS_WS_SECRET_<ref>"],
         examples: &[
             "ligus secrets set team-claude - < ~/anthropic.key",
             "op read op://dev/anthropic/key | ligus secrets set team-claude -",
-            "ligus secrets set team-claude --workspace 6f1c0c4e-0000-4000-8000-000000000000",
+            "ligus secrets set team-claude - --workspace 6f1c0c4e-0000-4000-8000-000000000000 < ~/anthropic.key",
         ],
         exit: &[(3, "this device's secret store can't be used (ligus doctor shows why)")],
         see_also: &["ligus secrets list", "ligus add-runtime", "ligus help hosts"],
@@ -1738,9 +1775,8 @@ pub const COMMANDS: &[Cmd] = &[
         examples: &["ligus approvals approve 3f2a…c9 --recovery-words-file ~/.ligus-words"],
         exit: &[
             (2, "--code with a value: the code exists only once the request is opened (type it, or --code -)"),
-            (4, "no terminal and no --code -, or no --recovery-words-file: a person's step"),
+            (4, "a person's step: no terminal and no --code -, no --recovery-words-file, or the request is contested (end it with --end)"),
             (5, "no live request with that rid"),
-            (4, "the request is contested: end it with --end"),
             (6, "refused: another approver is checking it, not an Admin (box), a phone (use the desktop), lockdown"),
             (7, "the relay is unreachable, or the requesting device didn't answer"),
         ],
@@ -1759,7 +1795,7 @@ pub const COMMANDS: &[Cmd] = &[
             "ligus admit request [--label NAME]",
             "ligus admit request --to ligusaddr1:… [--label NAME] [--wait 15m] [--json]",
             "ligus admit redeem <ligusadmit1:code> | - | --file PATH",
-            "ligus admit issue --recovery-words-file PATH [--ttl DUR] [--request ligusjoin1:…] [--out PATH]",
+            "ligus admit issue [--timeout 10m | --recovery-words-file PATH] [--ttl DUR] [--request ligusjoin1:…] [--out PATH]",
             "ligus admit close",
         ],
         flags: &[
@@ -1800,7 +1836,7 @@ pub const COMMANDS: &[Cmd] = &[
                   screen shows it. Without a terminal the box accepts only after checking the approval on the real \
                   workspace log (signed by an Admin's device, with a passkey), then keeps the admission like `ligus admit \
                   redeem`. The paste text is printed straight away for an older desktop.",
-        synopsis: &["ligus admit request [--label NAME]", "ligus admit request --to ligusaddr1:… [--label NAME] [--wait 15m] [--json]"],
+        synopsis: &["ligus admit request [--label NAME]", "ligus admit request --to ligusaddr1:… [--label NAME] [--wait 15m] [--insecure-relay] [--json]"],
         flags: &[
             f("--label NAME", "LIGUS_SERVE_LABEL, else the host name, else \"box\"", "the label in the request"),
             f("--to ligusaddr1:…", "none (print the request to paste)", "send the request to the approval address (an Admin prints it: ligus admit address)"),
@@ -2010,7 +2046,7 @@ pub const COMMANDS: &[Cmd] = &[
         synopsis: &[
             "ligus phones [list] [--json]",
             "ligus phones revoke <pid|name> [--keep-token] [--token-file PATH]",
-            "ligus phones certify <ligusphone1:code> | --code-file PATH  --recovery-words-file PATH --fingerprint F",
+            "ligus phones certify <ligusphone1:code> | --code-file PATH [--timeout 10m | --recovery-words-file PATH] [--fingerprint F]",
         ],
         flags: &[JSON],
         examples: &["ligus phones", "ligus phones revoke \"Ana's iPhone\""],
@@ -2060,7 +2096,7 @@ pub const COMMANDS: &[Cmd] = &[
                   recovery key. The fingerprint is required: --fingerprint, or at a terminal it shows the \
                   fingerprint and asks; with neither (stdin not a terminal) it refuses. Never from a box. Sync to \
                   publish, then tap Retry on the phone.",
-        synopsis: &["ligus phones certify <ligusphone1:code> | --code-file PATH  [--timeout 10m | --recovery-words-file PATH] [--fingerprint XXXX-XXXX-XXXX-XXXX-XXXX]"],
+        synopsis: &["ligus phones certify <ligusphone1:code> | --code-file PATH [--timeout 10m | --recovery-words-file PATH] [--fingerprint XXXX-XXXX-XXXX-XXXX-XXXX]"],
         flags: &[
             f("--code-file PATH", "none", "read the phone's code from a file"),
             f("--timeout DURATION", "10m", "how long to wait for your desktop or phone to confirm it with your passkey (the hand-off; Ctrl-C cancels)"),
@@ -2082,11 +2118,12 @@ pub const COMMANDS: &[Cmd] = &[
                   only in this host's confirmed checkout.",
         synopsis: &[
             "ligus repos [list] [--json]",
+            "ligus repos <command> … [--label NAME]       (this host's label in the messages it writes)",
             "ligus repos add <remote|canonical|path> [--name N] [--kind K] [--branch B]",
             "ligus repos remove <repo> | rename <repo> <name> [--branch B]",
             "ligus repos bind|confirm <repo> <path> | unbind <repo> [path] | takeover <path>",
             "ligus repos scan | roots [add|remove <path>]",
-            "ligus repos alias [<ssh-host> <host> | <ssh-host> --remove]",
+            "ligus repos alias [<ssh-host> <host>] | alias <ssh-host> --remove",
             "ligus repos aliases | repo-alias <repo> [names…] | host-alias <alias> <host> | <alias> --remove",
             "ligus repos accept <alias> [--revoke]",
             "ligus repos chat <chat-id> <repo|none> [--branch B] | coverage on|off|default",
@@ -2313,7 +2350,7 @@ pub const COMMANDS: &[Cmd] = &[
                   scratch root for a chat to work in, with the chat's branch, proposals, approvals and the sandbox as \
                   for any checkout. Unkept ones are removed after a quiet spell. The other repository commands are \
                   `ligus repos`.",
-        synopsis: &["ligus repo scratch [--chat CHAT-ID] [--name N] [--workspace] [--json]", "ligus repo keep <scratch> [--to PATH] [--name N] [--json]"],
+        synopsis: &["ligus repo scratch [--chat CHAT-ID] [--name N] [--workspace] [--label NAME] [--json]", "ligus repo keep <scratch> [--to PATH] [--name N] [--json]"],
         flags: &[f("--label NAME", "LIGUS_HOST_LABEL, else $HOSTNAME, else \"this host\"", "this host's label in messages"), JSON],
         env: &["LIGUS_HOST_LABEL", "HOSTNAME", "LIGUS_SCRATCH_DIR", "LIGUS_REPOS_DIR"],
         conn: true,
@@ -2334,7 +2371,7 @@ pub const COMMANDS: &[Cmd] = &[
                   directly under the scratch root, not a symlink. Its chats are left with no repository; their proposals \
                   and diffs stay.",
         synopsis: &[
-            "ligus repo scratch [--chat CHAT-ID] [--name N] [--workspace] [--json]",
+            "ligus repo scratch [--chat CHAT-ID] [--name N] [--workspace] [--label NAME] [--json]",
             "ligus repo scratch --list [--json] | --remove <scratch> | --sweep [--json]",
             "ligus repo scratch --set-root PATH | --reset-root | --cleanup-days N",
         ],
@@ -2716,7 +2753,7 @@ pub const COMMANDS: &[Cmd] = &[
                   read and write here (when the checks pass).",
         synopsis: &[
             "ligus doctor [--json]",
-            "ligus doctor [--require-confined] [--expect-tier TIER] [--turn-test] [--json]",
+            "ligus doctor [--require-confined] [--expect-tier TIER] [--turn-test] [--legacy-exit-codes] [--json]",
             "ligus doctor --sandbox [--runtime NAME] [--agent AGENT-ID] [--json]",
             "ligus doctor --gateways [--gateway NAME] [--model ID] [--json]",
         ],
@@ -2910,7 +2947,11 @@ pub struct EnvVar {
 }
 
 const fn e(name: &'static str, default: &'static str, about: &'static str) -> EnvVar {
-    EnvVar { name, default, about }
+    EnvVar {
+        name,
+        default,
+        about,
+    }
 }
 
 /// `ligus help env`, by section. Booleans accept 1/true/on/yes and
@@ -2919,11 +2960,11 @@ pub const ENV: &[(&str, &[EnvVar])] = &[
     (
         "Data dir, connection and secrets",
         &[
-            e("LIGUS_DATA_DIR", "~/.ligus (./ligus-data without HOME)", "this device's data dir: identity, keys, ligus.db, config.toml, serve and tunnel state"),
-            e("LIGUS_RELAY_URL", "config.toml", "relay base URL"),
+            e("LIGUS_DATA_DIR", "~/.ligus (./ligus-data without HOME)", "this device's data dir: identity, keys, ligus.db, workspaces.json, serve and tunnel state"),
+            e("LIGUS_RELAY_URL", "workspaces.json", "relay base URL"),
             e("LIGUS_RELAY_ACCESS_TOKEN", "secret store, or a langstroth-auth session", "relay access token"),
             e("LIGUS_RELAY_ACCESS_TOKEN_FILE", "unset", "a file holding LIGUS_RELAY_ACCESS_TOKEN (not both)"),
-            e("LIGUS_WORKSPACE", "config.toml, else \"default\"", "relay room / workspace"),
+            e("LIGUS_WORKSPACE", "workspaces.json, else \"default\"", "relay room / workspace"),
             e("LIGUS_WORKSPACE_KEY", "secret store", "end-to-end workspace key"),
             e("LIGUS_WORKSPACE_KEY_FILE", "unset", "a file holding LIGUS_WORKSPACE_KEY (not both)"),
             e("LIGUS_SECRET_BACKEND", "the OS store", "where secrets live: keychain, secret-service, systemd-creds, k8s or file"),
@@ -3095,7 +3136,9 @@ every check passed, can be run again safely (a finished step is skipped), and sa
 what to do when something fails (the `fix:` line under it).
 
   ligus setup                       what is done here, and what to run next
-  ligus setup agent   --harness claude-code --name builder [--model sonnet] [--test-turn]
+  ligus setup agent   --name builder [--source claude-code] [--model sonnet] [--runs-on here|HOST] [--test-turn]
+                      one step: what answers (--source), its model, where it runs
+  ligus setup agent   --name coder --source gateway:home-gw --model auto --runs-on home-box
   ligus setup tool    --id notes --command \"npx -y @modelcontextprotocol/server-filesystem ~/notes\" [--reach builder]
   ligus setup tool    --id linear --kind url --url https://mcp.linear.app/mcp --token @./token
   ligus setup folder  --path ~/src/app
@@ -3190,8 +3233,17 @@ By hand:
   export LIGUS_DATA_DIR=~/.ligus-serve
   1. ligus --version                          # installed
   2. ligus doctor --require-confined          # exit 0: agents run sandboxed here
-  3. ligus admit request --label home-box     # prints ligusjoin1:… and a fingerprint
-  4. An Admin approves it: desktop, workspace menu > Admit a box… (or the phone),
+  3. Ask to join by code match, with the approval address an Admin gives you
+     (ligus admit address, or the desktop's workspace menu > Admit a box):
+       ligus admit request --to ligusaddr1:… --label home-box
+     It prints Code: XXXX XXXX; the Admin's screen shows the same code, they
+     confirm with a passkey, and the box keeps the admission once the approval is
+     on the workspace log. Nothing is pasted.
+     verify: ligus status                     # admission: kept
+  4. Only if the relay has no approval mailbox (the request says so), or no Admin
+     can see the address, paste instead:
+       ligus admit request --label home-box   # prints ligusjoin1:… and a fingerprint
+     An Admin approves it (desktop: workspace menu > Admit a box…, or the phone),
      checks the fingerprint, approves with a passkey and sends back a code.
      (headless Admin, on their own CLI identity: ligus admit issue --request ligusjoin1:… \\
       --recovery-words-file PATH --out ./admission, then ligus sync)
@@ -3227,26 +3279,35 @@ hive-era units, binaries and data dirs, with the commands to remove them):
 A model gateway is an endpoint speaking the OpenAI chat-completions or Anthropic
 Messages wire: LiteLLM, a llama.cpp, vLLM or Ollama server (behind a proxy, or
 direct), a hosted gateway. A box (ligus serve) or worker lists the gateways its
-agents may use; the desktop then offers them by name on a workspace runtime, for
-agents bound to that host. Credentials stay files on the box: the host adds them
-to each request and agents never see them.
+agents may use, and offers them by name: an agent then picks one as its source
+and runs on that box. Credentials stay on the box: the host adds them to each
+request and agents never see them. A box offers models three ways:
+  a gateway                ligus gateway add (this guide)
+  a hosted API key         ligus secrets set NAME -, plus a providers entry in host.toml
+                           (ligus help hosts)
+  a local model server     a [[local]] entry in host.toml (ligus help hosts)
 
 Run these with the box's data dir: its env file loaded
 (set -a; . ~/.config/ligus-serve/ligus-serve.env; set +a), or LIGUS_DATA_DIR.
-  1. The credential, if the gateway needs one, in a directory of its own:
+  1. The credential, if the gateway needs one, in a directory of its own (the host
+     hides that directory from every agent):
        mkdir -p ~/.config/ligus-gateways
        (umask 077; cat > ~/.config/ligus-gateways/home-gw.key)    # paste, Ctrl-D
   2. ligus gateway add home-gw --url https://gw.tailnet.ts.net/v1 --api openai \\
        --auth bearer-file ~/.config/ligus-gateways/home-gw.key
      It writes model-gateways.json in the data dir (LIGUS_MODEL_GATEWAYS_FILE, when
      set, names the file instead) and prints what changed.
+     verify: ligus gateway list
   3. ligus gateway check home-gw --model qwen3-coder   # one real request, both paths
   4. A running serve or worker applies the change within a few seconds. Restart it
-     so the desktop lists the gateway: add prints the command for this data dir
+     so the gateway is offered by name: add prints the command for this data dir
      (systemctl --user restart ligus-serve, launchctl kickstart -k
      gui/$(id -u)/ai.ligus.serve, or brew services restart ligus).
-  5. HUMAN (an Admin, on the desktop): Settings > Models & runtimes, a workspace
-     runtime on the gateway, and bind the agent to this box.
+     verify: ligus hosts                     # the box's line lists gateway home-gw
+  5. Add an agent on it, from a person's own device (desktop: ⌘K > Add an agent,
+     choose the gateway; or their CLI):
+       ligus setup agent --name coder --source gateway:home-gw --model qwen3-coder --runs-on home-box
+     verify: ligus agents
 
 Exclusive. Once a gateway is listed the box is exclusive by default: every model
 turn on it goes through a listed gateway and any other turn is refused, so model
@@ -3270,24 +3331,30 @@ Docs: Model gateways and Offline setup with local models (docs site).
         aliases: &[],
         summary: "a worker host that answers mentions for the agents bound to it",
         text: "\
-A worker answers @mentions for the agents bound to it, on workspace runtimes only
-(never a personal key). Like a serve box it joins only through a box admission,
-as its own member, never with a person's invite.
+A worker answers @mentions for the agents that run on it. Like a serve box it
+joins only through a box admission, as its own member, never with a person's
+invite.
 
   export LIGUS_DATA_DIR=~/.ligus-worker
   1. ligus doctor --require-confined               # exit 0: agents run sandboxed here
-  2. ligus admit request --label build-box          # no relay or sync needed
-     HUMAN: an Admin approves it (desktop: workspace menu > Admit a box…)
-     ligus admit redeem ligusadmit1:…               # or --file PATH
+  2. Ask to join by code match (the approval address: an Admin's ligus admit address,
+     or the desktop's workspace menu > Admit a box):
+       ligus admit request --to ligusaddr1:… --label build-box
+     Both screens show the same code; the Admin confirms with a passkey.
+     Only without an approval mailbox: ligus admit request --label build-box, then
+     ligus admit redeem ligusadmit1:… (or --file PATH) with the code the Admin sends.
      verify: ligus status                           # admission: kept
-  3. ligus setup runtimes                           # what this box can run (keys, Ollama, CLIs)
-     export LIGUS_WS_SECRET_<ref>=…                 # the key of a secretRef runtime, on this box only
+  3. What it offers: the coding CLIs signed in here (claude, codex, agy, copilot,
+     aider, pi), its model gateways (ligus help gateways), and keys it holds:
+       ligus secrets set team-claude - < ~/anthropic.key   # kept here, declared in host.toml
+     (a hosted API: add a providers entry for it in host.toml, ligus help hosts)
   4. ligus worker --label build-box --health-listen 127.0.0.1:8788   # syncs, then joins
-     verify: curl -s 127.0.0.1:8788/v1/ready ; ligus status (member: yes) ; ligus runtimes
-  5. A person defines runtimes and binds an agent to it (desktop, or their own CLI):
-       ligus add-runtime anthropic Anthropic anthropic claude-sonnet-4-6 --secret-ref anthropic
-       ligus add-agent coder anthropic --host <worker host id> && ligus sync
-       # or: ligus set-agent-host coder <worker host id> && ligus sync
+     verify: curl -s 127.0.0.1:8788/v1/ready ; ligus status (member: yes) ; ligus hosts
+  5. A person adds an agent that runs on it, from their own device (desktop: ⌘K >
+     Add an agent, Runs on build-box; or their CLI):
+       ligus setup agent --name coder --source claude-code --runs-on build-box
+       ligus setup agent --name reviewer --source provider:team-claude --model claude-sonnet-4-6 --runs-on build-box
+     or move an existing one: ligus agents set coder --runs-on build-box
      verify: ligus agents ; ligus queue
 
 As a service: deploy/local/ligus-local start --role worker --data-dir ~/.ligus-worker --systemd.
@@ -3426,25 +3493,32 @@ No code yet? Start a scratch repository for a chat (an empty one, on this host):
         aliases: &[],
         summary: "runtimes, agents, hosts and who may use them",
         text: "\
-A runtime is a model or agent CLI (anthropic, openai, openrouter, ollama, custom,
-claude-code, codex, antigravity, copilot). An agent is a name on a runtime, answered
-by a host: its owner's device, or a worker or serve box.
+An agent is a name people @mention. Adding one is one step: what answers it (its
+source), its model, and where its turns run (this device, or a host: a serve box
+or a worker). The desktop's ⌘K > Add an agent, lt and this CLI use the same form.
 
-  1. ligus setup runtimes                 # what this box can reach
-     ligus setup runtimes --apply         # define the keyless ones
-     ligus add-runtime <id> <name> <provider> <model> [--endpoint URL] [--secret-ref NAME]
-     verify: ligus runtimes
-  2. ligus add-agent coder <runtime-id> --host <host-id> --role \"writes code\"
-     ligus sync
+  1. ligus hosts                          # each host's offers and readiness
+     ligus setup agent --name coder --source claude-code --test-turn            # here
+     ligus setup agent --name coder --source gateway:home-gw --model auto --runs-on home-box
+     ligus setup agent --name ask --source provider:team-claude --model claude-sonnet-4-6 --runs-on build-1
+     verify: ligus agents
+  2. Change it later: ligus agents set coder --model glm-4.6 ; ligus agents set coder --runs-on build-1
      verify: ligus agents ; ligus hosts
   3. In a chat: @coder … ; on the CLI: ligus send <chat-id> \"@coder …\" --push
      verify: ligus queue                  # empty once answered ; ligus tail <chat-id>
 
-Credentials: --secret-ref NAME keeps the key off the shared log; every host running
-the agent sets LIGUS_WS_SECRET_<NAME> (or a file in LIGUS_WS_SECRET_DIR) and declares
-NAME for the workspace in its host.toml (ligus help hosts). Keys are never stored
-in the workspace (--secret was removed); ligus doctor warns about a key an older
-version stored there (runtimes.inline-key): rotate it and use --secret-ref.
+Sources: a coding CLI (claude-code, codex, copilot, antigravity, aider, pi), a gateway
+a host offers (gateway:NAME, ligus help gateways), a hosted API whose key a host
+holds (provider:NAME), or a model server this device reaches (local). setup agent
+reuses a workspace runtime that runs the same thing or defines one; the lower-level
+commands are still there: ligus add-runtime, ligus add-agent, ligus set-agent-host.
+
+Keys: a key never goes in the workspace. The host that runs the agent keeps it:
+  ligus secrets set team-claude - < ~/anthropic.key    # on that host
+which stores it in the host's secret store and declares the name for the workspace
+in host.toml (ligus help hosts). A runtime names it with --secret-ref team-claude.
+ligus doctor warns about a key an older version stored in the workspace
+(runtimes.inline-key): rotate it and use ligus secrets.
 
 Local servers: a CLI that runs its own helper server (agy does) needs its agent's
 local-servers switch, off by default and the Owner's:
@@ -3492,8 +3566,13 @@ store, chosen by LIGUS_SECRET_BACKEND:
   file            owner-only files in the data dir: the explicit opt-in for headless
                   boxes, scripts and tests (no prompts)
 
+Keys of runtimes and hosted providers stay on the hosts that use them, never in the
+workspace: ligus secrets set NAME - (on that host) reads the value from stdin, keeps it
+in this secret store and declares NAME for the workspace in host.toml; ligus secrets
+list shows names and where each value comes from, never a value.
+
 Secrets on the command line leak to ps and shell history: flags that take one
-(--secret, --token, --reg-token) accept - (stdin) or @FILE (an owner-only file), and
+(--token, --reg-token, --code) accept - (stdin) or @FILE (an owner-only file), and
 *_FILE variables (LIGUS_WORKSPACE_KEY_FILE, LIGUS_RELAY_ACCESS_TOKEN_FILE,
 LIGUS_REMOTE_REG_TOKEN_FILE, LIGUS_NTFY_TOKEN_FILE) read them from files.
 
@@ -3725,8 +3804,9 @@ Guided setup (each flow checks first, is safe to rerun, exits 4 at a human-only 
   ligus setup agent --name <name> --source claude-code --json       # verify: done true
 
 Add an agent (from a person's CLI device or the desktop, not the box):
-  ligus setup runtimes --apply                                       # verify: ligus runtimes --json
-  ligus add-agent <name> <runtime-id> --host <host-id> && ligus sync # verify: ligus agents --json
+  ligus hosts --json                                                 # what each host offers, and readiness
+  ligus setup agent --name <name> --source claude-code --runs-on <host> --json   # verify: ligus agents --json
+  # other sources: gateway:NAME, provider:NAME, local; a key stays on the host: ligus secrets set NAME -
   ligus send <chat-id> \"@<name> ping\" --push                        # verify: ligus queue (empty), ligus tail <chat-id>
 
 Deploy on Kubernetes:
@@ -3754,7 +3834,9 @@ fn find_cmd(name: &str) -> Option<&'static Cmd> {
 }
 
 fn find_topic(name: &str) -> Option<&'static Topic> {
-    TOPICS.iter().find(|t| t.name == name || t.aliases.iter().any(|a| a.eq_ignore_ascii_case(name)))
+    TOPICS
+        .iter()
+        .find(|t| t.name == name || t.aliases.iter().any(|a| a.eq_ignore_ascii_case(name)))
 }
 
 /// `ligus help` with no argument, in the shared section order.
@@ -3767,7 +3849,10 @@ pub fn overview() -> String {
     );
     for (i, g) in GROUPS.iter().enumerate() {
         let _ = write!(s, "{}  {}\n", if i == 0 { "" } else { "\n" }, g);
-        for c in COMMANDS.iter().filter(|c| c.group == *g && !c.name.contains(' ')) {
+        for c in COMMANDS
+            .iter()
+            .filter(|c| c.group == *g && !c.name.contains(' '))
+        {
             let _ = writeln!(s, "    {:<16} {}", c.name, c.summary);
         }
     }
@@ -3779,8 +3864,10 @@ pub fn overview() -> String {
         "\nFLAGS\n  Flags go anywhere after the command; a value is the next argument or follows an equals sign\n  \
          (--label box, or --label=box). Every command also takes -o json|text (-o json is --json; jsonl for\n  \
          streams), -q (only what needs attention) and --color auto|always|never (colour only on a terminal;\n  \
-         NO_COLOR and CLICOLOR_FORCE count; JSON is never coloured). ligus never asks for confirmation, so\n  \
-         there is no --yes; a passkey step is always a person's.\n\n\
+         NO_COLOR and CLICOLOR_FORCE count; JSON is never coloured). Every input has a flag; a terminal is\n  \
+         needed only where a person must be present: ligus asks answer wants your yes there (its --yes and\n  \
+         --no are the answer to a yes/no question), and ligus serve leave writes only with --yes (without it,\n  \
+         it says what it would do). A passkey step is always a person's.\n\n\
          EXAMPLES\n  ligus status\n  ligus doctor --json\n  ligus help agents-guide\n\n\
          ENVIRONMENT\n  Every command works on one data dir: LIGUS_DATA_DIR (default ~/.ligus). Env vars override the\n  \
          connection `ligus enroll` or `ligus admit redeem` saved. ligus help env lists every variable.\n\n\
@@ -3795,7 +3882,9 @@ pub fn overview() -> String {
 }
 
 fn env_lookup(name: &str) -> Option<&'static EnvVar> {
-    ENV.iter().flat_map(|(_, vs)| vs.iter()).find(|v| v.name == name)
+    ENV.iter()
+        .flat_map(|(_, vs)| vs.iter())
+        .find(|v| v.name == name)
 }
 
 /// Variables a command reads, common ones included.
@@ -3805,7 +3894,12 @@ fn env_of(c: &Cmd) -> Vec<&'static str> {
         v.extend(["LIGUS_DATA_DIR", "LIGUS_SECRET_BACKEND"]);
     }
     if c.conn {
-        v.extend(["LIGUS_RELAY_URL", "LIGUS_RELAY_ACCESS_TOKEN", "LIGUS_WORKSPACE", "LIGUS_WORKSPACE_KEY"]);
+        v.extend([
+            "LIGUS_RELAY_URL",
+            "LIGUS_RELAY_ACCESS_TOKEN",
+            "LIGUS_WORKSPACE",
+            "LIGUS_WORKSPACE_KEY",
+        ]);
     }
     for n in c.env {
         if !v.contains(n) {
@@ -3819,8 +3913,29 @@ fn env_of(c: &Cmd) -> Vec<&'static str> {
 /// NAME, USAGE, COMMANDS, FLAGS, EXAMPLES, ENVIRONMENT, EXIT CODES, SEE ALSO.
 pub fn command_help(c: &Cmd) -> String {
     let mut s = format!("NAME\n  ligus {} - {}\n\n", c.name, c.summary);
-    for line in wrap(c.purpose, 86) {
-        let _ = writeln!(s, "  {line}");
+    // Paragraphs are wrapped; a line that starts with a space (an example
+    // file, a table) is printed as written.
+    for (i, para) in c.purpose.split("\n\n").enumerate() {
+        if i > 0 {
+            s.push('\n');
+        }
+        let mut prose = String::new();
+        let mut flush = |prose: &mut String, s: &mut String| {
+            for line in wrap(prose, 86) {
+                let _ = writeln!(s, "  {line}");
+            }
+            prose.clear();
+        };
+        for line in para.lines() {
+            if line.starts_with(' ') {
+                flush(&mut prose, &mut s);
+                let _ = writeln!(s, "  {}", line.trim_end());
+            } else {
+                prose.push(' ');
+                prose.push_str(line);
+            }
+        }
+        flush(&mut prose, &mut s);
     }
     s.push_str("\nUSAGE\n");
     for l in c.synopsis {
@@ -3828,7 +3943,11 @@ pub fn command_help(c: &Cmd) -> String {
     }
     let subs: Vec<&Cmd> = COMMANDS
         .iter()
-        .filter(|x| x.name.strip_prefix(c.name).is_some_and(|r| r.starts_with(' ') && !r[1..].contains(' ')))
+        .filter(|x| {
+            x.name
+                .strip_prefix(c.name)
+                .is_some_and(|r| r.starts_with(' ') && !r[1..].contains(' '))
+        })
         .collect();
     if !subs.is_empty() {
         s.push_str("\nCOMMANDS\n");
@@ -3837,9 +3956,20 @@ pub fn command_help(c: &Cmd) -> String {
         }
     }
     s.push_str("\nFLAGS\n");
-    let common = [f("-h, --help", "", "print this help"), f("-o, -q, --color", "", "every command: -o json|text, quiet, colour (ligus help)")];
+    let common = [
+        f("-h, --help", "", "print this help"),
+        f(
+            "-o, -q, --color",
+            "",
+            "every command: -o json|text, quiet, colour (ligus help)",
+        ),
+    ];
     for fl in c.flags.iter().chain(common.iter()) {
-        let def = if fl.default.is_empty() { String::new() } else { format!(" (default: {})", fl.default) };
+        let def = if fl.default.is_empty() {
+            String::new()
+        } else {
+            format!(" (default: {})", fl.default)
+        };
         let _ = writeln!(s, "  {:<28} {}{def}", fl.flag, fl.about);
     }
     s.push_str("\nEXAMPLES\n");
@@ -3906,7 +4036,8 @@ pub fn help_json() -> serde_json::Value {
 pub fn env_help() -> String {
     let mut s = String::from(
         "Every LIGUS_* variable the ligus CLI reads. A blank value is unset; booleans take 1/true/on/yes\n\
-         and 0/false/off/no. Env wins over config.toml (ligus enroll, ligus admit redeem). The *_FILE variables read the\n\
+         and 0/false/off/no. Env wins over the connection saved in workspaces.json (ligus enroll, ligus admit redeem,\n\
+         ligus devices redeem). The *_FILE variables read the\n\
          secret from a file instead (not both). Other names: LIGUS_MCP_MAX_* turn budgets,\n\
          LIGUS_ACP_*, LIGUS_AGENT_MAX_*, LIGUS_OLLAMA_WIRE, LIGUS_PATCH_LEAVING_CALLS (see the docs:\n\
          Environment variables).\n",
@@ -3945,12 +4076,18 @@ fn cmd_of(words: &[&str]) -> Option<&'static Cmd> {
         "--version" | "-V" => "version",
         w => w,
     };
-    words.get(1).and_then(|w| find_cmd(&format!("{first} {w}"))).or_else(|| find_cmd(first))
+    words
+        .get(1)
+        .and_then(|w| find_cmd(&format!("{first} {w}")))
+        .or_else(|| find_cmd(first))
 }
 
 /// The words of a command line, without flags (`--help`, `-h`, `--json`, `-`).
 fn words<'a>(args: &[&'a str]) -> Vec<&'a str> {
-    args.iter().copied().filter(|a| !a.starts_with('-')).collect()
+    args.iter()
+        .copied()
+        .filter(|a| !a.starts_with('-'))
+        .collect()
 }
 
 /// `ligus <args> --help`: that command's reference (the overview with no
@@ -3973,7 +4110,12 @@ pub fn lookup(args: &[&str]) -> Option<String> {
     let topic = (words.len() == 1).then(|| find_topic(words[0])).flatten();
     let cmd = cmd_of(&words);
     match (topic, cmd) {
-        (Some(t), Some(c)) => Some(format!("{}\n{}\n{}", topic_text(t), "─".repeat(60), command_help(c))),
+        (Some(t), Some(c)) => Some(format!(
+            "{}\n{}\n{}",
+            topic_text(t),
+            "─".repeat(60),
+            command_help(c)
+        )),
         (Some(t), None) => Some(topic_text(t)),
         (None, Some(c)) => Some(command_help(c)),
         (None, None) => None,
@@ -3994,7 +4136,11 @@ pub fn print_and_exit(args: &[&str], topics: bool) -> ! {
         println!("{}", help_json());
         std::process::exit(EXIT_OK);
     }
-    match if topics { lookup(args) } else { lookup_flag(args) } {
+    match if topics {
+        lookup(args)
+    } else {
+        lookup_flag(args)
+    } {
         Some(text) => {
             print!("{text}");
             std::process::exit(EXIT_OK);
@@ -4002,7 +4148,11 @@ pub fn print_and_exit(args: &[&str], topics: bool) -> ! {
         None => {
             eprintln!(
                 "ligus: no command or topic {:?}. `ligus help` lists the commands and topics.",
-                args.iter().filter(|a| !a.starts_with('-')).copied().collect::<Vec<_>>().join(" ")
+                args.iter()
+                    .filter(|a| !a.starts_with('-'))
+                    .copied()
+                    .collect::<Vec<_>>()
+                    .join(" ")
             );
             std::process::exit(EXIT_USAGE);
         }
@@ -4016,12 +4166,15 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     fn src(rel: &str) -> String {
-        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(rel)).unwrap()
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(rel))
+            .unwrap()
     }
 
     /// The text between `start` and the next line equal to `end` after it.
     fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
-        let i = text.find(start).unwrap_or_else(|| panic!("{start:?} not found"));
+        let i = text
+            .find(start)
+            .unwrap_or_else(|| panic!("{start:?} not found"));
         let rest = &text[i..];
         let j = rest.find(end).unwrap_or(rest.len());
         &rest[..j]
@@ -4035,7 +4188,8 @@ mod tests {
                 let t = l.trim_start();
                 let rest = t.strip_prefix('"')?;
                 let (name, after) = rest.split_once('"')?;
-                (after.trim_start().starts_with("=>") || after.trim_start().starts_with("if ")).then(|| name.to_string())
+                (after.trim_start().starts_with("=>") || after.trim_start().starts_with("if "))
+                    .then(|| name.to_string())
             })
             .collect()
     }
@@ -4064,16 +4218,41 @@ mod tests {
         let h = command_help(c);
         // One section order for every Ligus tool.
         let mut at = 0;
-        for sec in ["NAME", "USAGE", "FLAGS", "EXAMPLES", "ENVIRONMENT", "EXIT CODES", "SEE ALSO"] {
-            let i = if sec == "NAME" { h.find("NAME\n") } else { h.find(&format!("\n{sec}\n")) };
+        for sec in [
+            "NAME",
+            "USAGE",
+            "FLAGS",
+            "EXAMPLES",
+            "ENVIRONMENT",
+            "EXIT CODES",
+            "SEE ALSO",
+        ] {
+            let i = if sec == "NAME" {
+                h.find("NAME\n")
+            } else {
+                h.find(&format!("\n{sec}\n"))
+            };
             let i = i.unwrap_or_else(|| panic!("`ligus {name} --help` lacks {sec}:\n{h}"));
-            assert!(i >= at, "`ligus {name} --help`: {sec} is out of order:\n{h}");
+            assert!(
+                i >= at,
+                "`ligus {name} --help`: {sec} is out of order:\n{h}"
+            );
             at = i;
         }
-        assert!(!c.purpose.is_empty() && !c.synopsis.is_empty(), "{name}: empty purpose or synopsis");
-        assert!((1..=3).contains(&c.examples.len()), "{name}: 1-3 examples, has {}", c.examples.len());
+        assert!(
+            !c.purpose.is_empty() && !c.synopsis.is_empty(),
+            "{name}: empty purpose or synopsis"
+        );
+        assert!(
+            (1..=3).contains(&c.examples.len()),
+            "{name}: 1-3 examples, has {}",
+            c.examples.len()
+        );
         assert!(!c.see_also.is_empty(), "{name}: no see also");
-        assert!(c.examples.iter().all(|x| x.contains("ligus")), "{name}: examples must be ligus command lines");
+        assert!(
+            c.examples.iter().all(|x| x.contains("ligus")),
+            "{name}: examples must be ligus command lines"
+        );
         for fl in c.flags {
             assert!(!fl.about.is_empty(), "{name} {}: no description", fl.flag);
         }
@@ -4082,7 +4261,11 @@ mod tests {
         assert!(lookup(&words).unwrap().contains(&h), "ligus help {name}");
         let mut with_flag = words.clone();
         with_flag.push("--help");
-        assert_eq!(lookup_flag(&with_flag).as_deref(), Some(h.as_str()), "ligus {name} --help");
+        assert_eq!(
+            lookup_flag(&with_flag).as_deref(),
+            Some(h.as_str()),
+            "ligus {name} --help"
+        );
     }
 
     /// Every command the dispatcher handles has a complete help entry, and
@@ -4106,35 +4289,158 @@ mod tests {
         let groups: &[(&str, String, &str, &str, &[&str])] = &[
             ("auth", src("auth.rs"), "pub fn cmd_auth", "\n}\n", &[]),
             ("admit", src("admit.rs"), "pub fn cmd_admit", "\n}\n", &[]),
-            ("admit", main.clone(), "\"admit\" => {", "\n        \"approvals\"", &[]),
-            ("approvals", main.clone(), "\"approvals\" => match", "\n        },\n", &[]),
-            ("handoff", main.clone(), "\"handoff\" => {", "\n        \"devices\"", &[]),
-            ("recovery-key", src("admit.rs"), "pub fn cmd_recovery_key", "\n}\n", &[]),
-            ("config", main.clone(), "\"config\" => match", "\n        },\n", &[]),
-            ("remote", main.clone(), "\"remote\" => {", "\n        }\n", &[]),
-            ("phones", main.clone(), "\"phones\" => {", "\n        \"dashboard\"", &[]),
-            ("devices", main.clone(), "\"devices\" => {", "\n        \"recovery-key\"", &[]),
-            ("profile", main.clone(), "\"profile\" => match", "\n        },\n", &[]),
-            ("agents", main.clone(), "\"agents\" => match", "\n        },\n", &[]),
-            ("workspace", main.clone(), "\"workspace\" => match", "\n        },\n", &[]),
-            ("dashboard", main.clone(), "\"dashboard\" => match", "\n        },\n", &[]),
-            ("facts", main.clone(), "\"facts\" => {", "\n        }\n", &[]),
+            (
+                "admit",
+                main.clone(),
+                "\"admit\" => {",
+                "\n        \"approvals\"",
+                &[],
+            ),
+            (
+                "approvals",
+                main.clone(),
+                "\"approvals\" => match",
+                "\n        },\n",
+                &[],
+            ),
+            (
+                "handoff",
+                main.clone(),
+                "\"handoff\" => {",
+                "\n        \"devices\"",
+                &[],
+            ),
+            (
+                "recovery-key",
+                src("admit.rs"),
+                "pub fn cmd_recovery_key",
+                "\n}\n",
+                &[],
+            ),
+            (
+                "config",
+                main.clone(),
+                "\"config\" => match",
+                "\n        },\n",
+                &[],
+            ),
+            (
+                "remote",
+                main.clone(),
+                "\"remote\" => {",
+                "\n        }\n",
+                &[],
+            ),
+            (
+                "phones",
+                main.clone(),
+                "\"phones\" => {",
+                "\n        \"dashboard\"",
+                &[],
+            ),
+            (
+                "devices",
+                main.clone(),
+                "\"devices\" => {",
+                "\n        \"recovery-key\"",
+                &[],
+            ),
+            (
+                "profile",
+                main.clone(),
+                "\"profile\" => match",
+                "\n        },\n",
+                &[],
+            ),
+            (
+                "agents",
+                main.clone(),
+                "\"agents\" => match",
+                "\n        },\n",
+                &[],
+            ),
+            (
+                "workspace",
+                main.clone(),
+                "\"workspace\" => match",
+                "\n        },\n",
+                &[],
+            ),
+            (
+                "dashboard",
+                main.clone(),
+                "\"dashboard\" => match",
+                "\n        },\n",
+                &[],
+            ),
+            (
+                "facts",
+                main.clone(),
+                "\"facts\" => {",
+                "\n        }\n",
+                &[],
+            ),
             ("trust", main.clone(), "fn cmd_trust", "\n}\n", &[]),
             ("memory", src("memory_cmd.rs"), "pub fn run(", "\n}\n", &[]),
             ("asks", src("asks_cmd.rs"), "pub fn run(", "\n}\n", &[]),
             ("hook", src("hook_cmd.rs"), "pub fn cmd(", "\n}\n", &[]),
-            ("repos", src("repos_cmd.rs"), "pub fn cmd(", "\n}\n", &["on", "off", "default"]),
-            ("repo", src("scratch_cmd.rs"), "pub fn cmd_repo(", "\n}\n", &[]),
-            ("forge", src("forge_cmd.rs"), "pub fn cmd(", "\n}\n", &["oauth", "gh", "none"]),
-            ("setup", src("setup_cmd.rs"), "pub fn cmd(", "\n}\n", &["-", "--json", "--dry-run"]),
-            ("gateway", src("gateway_cmd.rs"), "pub fn cmd(", "\n}\n", &[]),
-            ("serve", main.clone(), "\"serve\" if positional.first().map(|s| s.as_str()) == Some(\"leave\")", "\n        \"serve\" => {", &[]),
-            ("secrets", src("secrets_cmd.rs"), "pub fn cmd(", "\n}\n", &[]),
+            (
+                "repos",
+                src("repos_cmd.rs"),
+                "pub fn cmd(",
+                "\n}\n",
+                &["on", "off", "default"],
+            ),
+            (
+                "repo",
+                src("scratch_cmd.rs"),
+                "pub fn cmd_repo(",
+                "\n}\n",
+                &[],
+            ),
+            (
+                "forge",
+                src("forge_cmd.rs"),
+                "pub fn cmd(",
+                "\n}\n",
+                &["oauth", "gh", "none"],
+            ),
+            (
+                "setup",
+                src("setup_cmd.rs"),
+                "pub fn cmd(",
+                "\n}\n",
+                &["-", "--json", "--dry-run"],
+            ),
+            (
+                "gateway",
+                src("gateway_cmd.rs"),
+                "pub fn cmd(",
+                "\n}\n",
+                &[],
+            ),
+            (
+                "serve",
+                main.clone(),
+                "\"serve\" if positional.first().map(|s| s.as_str()) == Some(\"leave\")",
+                "\n        \"serve\" => {",
+                &[],
+            ),
+            (
+                "secrets",
+                src("secrets_cmd.rs"),
+                "pub fn cmd(",
+                "\n}\n",
+                &[],
+            ),
         ];
         let mut seen_subs = BTreeSet::new();
         for (cmd, text, start, end, not_subs) in groups {
             let block = between(text, start, end);
-            let subs: BTreeSet<String> = some_arms(block).into_iter().filter(|s| !not_subs.contains(&s.as_str())).collect();
+            let subs: BTreeSet<String> = some_arms(block)
+                .into_iter()
+                .filter(|s| !not_subs.contains(&s.as_str()))
+                .collect();
             assert!(!subs.is_empty(), "no subcommands parsed for {cmd}");
             for s in subs {
                 // `repos roots add` and `forge add --auth token` reuse names
@@ -4148,9 +4454,17 @@ mod tests {
         // No help entry for something that doesn't exist.
         for c in COMMANDS {
             let top = c.name.split(' ').next().unwrap();
-            assert!(want.contains(top), "help entry `{}` is not a command", c.name);
+            assert!(
+                want.contains(top),
+                "help entry `{}` is not a command",
+                c.name
+            );
             if c.name.contains(' ') {
-                assert!(seen_subs.contains(c.name) || c.name == "forge git-credential", "help entry `{}` is not a dispatched subcommand", c.name);
+                assert!(
+                    seen_subs.contains(c.name) || c.name == "forge git-credential",
+                    "help entry `{}` is not a dispatched subcommand",
+                    c.name
+                );
             }
         }
     }
@@ -4162,10 +4476,23 @@ mod tests {
         let documented: BTreeSet<String> = COMMANDS
             .iter()
             .flat_map(|c| c.flags.iter())
-            .flat_map(|fl| fl.flag.split([' ', ',']).filter(|w| w.starts_with("--")).map(|w| w.to_string()).collect::<Vec<_>>())
+            .flat_map(|fl| {
+                fl.flag
+                    .split([' ', ','])
+                    .filter(|w| w.starts_with("--"))
+                    .map(|w| w.to_string())
+                    .collect::<Vec<_>>()
+            })
             .collect();
         let mut missing = Vec::new();
-        for file in ["main.rs", "admit.rs", "repos_cmd.rs", "scratch_cmd.rs", "hook_cmd.rs", "gateway_cmd.rs"] {
+        for file in [
+            "main.rs",
+            "admit.rs",
+            "repos_cmd.rs",
+            "scratch_cmd.rs",
+            "hook_cmd.rs",
+            "gateway_cmd.rs",
+        ] {
             let text = src(file);
             for pat in ["flag_val(\"", "has(\"", "flag(\""] {
                 for part in text.split(pat).skip(1) {
@@ -4176,7 +4503,10 @@ mod tests {
                 }
             }
         }
-        assert!(missing.is_empty(), "flags read but in no command's help: {missing:?}");
+        assert!(
+            missing.is_empty(),
+            "flags read but in no command's help: {missing:?}"
+        );
     }
 
     fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -4195,21 +4525,34 @@ mod tests {
     #[test]
     fn every_env_var_read_is_in_help_env() {
         let mut files = Vec::new();
-        rs_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
+        rs_files(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut files,
+        );
         let env = env_help();
         let mut missing = BTreeSet::new();
         for p in files {
             let name = p.file_name().unwrap().to_string_lossy().to_string();
-            if name == "tests.rs" || name.ends_with("_tests.rs") || name == "testkit.rs" || name == "help.rs" {
+            if name == "tests.rs"
+                || name.ends_with("_tests.rs")
+                || name == "testkit.rs"
+                || name == "help.rs"
+            {
                 continue;
             }
             let text = std::fs::read_to_string(&p).unwrap();
             // The unit tests at the end of a file aren't what the CLI reads.
             let code = text.split("#[cfg(test)]\nmod tests").next().unwrap();
             for part in code.split("\"LIGUS_").skip(1) {
-                let var: String = part.chars().take_while(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || *c == '_').collect();
+                let var: String = part
+                    .chars()
+                    .take_while(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || *c == '_')
+                    .collect();
                 let var = format!("LIGUS_{var}");
-                if part[var.len() - 6..].starts_with('"') && !INTERNAL_ENV.contains(&var.as_str()) && !env.contains(&format!("  {var} ")) {
+                if part[var.len() - 6..].starts_with('"')
+                    && !INTERNAL_ENV.contains(&var.as_str())
+                    && !env.contains(&format!("  {var} "))
+                {
                     missing.insert(format!("{var} ({name})"));
                 }
             }
@@ -4221,7 +4564,10 @@ mod tests {
                 }
             }
         }
-        assert!(missing.is_empty(), "LIGUS_* variables read but not in `ligus help env`: {missing:?}");
+        assert!(
+            missing.is_empty(),
+            "LIGUS_* variables read but not in `ligus help env`: {missing:?}"
+        );
         for c in COMMANDS {
             for n in env_of(c) {
                 if n.starts_with("LIGUS_") {
@@ -4234,7 +4580,11 @@ mod tests {
     /// The docs' CLI reference lists every command and mentions the topics.
     #[test]
     fn docs_cli_reference_lists_every_command() {
-        let md = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs-site/docs/ligus/reference/cli.md")).unwrap();
+        let md = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../docs-site/docs/ligus/reference/cli.md"),
+        )
+        .unwrap();
         let mut missing = Vec::new();
         for c in COMMANDS {
             let shown = match c.name {
@@ -4250,7 +4600,10 @@ mod tests {
                 missing.push(format!("topic {}", t.name));
             }
         }
-        assert!(missing.is_empty(), "docs-site/docs/ligus/reference/cli.md is missing: {missing:?}");
+        assert!(
+            missing.is_empty(),
+            "docs-site/docs/ligus/reference/cli.md is missing: {missing:?}"
+        );
     }
 
     #[test]
@@ -4259,30 +4612,53 @@ mod tests {
             let h = lookup(&[t.name]).unwrap();
             assert!(h.len() > 200, "topic {} is empty", t.name);
             for a in t.aliases {
-                assert!(lookup(&[a]).unwrap().starts_with(&topic_text(t)), "alias {a}");
+                assert!(
+                    lookup(&[a]).unwrap().starts_with(&topic_text(t)),
+                    "alias {a}"
+                );
             }
         }
         // A topic that is also a command prints both.
         let both = lookup(&["agents"]).unwrap();
-        assert!(both.contains("Access controls") && both.contains("ligus agents [--json]"), "{both}");
+        assert!(
+            both.contains("Access controls") && both.contains("ligus agents [--json]"),
+            "{both}"
+        );
         // Unknown.
         assert_eq!(lookup(&["no-such-thing"]), None);
         assert!(lookup(&[]).unwrap().contains("TOPICS"));
         // The overview lists every top-level command and topic.
         let o = overview();
         for c in COMMANDS.iter().filter(|c| !c.name.contains(' ')) {
-            assert!(o.contains(&format!("  {} ", c.name)), "overview lacks {}", c.name);
+            assert!(
+                o.contains(&format!("  {} ", c.name)),
+                "overview lacks {}",
+                c.name
+            );
         }
         // The overview says both flag spellings work and names the one
         // error prefix; no help text names another prefix.
-        assert!(o.contains("--label box, or --label=box") && o.contains("\"ligus: …\" on stderr"), "{o}");
+        assert!(
+            o.contains("--label box, or --label=box") && o.contains("\"ligus: …\" on stderr"),
+            "{o}"
+        );
         for t in TOPICS {
-            assert!(!t.text.contains("\"error: "), "topic {} names the old error prefix", t.name);
+            assert!(
+                !t.text.contains("\"error: "),
+                "topic {} names the old error prefix",
+                t.name
+            );
         }
         // `ligus remote enable --relay x --help`: the subcommand's help.
-        assert!(lookup_flag(&["remote", "enable", "--relay", "https://r.example", "--help"]).unwrap().starts_with("NAME\n  ligus remote enable"));
+        assert!(
+            lookup_flag(&["remote", "enable", "--relay", "https://r.example", "--help"])
+                .unwrap()
+                .starts_with("NAME\n  ligus remote enable")
+        );
         // `ligus agents --help` is the command only; `ligus box --help` is no command.
-        assert!(!lookup_flag(&["agents", "--help"]).unwrap().contains("Access controls"));
+        assert!(!lookup_flag(&["agents", "--help"])
+            .unwrap()
+            .contains("Access controls"));
         assert_eq!(lookup_flag(&["box", "--help"]), None);
         // A guide ends each step with a verify command.
         for name in ["quickstart", "box", "worker", "agents-guide"] {
@@ -4302,12 +4678,19 @@ mod tests {
     #[test]
     fn quickstart_asks_first_device_before_joining() {
         let t = find_topic("quickstart").unwrap().text;
-        let ask = t.find("Is this your first device with Ligus?").expect("the question");
+        let ask = t
+            .find("Is this your first device with Ligus?")
+            .expect("the question");
         let link = t.find("ligus devices request").expect("the link path");
         let enroll = t.find("ligus enroll").expect("the invite path");
         assert!(ask < link && ask < enroll, "the question comes first");
-        assert!(link < enroll, "the link answer is offered before the invite");
-        assert!(t.contains("I already use Ligus on another device") && t.contains("Yes, start here"));
+        assert!(
+            link < enroll,
+            "the link answer is offered before the invite"
+        );
+        assert!(
+            t.contains("I already use Ligus on another device") && t.contains("Yes, start here")
+        );
     }
 
     /// A box (serve, worker, k8s) joins only through an admission: its
@@ -4318,19 +4701,43 @@ mod tests {
             let t = find_topic(name).unwrap().text;
             for line in t.lines() {
                 let l = line.trim_start();
-                assert!(!(l.contains("ligus enroll") && !l.contains("never") && !l.contains("is for a person") && !l.contains("person's")), "topic {name} tells a box to enroll: {line}");
+                assert!(
+                    !(l.contains("ligus enroll")
+                        && !l.contains("never")
+                        && !l.contains("is for a person")
+                        && !l.contains("person's")),
+                    "topic {name} tells a box to enroll: {line}"
+                );
             }
-            assert!(t.contains("admission"), "topic {name} doesn't name the admission");
+            assert!(
+                t.contains("admission"),
+                "topic {name} doesn't name the admission"
+            );
         }
         for name in ["box", "worker"] {
             let t = find_topic(name).unwrap().text;
-            assert!(t.contains("ligus admit request") && t.contains("ligus admit redeem"), "{name}");
+            assert!(
+                t.contains("ligus admit request") && t.contains("ligus admit redeem"),
+                "{name}"
+            );
         }
         let guide = find_topic("agents-guide").unwrap().text;
         let setup = guide.split("Add an agent").next().unwrap();
-        assert!(!setup.lines().any(|l| l.contains("ligus enroll") && !l.contains("never")), "agents-guide box setup enrolls");
+        assert!(
+            !setup
+                .lines()
+                .any(|l| l.contains("ligus enroll") && !l.contains("never")),
+            "agents-guide box setup enrolls"
+        );
         for c in ["serve", "worker", "admit", "admit request", "admit redeem"] {
-            assert!(!find_cmd(c).unwrap().examples.iter().any(|x| x.contains("enroll")), "{c} example enrolls");
+            assert!(
+                !find_cmd(c)
+                    .unwrap()
+                    .examples
+                    .iter()
+                    .any(|x| x.contains("enroll")),
+                "{c} example enrolls"
+            );
         }
     }
 
@@ -4348,15 +4755,272 @@ mod tests {
         let t = lookup(&["exit-codes"]).unwrap();
         for (code, meaning, _) in crate::problem::TABLE {
             let first = meaning.split([' ', ':', '(']).next().unwrap();
-            assert!(t.contains(&format!("  {code}     ")), "exit-codes lacks {code}:\n{t}");
-            assert!(t.to_lowercase().contains(&first.to_lowercase()), "exit-codes lacks {meaning:?}");
+            assert!(
+                t.contains(&format!("  {code}     ")),
+                "exit-codes lacks {code}:\n{t}"
+            );
+            assert!(
+                t.to_lowercase().contains(&first.to_lowercase()),
+                "exit-codes lacks {meaning:?}"
+            );
         }
         assert!(t.contains("--legacy-exit-codes"));
         for c in COMMANDS {
-            assert!(command_help(c).contains("ligus help exit-codes"), "ligus {} --help doesn't point to the table", c.name);
+            assert!(
+                command_help(c).contains("ligus help exit-codes"),
+                "ligus {} --help doesn't point to the table",
+                c.name
+            );
         }
         assert!(overview().contains("ligus help exit-codes"));
-        assert_eq!((EXIT_OK, EXIT_ERROR, EXIT_USAGE), (crate::problem::EXIT_OK, crate::problem::EXIT_ERROR, crate::problem::EXIT_USAGE));
+        assert_eq!(
+            (EXIT_OK, EXIT_ERROR, EXIT_USAGE),
+            (
+                crate::problem::EXIT_OK,
+                crate::problem::EXIT_ERROR,
+                crate::problem::EXIT_USAGE
+            )
+        );
+    }
+
+    /// The `--flag` names a FLAGS entry documents (`--yes, --no` is two).
+    fn documented_flags(c: &Cmd) -> BTreeSet<String> {
+        c.flags
+            .iter()
+            .flat_map(|fl| {
+                fl.flag
+                    .split([' ', ','])
+                    .filter(|w| w.starts_with("--"))
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    /// The `ligus …` command lines in a usage line or an example: for each,
+    /// the command it runs (the longest help entry its words name) and the
+    /// `--flag` names it writes, each with whether it is required there:
+    /// `Some(true)` outside every bracket, `Some(false)` inside one, `None`
+    /// for one side of a `|` choice.
+    fn command_lines(line: &str, usage: bool) -> Vec<(&'static Cmd, Vec<(String, Option<bool>)>)> {
+        let mut out = Vec::new();
+        // In an example `|` is a shell pipe; in a usage line, a choice.
+        let pipe = if usage { "\u{0}" } else { " | " };
+        let word = |t: &str| {
+            t.chars().all(|ch| ch.is_ascii_lowercase() || ch == '-') && !t.starts_with('-')
+        };
+        // `$(ligus whoami --json)` is a command line of its own.
+        let mut line = line.to_string();
+        let mut inner = Vec::new();
+        while let Some(i) = line.find("$(") {
+            let j = line[i..].find(')').map_or(line.len(), |j| i + j + 1);
+            inner.push(line[i + 2..j.saturating_sub(1).max(i + 2)].to_string());
+            line.replace_range(i..j, "X");
+        }
+        for seg in std::iter::once(line.as_str())
+            .chain(inner.iter().map(String::as_str))
+            .flat_map(|l| l.split("&&"))
+            .flat_map(|s| s.split(pipe))
+            .flat_map(|s| s.split(';'))
+        {
+            let toks: Vec<&str> = seg.split_whitespace().collect();
+            let Some(at) = toks.iter().position(|t| *t == "ligus") else {
+                continue;
+            };
+            // The command's words; `[list]` names an optional subcommand.
+            let words: Vec<&str> = toks[at + 1..]
+                .iter()
+                .map(|t| t.trim_start_matches('[').trim_end_matches(']'))
+                .take_while(|t| word(t))
+                .collect();
+            let Some(mut cmd) = cmd_of(&words) else {
+                continue;
+            };
+            let top = cmd.name.split(' ').next().unwrap_or_default();
+            let rest = &toks[at + 1..];
+            // The open brackets around each token: `[` optional, `(` a group.
+            let mut open: Vec<char> = Vec::new();
+            let mut flags = Vec::new();
+            for (i, t) in rest.iter().enumerate() {
+                // `ligus repos remove <repo> | rename <repo> [--branch B]`:
+                // after a top-level choice, another subcommand's form.
+                if i > 0 && rest[i - 1] == "|" && open.is_empty() && word(t) {
+                    if let Some(sub) = find_cmd(&format!("{top} {t}")) {
+                        out.push((cmd, std::mem::take(&mut flags)));
+                        cmd = sub;
+                    }
+                }
+                let lead: Vec<char> = t
+                    .chars()
+                    .take_while(|ch| *ch == '[' || *ch == '(')
+                    .collect();
+                let optional = open.contains(&'[') || lead.contains(&'[');
+                let name: String = t
+                    .trim_start_matches(['[', '('])
+                    .chars()
+                    .take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '-')
+                    .collect();
+                if name.starts_with("--") && name.len() > 2 {
+                    // One side of a required choice: `A | --flag` or
+                    // `(--flag VALUE | B)`.
+                    let beside_or = (i > 0 && rest[i - 1] == "|")
+                        || rest.get(i + 1).is_some_and(|n| *n == "|")
+                        || rest.get(i + 2).is_some_and(|n| *n == "|");
+                    flags.push((
+                        name,
+                        if optional {
+                            Some(false)
+                        } else if beside_or {
+                            None
+                        } else {
+                            Some(true)
+                        },
+                    ));
+                }
+                for ch in t.chars() {
+                    match ch {
+                        '[' | '(' => open.push(ch),
+                        ']' | ')' => {
+                            open.pop();
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            out.push((cmd, flags));
+        }
+        out
+    }
+
+    /// Every command's usage lines, FLAGS and examples agree, as a person
+    /// reads `ligus <command> --help`: a flag written in a usage line or an
+    /// example is in the FLAGS of the command it runs; every FLAGS entry
+    /// shows in one of that command's usage lines; a flag whose default says
+    /// it is optional isn't required in one usage line and optional in
+    /// another; and no exit code is listed twice.
+    #[test]
+    fn usage_flags_and_examples_agree() {
+        let common: BTreeSet<&str> = ["--help", "--color"].into();
+        let mut problems = Vec::new();
+        let mut shown: std::collections::BTreeMap<&str, BTreeSet<String>> = Default::default();
+        let mut forms: std::collections::BTreeMap<(&str, String), Vec<(Option<bool>, &str)>> =
+            Default::default();
+        for c in COMMANDS {
+            for (where_, lines) in [("usage", c.synopsis), ("example", c.examples)] {
+                for line in lines {
+                    // A usage line that continues the one above it.
+                    let full = if line.contains("ligus ") {
+                        line.to_string()
+                    } else {
+                        format!("ligus {} {line}", c.name)
+                    };
+                    for (cmd, flags) in command_lines(&full, where_ == "usage") {
+                        let doc = documented_flags(cmd);
+                        for (flag, required) in flags {
+                            if !doc.contains(&flag) && !common.contains(flag.as_str()) {
+                                problems.push(format!("ligus {}: {where_} `{line}` uses {flag}, which `ligus {} --help` FLAGS doesn't list", c.name, cmd.name));
+                            }
+                            if where_ == "usage" {
+                                shown.entry(cmd.name).or_default().insert(flag.clone());
+                                // A command's FLAGS may describe its
+                                // subcommands' flags its usage lines show.
+                                shown.entry(c.name).or_default().insert(flag.clone());
+                                forms
+                                    .entry((cmd.name, flag.clone()))
+                                    .or_default()
+                                    .push((required, line));
+                            }
+                        }
+                    }
+                }
+            }
+            let mut codes = BTreeSet::new();
+            for (code, _) in c.exit {
+                if !codes.insert(code) {
+                    problems.push(format!("ligus {}: exit {code} is listed twice", c.name));
+                }
+            }
+        }
+        // A flag one usage line shows as optional (bracketed) mustn't show
+        // as required in another (the command's own, or its parent's), when
+        // its default says it is optional. One side of a `|` choice is
+        // neither.
+        for ((name, flag), seen) in &forms {
+            let req = seen.iter().find(|(r, _)| *r == Some(true));
+            let opt = seen.iter().find(|(r, _)| *r == Some(false));
+            if let (Some((_, req)), Some((_, opt))) = (req, opt) {
+                if optional_default(name, flag) {
+                    problems.push(format!(
+                        "ligus {name}: {flag} is required in `{req}` but optional in `{opt}`"
+                    ));
+                }
+            }
+        }
+        for c in COMMANDS {
+            let in_usage = shown.get(c.name).cloned().unwrap_or_default();
+            for flag in documented_flags(c) {
+                if !in_usage.contains(&flag) {
+                    problems.push(format!(
+                        "ligus {}: FLAGS lists {flag}, but no usage line shows it",
+                        c.name
+                    ));
+                }
+            }
+        }
+        assert!(
+            problems.is_empty(),
+            "{} disagreements:\n{}",
+            problems.len(),
+            problems.join("\n")
+        );
+    }
+
+    /// Whether a FLAGS entry's default says the flag is optional.
+    fn optional_default(cmd: &str, flag: &str) -> bool {
+        find_cmd(cmd)
+            .and_then(|c| {
+                c.flags
+                    .iter()
+                    .find(|fl| fl.flag.split([' ', ',']).any(|w| w == flag))
+            })
+            .is_some_and(|fl| {
+                ["none", "off", "unchanged", "asked at a terminal"]
+                    .iter()
+                    .any(|p| fl.default.starts_with(p))
+            })
+    }
+
+    /// The parser the test above uses reads what it should.
+    #[test]
+    fn command_lines_parse() {
+        let l = command_lines("ligus devices approve <r> | --code-file PATH --fingerprint FP [--out PATH] && ligus sync", true);
+        assert_eq!(l.len(), 2);
+        assert_eq!(l[0].0.name, "devices approve");
+        let want: Vec<(String, Option<bool>)> = vec![
+            ("--code-file".into(), None),
+            ("--fingerprint".into(), Some(true)),
+            ("--out".into(), Some(false)),
+        ];
+        assert_eq!(l[0].1, want);
+        assert_eq!(l[1].0.name, "sync");
+        let l = command_lines("ligus whoami --json | jq -r .device", false);
+        assert_eq!((l.len(), l[0].0.name), (1, "whoami"));
+        let l = command_lines("LIGUS_DATA_DIR=~/.x ligus setup box --label=home (--to A | --code B) [--json [--dry-run]]", true);
+        assert_eq!(l[0].0.name, "setup box");
+        let want: Vec<(String, Option<bool>)> = vec![
+            ("--label".into(), Some(true)),
+            ("--to".into(), None),
+            ("--code".into(), None),
+            ("--json".into(), Some(false)),
+            ("--dry-run".into(), Some(false)),
+        ];
+        assert_eq!(l[0].1, want);
+        let l = command_lines(
+            "ligus repos [list] [--json] | rename <repo> <name> [--branch B]",
+            true,
+        );
+        assert_eq!((l[0].0.name, l[1].0.name), ("repos list", "repos rename"));
+        assert_eq!(l[1].1, vec![("--branch".to_string(), Some(false))]);
     }
 
     /// `ligus help --json` serialises the registry, and the overview keeps
@@ -4368,16 +5032,42 @@ mod tests {
         assert_eq!(d["commands"].as_array().unwrap().len(), COMMANDS.len());
         assert_eq!(d["topics"].as_array().unwrap().len(), TOPICS.len());
         assert_eq!(d["exitCodes"].as_array().unwrap().len(), 8);
-        let doctor = d["commands"].as_array().unwrap().iter().find(|c| c["name"] == "doctor").unwrap();
-        assert!(doctor["flags"].as_array().unwrap().iter().any(|f| f["flag"] == "--json"));
+        let doctor = d["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == "doctor")
+            .unwrap();
+        assert!(doctor["flags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["flag"] == "--json"));
         let o = overview();
         let mut at = 0;
-        for sec in ["NAME", "USAGE", "COMMANDS", "TOPICS", "FLAGS", "EXAMPLES", "ENVIRONMENT", "EXIT CODES", "SEE ALSO"] {
-            let i = if sec == "NAME" { o.find("NAME\n") } else { o.find(&format!("\n{sec}")) };
+        for sec in [
+            "NAME",
+            "USAGE",
+            "COMMANDS",
+            "TOPICS",
+            "FLAGS",
+            "EXAMPLES",
+            "ENVIRONMENT",
+            "EXIT CODES",
+            "SEE ALSO",
+        ] {
+            let i = if sec == "NAME" {
+                o.find("NAME\n")
+            } else {
+                o.find(&format!("\n{sec}"))
+            };
             let i = i.unwrap_or_else(|| panic!("overview lacks {sec}"));
             assert!(i >= at, "overview: {sec} out of order");
             at = i;
         }
-        assert!(o.contains("langstroth-relay help") && o.contains("ligus-k8s"), "cross-references to the other tools");
+        assert!(
+            o.contains("langstroth-relay help") && o.contains("ligus-k8s"),
+            "cross-references to the other tools"
+        );
     }
 }

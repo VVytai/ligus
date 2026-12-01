@@ -70,7 +70,12 @@ pub struct Principal {
 impl Principal {
     /// A principal that claims nothing (also the answer off a request's task).
     pub fn unresolved() -> Self {
-        Self { person: None, device: None, via_host: None, standing: Standing::Unresolved }
+        Self {
+            person: None,
+            device: None,
+            via_host: None,
+            standing: Standing::Unresolved,
+        }
     }
 
     pub fn is_box(&self) -> bool {
@@ -83,7 +88,10 @@ impl Principal {
 
     /// The person's actor (member) id; empty when unresolved.
     pub fn actor_id(&self) -> String {
-        self.person.as_ref().map(|p| p.id.clone()).unwrap_or_default()
+        self.person
+            .as_ref()
+            .map(|p| p.id.clone())
+            .unwrap_or_default()
     }
 
     /// The person's account.
@@ -102,7 +110,10 @@ impl Principal {
 
     /// Who places a primary `@ligus` turn ("this" / "mine") for this request.
     pub fn viewer(&self) -> super::api::Viewer {
-        super::api::Viewer { device: self.device, account: self.account() }
+        super::api::Viewer {
+            device: self.device,
+            account: self.account(),
+        }
     }
 
     /// Whose DMs this request sees.
@@ -121,7 +132,10 @@ impl Principal {
     /// nobody's, and no person's marks are read or moved for it.
     pub fn read_key(&self) -> String {
         match &self.person {
-            Some(p) => p.account_id.map(|a| a.to_string()).unwrap_or_else(|| p.id.clone()),
+            Some(p) => p
+                .account_id
+                .map(|a| a.to_string())
+                .unwrap_or_else(|| p.id.clone()),
             None => UNRESOLVED_READS.to_string(),
         }
     }
@@ -143,7 +157,9 @@ impl Principal {
         let acct = self.account();
         m.role == ligus_core::MessageRole::User
             && acct.is_some()
-            && m.actor_identity.as_ref().is_some_and(|a| a.account_id == acct)
+            && m.actor_identity
+                .as_ref()
+                .is_some_and(|a| a.account_id == acct)
     }
 }
 
@@ -152,17 +168,38 @@ impl Shared {
     /// builds before a request's view is applied).
     pub fn principal_for_self(&self) -> Principal {
         let svc = self.lock();
-        Principal { person: Some(svc.author().clone()), device: Some(svc.device_id()), via_host: None, standing: Standing::Box }
+        Principal {
+            person: Some(svc.author().clone()),
+            device: Some(svc.device_id()),
+            via_host: None,
+            standing: Standing::Box,
+        }
     }
 
     /// The principal of the phone paired as `pid` (through the tunnel or on
     /// the direct path with its own credential): its person, or unresolved.
     pub fn principal_for_phone(&self, pid: &str) -> Principal {
-        let device = self.tunnel.as_ref().and_then(|t| t.registry.get(pid)).filter(|r| r.is_active()).and_then(|r| r.device_id);
-        let Some(device) = device else { return Principal::unresolved() };
+        let device = self
+            .tunnel
+            .as_ref()
+            .and_then(|t| t.registry.get(pid))
+            .filter(|r| r.is_active())
+            .and_then(|r| r.device_id);
+        let Some(device) = device else {
+            return Principal::unresolved();
+        };
         match self.lock().phone_person(self.ws, device) {
-            Ok(person) => Principal { person: Some(person), device: Some(device), via_host: Some(self.host_id.clone()), standing: Standing::Person },
-            Err(_) => Principal { device: Some(device), via_host: Some(self.host_id.clone()), ..Principal::unresolved() },
+            Ok(person) => Principal {
+                person: Some(person),
+                device: Some(device),
+                via_host: Some(self.host_id.clone()),
+                standing: Standing::Person,
+            },
+            Err(_) => Principal {
+                device: Some(device),
+                via_host: Some(self.host_id.clone()),
+                ..Principal::unresolved()
+            },
         }
     }
 
@@ -187,8 +224,12 @@ impl Shared {
     /// The active pairing a direct-path credential belongs to, if it is one.
     pub fn direct_phone(&self, token: &str) -> Option<String> {
         let pid = direct_token_pid(token)?;
-        let active = self.tunnel.as_ref().is_some_and(|t| t.registry.is_active(pid));
-        (active && super::pair::token_matches(&self.direct_token_for(pid), token)).then(|| pid.to_string())
+        let active = self
+            .tunnel
+            .as_ref()
+            .is_some_and(|t| t.registry.is_active(pid));
+        (active && super::pair::token_matches(&self.direct_token_for(pid), token))
+            .then(|| pid.to_string())
     }
 }
 
@@ -198,10 +239,16 @@ const DIRECT_PREFIX: &str = "ld1.";
 /// `ld1.<pid>.<hex(HMAC-SHA256(secret, "ligus-direct-v1\0" || pid))>`.
 pub fn direct_token(secret: &str, pid: &str) -> String {
     use hmac::{KeyInit, Mac};
-    let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC takes any key length");
+    let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(secret.as_bytes())
+        .expect("HMAC takes any key length");
     mac.update(b"ligus-direct-v1\0");
     mac.update(pid.as_bytes());
-    let mac: String = mac.finalize().into_bytes().iter().map(|b| format!("{b:02x}")).collect();
+    let mac: String = mac
+        .finalize()
+        .into_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
     format!("{DIRECT_PREFIX}{pid}.{mac}")
 }
 
@@ -223,8 +270,16 @@ mod unit_tests {
         assert!(a.starts_with("ld1.pid-a."));
         assert_eq!(direct_token_pid(&a), Some("pid-a"));
         assert_ne!(a, direct_token("secret-one", "pid-b"), "each phone its own");
-        assert_ne!(a, direct_token("secret-two", "pid-a"), "a rotated secret changes it");
-        assert_eq!(a, direct_token("secret-one", "pid-a"), "derived, not stored");
+        assert_ne!(
+            a,
+            direct_token("secret-two", "pid-a"),
+            "a rotated secret changes it"
+        );
+        assert_eq!(
+            a,
+            direct_token("secret-one", "pid-a"),
+            "derived, not stored"
+        );
         // The shared token (64 hex chars) is never read as one.
         assert_eq!(direct_token_pid(&"ab".repeat(32)), None);
         assert_eq!(direct_token_pid("ld1..abc"), None);

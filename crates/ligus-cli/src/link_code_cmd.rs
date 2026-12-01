@@ -18,7 +18,10 @@ use ligus_runtime::approval_mailbox::{self as am, CodeState, LinkCodeOffer, Mail
 
 use crate::approvals_cmd::{self as ac, Ask, ToOptions};
 use crate::checks::{Check, Report};
-use crate::problem::{Problem, EXIT_ERROR, EXIT_FIXABLE, EXIT_HUMAN, EXIT_NOT_FOUND, EXIT_OFFLINE, EXIT_REFUSED, EXIT_USAGE};
+use crate::problem::{
+    Problem, EXIT_ERROR, EXIT_FIXABLE, EXIT_HUMAN, EXIT_NOT_FOUND, EXIT_OFFLINE, EXIT_REFUSED,
+    EXIT_USAGE,
+};
 use crate::Config;
 
 /// How often the showing side checks its code.
@@ -27,8 +30,18 @@ const CHECK_EVERY: Duration = Duration::from_secs(3);
 #[cfg(test)]
 const CHECK_EVERY: Duration = Duration::from_millis(200);
 
-fn problem(exit: i32, code: &'static str, message: impl Into<String>, fix: Option<&str>) -> anyhow::Error {
-    anyhow::Error::new(Problem { exit, code, message: message.into(), fix: fix.map(str::to_string) })
+fn problem(
+    exit: i32,
+    code: &'static str,
+    message: impl Into<String>,
+    fix: Option<&str>,
+) -> anyhow::Error {
+    anyhow::Error::new(Problem {
+        exit,
+        code,
+        message: message.into(),
+        fix: fix.map(str::to_string),
+    })
 }
 
 /// The `--relay` a new device types its code for: the flag, else this data
@@ -52,7 +65,10 @@ fn request_command(code: &ShortCode, relay: &str) -> String {
     if is_community(relay) {
         format!("ligus devices request --code {}", code.shown())
     } else {
-        format!("ligus devices request --code {} --relay {relay}", code.shown())
+        format!(
+            "ligus devices request --code {} --relay {relay}",
+            code.shown()
+        )
     }
 }
 
@@ -62,10 +78,18 @@ pub async fn cmd_link(cfg: &Config, wait: Duration, json: bool) -> Result<()> {
 }
 
 /// [`cmd_link`], telling `code_tx` the code as it is shown (tests).
-pub(crate) async fn link(cfg: &Config, wait: Duration, json: bool, code_tx: Option<std::sync::mpsc::Sender<String>>) -> Result<()> {
-    if ligus_runtime::IdentityStore::new(&cfg.data_dir, ligus_runtime::secret_store::StoreKeyVault::for_data_dir(&cfg.data_dir))
-        .load()?
-        .is_some_and(|s| s.service)
+pub(crate) async fn link(
+    cfg: &Config,
+    wait: Duration,
+    json: bool,
+    code_tx: Option<std::sync::mpsc::Sender<String>>,
+) -> Result<()> {
+    if ligus_runtime::IdentityStore::new(
+        &cfg.data_dir,
+        ligus_runtime::secret_store::StoreKeyVault::for_data_dir(&cfg.data_dir),
+    )
+    .load()?
+    .is_some_and(|s| s.service)
     {
         return Err(problem(EXIT_REFUSED, "box", "this data dir is a box: a box can't link a person's devices", Some("run `ligus devices link` on your own computer, or use My devices > Add a computer on your desktop")));
     }
@@ -90,7 +114,12 @@ pub(crate) async fn link(cfg: &Config, wait: Duration, json: bool, code_tx: Opti
                 ),
             });
         }
-        Err(e) => return Err(ac::mailbox_problem(e, "ligus admit address, then ligus devices request --to on the new device")),
+        Err(e) => {
+            return Err(ac::mailbox_problem(
+                e,
+                "ligus admit address, then ligus devices request --to on the new device",
+            ))
+        }
     };
     let code = offer.code().clone();
     let relay = offer.relay().to_string();
@@ -107,7 +136,11 @@ pub(crate) async fn link(cfg: &Config, wait: Duration, json: bool, code_tx: Opti
         ),
     );
     let mut r = Report::new("devices link");
-    r.add(Check::ok("link.code", "short code", format!("{} on {relay}", code.shown())));
+    r.add(Check::ok(
+        "link.code",
+        "short code",
+        format!("{} on {relay}", code.shown()),
+    ));
     let result = |used: bool, expires_at: i64| serde_json::json!({ "code": code.as_str(), "shown": code.shown(), "relay": relay, "used": used, "expiresAt": expires_at, "workspace": cfg.room });
     let mut offer = offer;
     let deadline = Instant::now() + wait;
@@ -128,23 +161,40 @@ pub(crate) async fn link(cfg: &Config, wait: Duration, json: bool, code_tx: Opti
                 ac::note("The relay restarted; posted the code again. It's the same code.");
             }
             Ok(CodeState::Used) => {
-                r.add(Check::ok("link.used", "used", "the new device has the code; its request comes to the Inbox"));
+                r.add(Check::ok(
+                    "link.used",
+                    "used",
+                    "the new device has the code; its request comes to the Inbox",
+                ));
                 r.next("approve it in your desktop's Inbox, or: ligus approvals list, then ligus approvals approve <rid>");
                 ac::print_report(&r, json, result(true, offer.expires_at()), "The new device has the code. Approve its request in your desktop's Inbox (or: ligus approvals list).\n");
                 return Ok(());
             }
             Ok(CodeState::Expired) => {
-                return Err(problem(EXIT_HUMAN, "expired", "the code expired before the new device typed it", Some("run `ligus devices link` again for a new code")));
+                return Err(problem(
+                    EXIT_HUMAN,
+                    "expired",
+                    "the code expired before the new device typed it",
+                    Some("run `ligus devices link` again for a new code"),
+                ));
             }
             Err(e) if e.retryable() => {
                 if !trouble {
-                    ac::note(&format!("Can't reach the relay right now ({e}). Still trying…"));
+                    ac::note(&format!(
+                        "Can't reach the relay right now ({e}). Still trying…"
+                    ));
                 }
                 trouble = true;
             }
-            Err(e) => return Err(ac::mailbox_problem(e, "ligus admit address, then ligus devices request --to on the new device")),
+            Err(e) => {
+                return Err(ac::mailbox_problem(
+                    e,
+                    "ligus admit address, then ligus devices request --to on the new device",
+                ))
+            }
         }
-        tokio::time::sleep(CHECK_EVERY.min(deadline.saturating_duration_since(Instant::now()))).await;
+        tokio::time::sleep(CHECK_EVERY.min(deadline.saturating_duration_since(Instant::now())))
+            .await;
     }
 }
 
@@ -177,7 +227,14 @@ pub async fn resolve_code(cfg: &Config, text: &str, relay: &str) -> Result<am::A
 }
 
 /// `ligus devices request --code K7Q-4MX`: resolve, then the `--to` flow.
-pub async fn cmd_request_code(cfg: &Config, text: &str, relay: Option<String>, mut o: ToOptions, new_device: bool, ask: Option<Ask<'_>>) -> Result<()> {
+pub async fn cmd_request_code(
+    cfg: &Config,
+    text: &str,
+    relay: Option<String>,
+    mut o: ToOptions,
+    new_device: bool,
+    ask: Option<Ask<'_>>,
+) -> Result<()> {
     if ask.is_none() {
         // Before the code is used up: a computer is linked by a person at it.
         return Err(problem(
@@ -189,7 +246,10 @@ pub async fn cmd_request_code(cfg: &Config, text: &str, relay: Option<String>, m
     }
     let relay = code_relay(cfg, relay);
     let address = resolve_code(cfg, text, &relay).await?;
-    ac::note(&format!("Found your other device's workspace on {}.", address.relay));
+    ac::note(&format!(
+        "Found your other device's workspace on {}.",
+        address.relay
+    ));
     o.to = address.encode();
     ac::cmd_devices_request_to(cfg, o, new_device, ask).await
 }

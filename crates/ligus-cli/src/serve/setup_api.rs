@@ -25,7 +25,11 @@ use super::Shared;
 pub async fn checklist(State(s): State<std::sync::Arc<Shared>>) -> Response {
     let who = super::api::principal();
     let (Some(person), Some(device)) = (who.person.clone(), who.device) else {
-        return (StatusCode::FORBIDDEN, Json(json!({ "error": "unresolved", "message": super::principal::UNRESOLVED_HINT }))).into_response();
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({ "error": "unresolved", "message": super::principal::UNRESOLVED_HINT })),
+        )
+            .into_response();
     };
     if who.is_box() {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "not_a_phone", "message": "the box's own checklist is `ligus setup`" }))).into_response();
@@ -34,7 +38,14 @@ pub async fn checklist(State(s): State<std::sync::Arc<Shared>>) -> Response {
     let pairings: Vec<(Uuid, bool)> = s
         .tunnel
         .as_ref()
-        .map(|t| t.registry.list().into_iter().filter(|r| r.revoked_at.is_none()).filter_map(|r| Some((r.device_id?, r.push_enabled))).collect())
+        .map(|t| {
+            t.registry
+                .list()
+                .into_iter()
+                .filter(|r| r.revoked_at.is_none())
+                .filter_map(|r| Some((r.device_id?, r.push_enabled)))
+                .collect()
+        })
         .unwrap_or_default();
     let push = move |d: Uuid| pairings.iter().find(|(id, _)| *id == d).map(|(_, on)| *on);
     let now = ligus_core::Timestamp::now();
@@ -51,7 +62,11 @@ pub async fn checklist(State(s): State<std::sync::Arc<Shared>>) -> Response {
         hidden: Vec::new(),
         now,
     };
-    let viewer = Viewer { actor_id: person.id.clone(), account: person.account_id, device };
+    let viewer = Viewer {
+        actor_id: person.id.clone(),
+        account: person.account_id,
+        device,
+    };
     let svc = s.lock();
     let mut facts = checklist::gather(&svc, s.ws, &viewer, &live);
     drop(svc);
