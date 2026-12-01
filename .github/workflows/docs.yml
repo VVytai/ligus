@@ -42,5 +42,7 @@ jobs:
       - name: Check every old docs URL is redirected
         run: python3 docs-site/tools/redirects.py check --refs --built
       - name: Check every "?" help link has its page and anchor
+        # Independent of the redirect check: run even when that one fails.
+        if: ${{ !cancelled() }}
         # The site built above (site_dir: docs-site/site).
         run: python3 docs-site/tools/help_links.py check --site docs-site/site

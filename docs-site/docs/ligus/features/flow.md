@@ -132,7 +132,7 @@ Busy agents (an unanswered mention, a cool-down) are skipped, and an author
 never reviews its own proposal. With **auto pickup** on (opt-in), agents that
 run on this device pick items up on their own, one at a time.
 
-## Careers
+## Careers {#careers}
 
 A new agent starts on **probation**: reviews, docs, tests and other low-risk
 work. It **graduates** after five judged proposals with at least 60 %
