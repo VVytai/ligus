@@ -4,26 +4,6 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
-## 0.6.0
-
-Revoking a device now reaches every workspace, and your device names stay yours.
-
-### Added
-
-- **Revoke a device everywhere.** In **Settings → Profile → My devices**, **Revoke everywhere…** lists every workspace on this computer where the device is yours and revokes it in each, one passkey per workspace ("in “Beta” (2 of 3)"). Each workspace shows revoked, waiting for the relay (Ligus keeps sending it; **Retry** sends it now) or not revoked (**Retry**). A device revoked in some workspaces and still active in others shows **Finish revoking**. A revoked device keeps what it already read: rotate the workspace key to cut that. See [Revoke everywhere](../features/linked-devices.md#revoke-everywhere).
-
-- **Show my device names here.** In **Settings → Profile → Privacy**, per workspace. Off, other members see "one of Mike's devices" and the name stays on your devices. It's on while you're the workspace's only person and off once anyone else is in it, unless you choose. Names used before stay in older history. See [Device names](../features/linked-devices.md#device-names).
-
-- **`ligus devices revoke`.** Revokes one of your devices in that data dir's workspace, with your passkey (handed off to your desktop or phone) or your recovery key. Exit 7 means it's written but not on the relay yet (`ligus sync`). Your desktop then shows where the device is still active, with **Finish revoking**. See the [CLI reference](cli.md).
-
-### Changed
-
-- **Devices are named for what they are.** New computers are "Mac", "Windows PC" or "Linux box", lt is "lt on Mac", the CLI "ligus on Mac", a `ligus serve` box without `--label` "Linux box", and a phone "iPhone": never the computer's host name or Sharing name. Name a computer on the link screen, or rename any device later.
-
-- **Passkey names stay off workspace logs.** Names such as "MacBook Touch ID" are no longer written to workspace logs.
-
-- **The rules-4 readiness list doesn't name other people's devices.** Settings → Workspace rules says "2 of Ben's devices are on 0.4.1"; your own devices and boxes keep their names.
-
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one
