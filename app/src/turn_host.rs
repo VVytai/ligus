@@ -1,18 +1,18 @@
 //! The desktop as the turn engine's host (`ligus_runtime::turn_engine`): its
-//! MCP catalogs and trust, the repo gate, worktree reuse, the flow and
-//! proposal-set follow-ups, guard telemetry, and the Tauri events the window
-//! renders. The turn itself runs in the engine, as on every host.
+//! MCP catalogs and trust, the repo gate, its flow settings (what turns are
+//! primed with), the proposal-set follow-ups, guard telemetry, and the Tauri
+//! events the window renders. The turn itself runs in the engine, as on
+//! every host.
 
 use std::future::Future;
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use ligus_core::sandbox::EgressPolicy;
-use ligus_core::{ActionProposal, ChatSession, ModelProviderKind};
+use ligus_core::{ChatSession, ModelProviderKind};
 use ligus_proto::{ChatActivityEvent, ChatStreamEvent};
-use ligus_runtime::git_worktree::Worktree;
 use ligus_runtime::ligus_mcp::LigusMcp;
 use ligus_runtime::provider::dispatch::StreamActivity;
+use ligus_runtime::turn_engine::prime::{Primed, Priming};
 use ligus_runtime::turn_engine::{Checkout, FinalizeArgs, Phase, TurnHost};
 use ligus_runtime::{ChatService, McpServerSpec, McpTool};
 use tauri::{AppHandle, Emitter};
@@ -32,6 +32,8 @@ pub(crate) struct DesktopHost<'a> {
     /// Where the turn runs: its chat's directory and checkout, after the
     /// repo gate (`crate::turn_scope`, run before the engine).
     pub checkout: Checkout,
+    /// What the engine primed the turn with (the turn's tag reads it).
+    pub primed: &'a Mutex<Primed>,
 }
 
 impl DesktopHost<'_> {
@@ -73,8 +75,24 @@ impl TurnHost for DesktopHost<'_> {
         Some(crate::agent_iface::server(self.app))
     }
 
-    fn directive_guidance(&self) -> Vec<&'static str> {
-        crate::flow::directive_guidance().to_vec()
+    fn priming(&self, session: &ChatSession) -> Option<Priming> {
+        Some(crate::flow::settings(self.state).priming(session.id))
+    }
+
+    fn workspace_chats(&self, svc: &ChatService, workspace_id: Uuid) -> Arc<Vec<ChatSession>> {
+        crate::flow::view_with(svc, workspace_id).sessions
+    }
+
+    fn primed(&self, primed: Primed) {
+        if let Ok(mut slot) = self.primed.lock() {
+            *slot = primed;
+        }
+    }
+
+    /// The desktop tags its turns itself (`crate::flow::after_turn`), with
+    /// the facts only it has (the stop-upstream arm, the routing arm).
+    fn tags_turns(&self) -> bool {
+        false
     }
 
     fn checkout(&self, _session: &ChatSession, _message_id: Uuid) -> impl Future<Output = Result<Checkout, String>> + Send {
@@ -84,18 +102,6 @@ impl TurnHost for DesktopHost<'_> {
         // worktree, never the active chat's folder (review F14).
         let checkout = self.checkout.clone();
         async move { Ok(checkout) }
-    }
-
-    fn cut_worktree(&self, repo_root: &Path, chat_id: &str, turn_id: &str) -> std::io::Result<Worktree> {
-        crate::flow::cut_turn_worktree(self.state, repo_root, chat_id, turn_id)
-    }
-
-    fn reuse_worktrees(&self) -> bool {
-        crate::flow::settings(self.state).reuse_worktrees
-    }
-
-    fn release_worktree(&self, wt: Worktree, chat_id: Uuid) {
-        crate::flow::release_worktree(self.state, wt, chat_id);
     }
 
     fn workflow_tool(&self, session: &ChatSession) -> Option<ligus_runtime::workflow_tool::WorkflowTool> {
@@ -110,10 +116,6 @@ impl TurnHost for DesktopHost<'_> {
         let root = self.checkout.workspace_root.clone().unwrap_or_default();
         let Some(mid) = a.ctx.message_id else { return Err("no reply to finalize".into()) };
         crate::finalize_reply_with(svc, a.ctx.session_id, a.ctx.workspace_id, mid, &a.ctx.author, a.ctx.agent_id, &root, a.full, a.edits_in_review, a.mcp)
-    }
-
-    fn before_file_proposal(&self, proposal: &mut ActionProposal) {
-        crate::flow::before_file_proposal(self.state, self.session_id, self.workspace_id, self.agent_id, proposal);
     }
 
     fn proposal_filed(&self, svc: &mut ChatService, proposal: Uuid) {

@@ -31,6 +31,16 @@ impl MarkKind {
     }
 
     /// Default lifetime: claims 4 h, locks 1 h, review markers until cleared.
+    /// The kind as people read it: "Working on", "Don't touch", "Please
+    /// review" (`as_str` is what agents read, next to the directive kinds).
+    pub fn label(self) -> &'static str {
+        match self {
+            MarkKind::Claim => "Working on",
+            MarkKind::UnderConstruction => "Don't touch",
+            MarkKind::NeedsReview => "Please review",
+        }
+    }
+
     pub fn default_ttl_ms(self) -> Option<i64> {
         match self {
             MarkKind::Claim => Some(4 * 3_600_000),
@@ -101,18 +111,45 @@ impl WorkspaceMark {
         }
     }
 
-    /// One line for an agent's context.
-    pub fn describe(&self) -> String {
-        let target = if !self.task_id.is_empty() {
+    /// What the mark is on: a path (with its lines) or a task.
+    fn target(&self) -> String {
+        if !self.task_id.is_empty() {
             format!("task {}", self.task_id)
         } else {
             match self.lines {
                 Some((a, b)) => format!("{}:{a}-{b}", self.path),
                 None => self.path.clone(),
             }
+        }
+    }
+
+    fn note_suffix(&self) -> String {
+        if self.note.trim().is_empty() {
+            String::new()
+        } else {
+            format!(" — {}", self.note.trim())
+        }
+    }
+
+    /// One line for an agent's context.
+    pub fn describe(&self) -> String {
+        format!("[{}] {} by {}{}", self.kind.as_str(), self.target(), self.by, self.note_suffix())
+    }
+
+    /// One line for people: "src/x.rs: Working on, by @b — note".
+    pub fn describe_plain(&self) -> String {
+        format!("{}: {}, by {}{}", self.target(), self.kind.label(), self.by, self.note_suffix())
+    }
+
+    /// How a change touching this mark reads: "src/x.rs, which @b is
+    /// working on".
+    pub fn conflict_phrase(&self) -> String {
+        let what = match self.kind {
+            MarkKind::Claim => "is working on",
+            MarkKind::UnderConstruction => "asked not to touch",
+            MarkKind::NeedsReview => "asked to have reviewed",
         };
-        let note = if self.note.trim().is_empty() { String::new() } else { format!(" — {}", self.note.trim()) };
-        format!("[{}] {target} by {}{note}", self.kind.as_str(), self.by)
+        format!("{}, which {} {what}", self.target(), self.by)
     }
 }
 
@@ -217,6 +254,24 @@ mod tests {
         assert!(b.contains("[claim] src/a.rs by coder"));
         assert!(!b.contains("old.rs"));
         assert!(context_block(&marks[1..], 10, 10).is_none());
+    }
+
+    /// People read plain words; agents keep the directive kinds.
+    #[test]
+    fn plain_wording_for_people() {
+        let mut claim = mark(MarkKind::Claim, "src/x.rs", "", 0);
+        claim.by = "@b".into();
+        claim.note = "fix the parser".into();
+        let mut lock = mark(MarkKind::UnderConstruction, "src/x.rs", "", 0);
+        lock.by = "Ana".into();
+        lock.note = String::new();
+        lock.lines = Some((10, 40));
+        assert_eq!((MarkKind::Claim.label(), MarkKind::UnderConstruction.label(), MarkKind::NeedsReview.label()), ("Working on", "Don't touch", "Please review"));
+        assert_eq!(claim.describe_plain(), "src/x.rs: Working on, by @b — fix the parser");
+        assert_eq!(lock.describe_plain(), "src/x.rs:10-40: Don't touch, by Ana");
+        assert_eq!(claim.conflict_phrase(), "src/x.rs, which @b is working on");
+        assert_eq!(lock.conflict_phrase(), "src/x.rs:10-40, which Ana asked not to touch");
+        assert!(claim.describe().starts_with("[claim] src/x.rs by @b"));
     }
 
     #[test]
