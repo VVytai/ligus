@@ -2802,6 +2802,9 @@ async fn fork_checkouts_base_on_upstream_and_open_prs_there() {
     // and the fork is left as it was.
     let side = h._tmp.path().join("fork-side");
     git(h._tmp.path(), &["clone", "-q", fork_bare.to_str().unwrap(), side.to_str().unwrap()]);
+    // A fresh clone has no committer identity on a CI runner.
+    git(&side, &["config", "user.email", "t@t"]);
+    git(&side, &["config", "user.name", "t"]);
     commit(&side, "FORK-ONLY.md");
     commit(&up_work, "UPSTREAM4.md");
     let before = rev(&fork_bare, "main");
