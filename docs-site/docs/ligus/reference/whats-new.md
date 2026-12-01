@@ -4,6 +4,16 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
+## 0.6.0
+
+### Added
+
+- **Reopens where you left off.** After a relaunch, each workspace opens
+  the chat you last had open there, in the mode you left it in (Chat, Diff
+  or Code), and Code brings back that chat's open files, active tab and
+  cursor. Files that have since gone are skipped quietly. See
+  [Settings → Notes](../features/settings.md#notes).
+
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one
