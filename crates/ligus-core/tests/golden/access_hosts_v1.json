@@ -1,0 +1,210 @@
+{
+  "cases": [
+    {
+      "host": "docs.rs",
+      "requestable": true,
+      "site": "docs.rs"
+    },
+    {
+      "host": "www.amazon.com",
+      "requestable": true,
+      "site": "amazon.com"
+    },
+    {
+      "host": "www.amazon.com.evil.net",
+      "requestable": true,
+      "site": "evil.net"
+    },
+    {
+      "host": "shop.example.co.uk",
+      "requestable": true,
+      "site": "example.co.uk"
+    },
+    {
+      "host": "someone.github.io",
+      "requestable": true,
+      "site": "someone.github.io"
+    },
+    {
+      "host": "api.github.com",
+      "requestable": true,
+      "site": "github.com"
+    },
+    {
+      "host": "xn--e1afmkfd.xn--p1ai",
+      "requestable": true,
+      "site": "xn--e1afmkfd.xn--p1ai"
+    },
+    {
+      "host": "amazon",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "localhost",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "printer.local",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "box.internal",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "nas.lan",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "x.home.arpa",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "mbp.tail1234.ts.net",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "a.b.localdomain",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "1.2.3.4",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "127.1",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "0x7f.0x1",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "10.0.0.5.nip.io",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "me.duckdns.org",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "pastebin.com",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "gist.github.com",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "gist.githubusercontent.com",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "abc.ngrok-free.app",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "x.trycloudflare.com",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "webhook.site",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "eo1.m.pipedream.net",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "bit.ly",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "t.co",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "http-intake.logs.us5.datadoghq.com",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "o1.ingest.sentry.io",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "statsig.anthropic.com",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "mcp-proxy.anthropic.com",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "mcp-proxy.anthropic.com.evil.net",
+      "requestable": true,
+      "site": "evil.net"
+    },
+    {
+      "host": "-bad-.com",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "a..com",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "exa_mple.com",
+      "requestable": false,
+      "site": null
+    },
+    {
+      "host": "1password.com",
+      "requestable": true,
+      "site": "1password.com"
+    },
+    {
+      "host": "365.cafe",
+      "requestable": true,
+      "site": "365.cafe"
+    },
+    {
+      "host": "co.uk",
+      "requestable": true,
+      "site": "co.uk"
+    },
+    {
+      "host": "notgist.github.com.example.org",
+      "requestable": true,
+      "site": "example.org"
+    }
+  ],
+  "version": 1
+}

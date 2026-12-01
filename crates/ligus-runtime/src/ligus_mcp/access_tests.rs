@@ -311,6 +311,10 @@ async fn the_permission_prompt_answers_from_the_grants() {
     assert_eq!(behavior(&r), "allow");
     assert_eq!(body(&r)["updatedInput"]["url"], "https://docs.rs/serde");
     assert_eq!(behavior(&turn.call("ligus_permission", &ask("WebFetch", "https://www.amazon.com/")).await), "allow", "already on its list");
+    // Only WebFetch: another tool with a granted URL in its input is denied.
+    for tool in ["mcp__chat__fetch", "WebSearch", "Bash", "webfetch"] {
+        assert_eq!(behavior(&turn.call("ligus_permission", &ask(tool, "https://docs.rs/serde")).await), "deny", "{tool}");
+    }
     assert_eq!(behavior(&turn.call("ligus_permission", &ask("WebFetch", "https://user:pw@docs.rs/")).await), "deny");
     assert_eq!(behavior(&turn.call("ligus_permission", &json!({"tool_name": "Bash", "input": {"command": "curl https://docs.rs"}})).await), "deny");
     assert_eq!(behavior(&turn.call("ligus_permission", &json!({"tool_name": "Write", "input": {"file_path": "/etc/x"}})).await), "deny");

@@ -639,6 +639,9 @@ mod tests {
         ] {
             assert!(normalize_host(bad).is_err(), "{bad:?} must be refused");
         }
+        // The wildcard rule on its own (a `*` the label rule would also stop).
+        assert_eq!(normalize_host("*.amazon.com").unwrap_err(), "wildcards can't be requested; name the exact host");
+        assert_eq!(normalize_host("10.0.0.5").unwrap_err(), "IP addresses can't be requested; name the host");
         // One other script, whole: shown as punycode.
         assert_eq!(normalize_host("пример.рф").unwrap(), "xn--e1afmkfd.xn--p1ai");
         // A punycode label that decodes to mixed scripts is refused too.

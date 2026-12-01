@@ -299,3 +299,43 @@ fn not_now_is_never_a_grant() {
     let st = r.st(&c);
     assert!(access::grant_of(&st).is_none() && access::declined(&st));
 }
+
+/// Hosts an access card may name, as the core judges them: what the phone
+/// apps check again on every card they draw. Regenerate with
+/// `LIGUS_GOLDEN_OUT=<path> --ignored access_hosts_goldens` (only when
+/// adding cases).
+const HOST_CASES: &[&str] = &[
+    "docs.rs", "www.amazon.com", "www.amazon.com.evil.net", "shop.example.co.uk", "someone.github.io", "api.github.com", "xn--e1afmkfd.xn--p1ai",
+    "amazon", "localhost", "printer.local", "box.internal", "nas.lan", "x.home.arpa", "mbp.tail1234.ts.net", "a.b.localdomain", "1.2.3.4",
+    "127.1", "0x7f.0x1", "10.0.0.5.nip.io", "me.duckdns.org", "pastebin.com", "gist.github.com", "gist.githubusercontent.com",
+    "abc.ngrok-free.app", "x.trycloudflare.com", "webhook.site", "eo1.m.pipedream.net", "bit.ly", "t.co", "http-intake.logs.us5.datadoghq.com",
+    "o1.ingest.sentry.io", "statsig.anthropic.com", "mcp-proxy.anthropic.com", "mcp-proxy.anthropic.com.evil.net", "-bad-.com", "a..com",
+    "exa_mple.com", "1password.com", "365.cafe", "co.uk", "notgist.github.com.example.org",
+];
+
+#[test]
+#[ignore]
+fn access_hosts_goldens() {
+    let Ok(path) = std::env::var("LIGUS_GOLDEN_OUT") else { return };
+    let cases: Vec<serde_json::Value> = HOST_CASES
+        .iter()
+        .map(|h| {
+            let ok = access::normalize_host(h).ok().filter(|n| n == h);
+            serde_json::json!({ "host": h, "requestable": ok.is_some(), "site": ok.map(|n| access::site_of(&n)) })
+        })
+        .collect();
+    std::fs::write(path, serde_json::to_string_pretty(&serde_json::json!({ "version": 1, "cases": cases })).unwrap() + "\n").unwrap();
+}
+
+#[test]
+fn access_hosts_golden_holds() {
+    let v: serde_json::Value = serde_json::from_str(include_str!("golden/access_hosts_v1.json")).unwrap();
+    let cases = v["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), HOST_CASES.len());
+    for c in cases {
+        let h = c["host"].as_str().unwrap();
+        let ok = access::normalize_host(h).ok().filter(|n| n == h);
+        assert_eq!(ok.is_some(), c["requestable"].as_bool().unwrap(), "{h}");
+        assert_eq!(ok.map(|n| access::site_of(&n)).as_deref(), c["site"].as_str(), "{h}");
+    }
+}

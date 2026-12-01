@@ -1046,6 +1046,52 @@ Pushes say "Builder asks you · ‹chat›" (or "asks Admins", "asks the room"),
 cut to 80 characters, with no options and no actions on the notification:
 nothing is decided from the lock screen.
 
+### Access cards (0.6)
+
+An agent whose sandbox blocks a site asks for access
+(`docs-site/docs/ligus/concepts/security.md#access-requests`); the card is
+a decision card whose `effect.kind` is `access`, put to one person. Draw it
+from the signed ask as above, and only as an access card when **both**
+`card.kind` is `access` **and** the signed effect passes the phone's own
+checks (else a plain question with the muted note):
+
+- `effect.access`: `v` 1, 1 to 3 `items`, a `grantee` that is the
+  audience's single member, `expiresAfterMs` at most 7 days, `agentId` the
+  ask's own agent; the record v2 with three options and no `origin`.
+- Each item names exactly one of `host` (+ `port` 443, `site`, `found`),
+  `preset`, `web`, `github`, `mcp`, `shell`, `path` (+ `mode`). A host must
+  be in the core's normalized form (lowercase ASCII, punycode, no trailing
+  dot) and pass the **never-requestable list**: no IP address, wildcard,
+  single-label or private name (`.local`, `.internal`, `.lan`, `.home.arpa`,
+  `.ts.net`, …), telemetry host, `mcp-proxy.anthropic.com`, paste site,
+  gist, tunnel, webhook catcher, shortener or dynamic DNS. Golden vectors:
+  `crates/ligus-core/tests/golden/access_hosts_v1.json` (which hosts a card
+  may name, and the site it emphasizes).
+- Draw Ligus's words from the items, never `effect.title` or
+  `effect.detail`: "Reach www.amazon.com.evil.net (site: **evil.net**)" with
+  the registrable domain in bold; for a host the agent found (`found` not
+  `linked`): "@coder found this address; you didn't link it." and "@coder
+  could send what it can read in this chat to this site."
+- Then the agent's reason, `effect.title` cleaned, quoted and attributed:
+  `@coder says: "…"`.
+- Buttons by index: `["Allow for this turn", "Allow for this chat", "Not
+  now"]`. Under them, muted: "This chat: @coder's turns you start here, on
+  ‹host›, for 7 days."
+- Every answer asks Face ID with Ligus's words ("Allow @coder to reach
+  docs.rs for this chat"); `presenceRequired` runs the passkey too. The
+  `answer` action carries `grantV: 1` (and the option or `decline`): the
+  box must draft exactly that, never adding, dropping or repurposing
+  `grantV` (golden lines `answer/access-chat` and
+  `refuse/answer-access-*` in `phone_actions_v1.jsonl`). An answer without
+  `grantV` counts for nothing.
+- Settled: one line, "Bo allowed @coder to reach docs.rs for this chat",
+  plus "· Revoked by Bo" once `card.revokedBy` is set.
+- Pushes say "@coder needs access · ‹chat›", never the agent's reason.
+- Settings → Access you've given agents: `GET /v1/access-grants`; Stop on
+  this box (`DELETE /v1/access-grants/{id}`) for a grant the box applies for
+  someone else. Revoking everywhere is the grantor's signed answer, from
+  the desktop or `ligus access revoke`.
+
 ### Events (`GET /v1/events`)
 
 Each event has `id: <n>` (increasing), `event: <name>` and `data: <JSON>`. A
