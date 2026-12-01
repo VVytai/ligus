@@ -22,6 +22,7 @@ pub mod checks;
 pub mod enroll_qr;
 pub mod identity;
 pub mod links;
+pub mod me;
 pub mod mux;
 pub mod tunnel;
 
@@ -32,6 +33,7 @@ pub use checks::*;
 pub use enroll_qr::*;
 pub use identity::*;
 pub use links::*;
+pub use me::*;
 pub use mux::*;
 pub use tunnel::*;
 
