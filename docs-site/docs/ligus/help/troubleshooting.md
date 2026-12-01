@@ -253,9 +253,12 @@ and [If adding the phone fails](../features/phone-app.md#add-phone-troubleshooti
    the turn is refused. `ligus doctor` says which tier the box has and why;
    see [The Linux agent sandbox](../../operate/ops/linux-sandbox.md).
    A tool call that fails with a network error may have hit the egress
-   allow-list: the chat shows a note. For dependency installs set
-   `LIGUS_SANDBOX_EGRESS_PRESETS=package-registries`; for other hosts use
-   `LIGUS_SANDBOX_EGRESS_ALLOW`.
+   allow-list: the chat shows a note. A link you send in your message is
+   allowed for that turn. To read GitHub set
+   `LIGUS_SANDBOX_EGRESS_PRESETS=github`; for dependency installs
+   `package-registries`; for other hosts use `LIGUS_SANDBOX_EGRESS_ALLOW`.
+   For `gh` and `git push` as the box's GitHub login, set
+   `LIGUS_SANDBOX_GITHUB_LOGIN=1` ([details](../features/code-hosts.md#github-login)).
 7. **Is it syncing at all?** Look for `sync: … retrying` lines in the log.
 8. **Egress restricted?** In dearth mode or a locked chat, runtimes Ligus
    can't confine (aider, pi, Hermes, Antigravity, Copilot) are refused, with
