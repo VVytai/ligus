@@ -507,13 +507,25 @@ that phone.
 
 ### Tunnel-only
 
-These answer 404 on the direct path.
+These answer 404 to a bearer token on the plain direct path. They work
+through the relay tunnel and through the encrypted direct session.
 
 | Method + path | Request | Notes |
 |---|---|---|
 | `POST /v1/tunnel/credential` | | renews this phone's `hpc1` credential (90 days) → `{credential, exp}` |
 | `PUT /v1/tunnel/push` | `{enabled, previews?, kinds?}` | this phone's push preferences |
 | `DELETE /v1/tunnel/pairing` | | the phone forgets this box (Forget host): pushes stop, the pairing and its push registration are cut, and the phone's person is asked on their desktop whether to remove the device → `{unpaired: true}` |
+
+### Encrypted direct session
+
+`GET /v1/tunnel/local` (0.6) upgrades to a WebSocket (subprotocol
+`hive-tunnel.1`, no bearer) and runs the relay tunnel's Noise session
+straight to the box: every route above then works inside it as through the
+relay. It answers 404 on a box with remote access off, 426 without the
+subprotocol and 503 beyond 16 sessions. The wire format is in
+[relay-tunnel.md](https://github.com/langstroth-ai/ligus/blob/main/docs/relay-tunnel.md)
+§9.1. A phone's own token on plain HTTP still works and is answered with
+`ligus-direct-deprecated: noise`.
 
 ## Bind address
 

@@ -923,6 +923,15 @@ async fn auth(State(s): S, mut req: Request, next: Next) -> Response {
     if shared_token {
         note_shared_token_once();
     }
+    // A phone still on the plain direct path (its token in the clear): say
+    // so once, and mark the answer. It keeps working until it updates.
+    let plain_phone = match &caller {
+        Caller::Direct(pid) => {
+            note_plain_direct_once(&s, pid);
+            true
+        }
+        _ => false,
+    };
     let who = s.principal_for(&caller);
     req.extensions_mut().insert(Authorized(ok));
     let mut resp = generic_500(CALLER.scope(caller, PRINCIPAL.scope(who, next.run(req))).await).await;
@@ -931,7 +940,28 @@ async fn auth(State(s): S, mut req: Request, next: Next) -> Response {
         // tunnel; an older one keeps working, for workspace-wide items only.
         resp.headers_mut().insert(super::principal::DIRECT_CREDENTIAL_HEADER, axum::http::HeaderValue::from_static("shared"));
     }
+    if plain_phone {
+        // Informative: an app that knows it switches to `/v1/tunnel/local`.
+        resp.headers_mut().insert(DIRECT_DEPRECATED_HEADER, axum::http::HeaderValue::from_static("noise"));
+    }
     resp
+}
+
+/// On an answer to a phone's own direct-path token over plain HTTP: the
+/// encrypted direct path (`/v1/tunnel/local`, spec §9.1) replaces it.
+pub const DIRECT_DEPRECATED_HEADER: &str = "ligus-direct-deprecated";
+
+/// Say once per phone per process, in the box's log, that it still sends
+/// its token over the unencrypted direct path.
+fn note_plain_direct_once(s: &Shared, pid: &str) {
+    static SAID: std::sync::Mutex<Option<std::collections::HashSet<String>>> = std::sync::Mutex::new(None);
+    let first = SAID.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(pid.to_string());
+    if first {
+        let name = s.tunnel.as_ref().and_then(|t| t.registry.get(pid)).map(|r| r.name).unwrap_or_else(|| "A phone".into());
+        println!(
+            "ligus serve: {name} still uses the unencrypted direct path (its token in plain HTTP). Update the Ligus app on it to encrypt the LAN path; the plain path will be removed in a later release."
+        );
+    }
 }
 
 /// Say once per process, in the box's log, that a phone still uses the

@@ -2221,6 +2221,9 @@ async fn live_gateway_turn_reads_a_file() {
 #[path = "tunnel/e2e_tests.rs"]
 mod tunnel_e2e;
 
+#[path = "tunnel/direct_e2e_tests.rs"]
+mod tunnel_direct_e2e;
+
 /// A message the box wrote as its own (since retired) member reads on the
 /// phone as the owner's, via the box.
 #[test]

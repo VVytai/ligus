@@ -331,7 +331,7 @@ both:
 
 | Path | How | What the phone stores |
 |---|---|---|
-| **Direct** | plain HTTP to the box's address (`http://<host>:8787`) on your LAN or tailnet, with a bearer token | the URL and the phone's own token (fetched over the relay; a direct-only pairing has the shared `serve.token`, see [Who the box acts for](#who-the-box-acts-for)) |
+| **Direct** | straight to the box's address (`http://<host>:8787`) on your LAN or tailnet. From 0.6, a phone paired with remote access runs the same end-to-end encrypted Noise session as the relay path there (a WebSocket to `/v1/tunnel/local`), so nothing on the Wi-Fi is readable and no token is sent. A 0.5 app, or a direct-only pairing, still uses plain HTTP with a bearer token | the URL, and for the older plain path the phone's own token (fetched over the relay; a direct-only pairing has the shared `serve.token`, see [Who the box acts for](#who-the-box-acts-for)) |
 | **Relay** | a Noise session through your relay's tunnel; the relay forwards ciphertext only | the box's host id and public key, the relay URL, and the phone's own key and credential (90 days, renewed daily while used) |
 
 Pair by scanning the QR code `ligus pair` prints (or opening its

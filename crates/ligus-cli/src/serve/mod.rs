@@ -1498,7 +1498,10 @@ pub async fn start(cfg: Config, mut opts: ServeOptions) -> Result<ServeHandle> {
         .await
         .with_context(|| format!("binding {}", shared.opts.listen))?;
     let addr = listener.local_addr()?;
-    let app = api::router(shared.clone());
+    // The API, plus the encrypted direct path beside it (outside the bearer
+    // auth; its sessions dispatch into their own copy of the API).
+    let direct = tunnel::direct::DirectState::new(shared.tunnel.clone(), api::router(shared.clone()), rx.clone());
+    let app = api::router(shared.clone()).merge(tunnel::direct::router(direct));
     let (header_read, idle) = (shared.opts.header_read_timeout, shared.opts.idle_timeout);
     let mut tasks = vec![tokio::spawn(listener::serve(listener, app, header_read, idle, rx.clone()))];
     if shared.cfg.relay_url.is_some() {
