@@ -47,6 +47,11 @@ pub struct Live<'a> {
     pub push: &'a dyn Fn(Uuid) -> Option<bool>,
     /// Leftover keys this device removed from view.
     pub hidden: Vec<String>,
+    /// This device's relay URL (empty: no relay), for the Workspace home
+    /// row; `None` when this surface doesn't compare against home.
+    pub relay_url: Option<String>,
+    /// The branch this device starts chats from (empty: no checkout here).
+    pub base_branch: Option<String>,
     pub now: Timestamp,
 }
 
@@ -75,6 +80,8 @@ impl Default for Live<'static> {
             workspace_name: String::new(),
             push: &no_push,
             hidden: Vec::new(),
+            relay_url: None,
+            base_branch: None,
             now: Timestamp::now(),
         }
     }
@@ -251,6 +258,11 @@ pub fn gather(svc: &ChatService, ws: Uuid, viewer: &Viewer, live: &Live<'_>) -> 
                 build,
             });
         }
+    }
+
+    // Where this device differs from the workspace's published home.
+    if let (Some(beacon), Some(relay)) = (config.flow.beacon.as_ref(), live.relay_url.as_deref()) {
+        f.home = super::home_mismatches(beacon, relay, live.base_branch.as_deref().unwrap_or(""));
     }
 
     // Agents and where they answer; old names for Clean up.

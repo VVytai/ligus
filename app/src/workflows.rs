@@ -370,7 +370,6 @@ async fn drive_run_inner(
                     PreparedStage::Remote { agent_author, prompt_message_id, host_id } => {
                         let wait = RemoteWait { host_id: &host_id, reference: format!("{run_id}:{node_id}") };
                         await_remote_stage(
-                            app,
                             state,
                             session_id,
                             run_id,
@@ -596,7 +595,6 @@ pub(crate) fn stage_owner_runs_here(local_actor_id: &str, owner_actor_id: &str) 
 ///      shape, and every single-remote-stage ready-set) is unaffected.
 #[allow(clippy::too_many_arguments)]
 async fn await_remote_stage(
-    app: &AppHandle,
     state: &State<'_, AppState>,
     session_id: Uuid,
     run_id: Uuid,
@@ -605,9 +603,7 @@ async fn await_remote_stage(
     agent_author: &str,
     wait: RemoteWait<'_>,
 ) -> Result<TurnOutcome, String> {
-    let started = Instant::now();
-    let deadline = started + REMOTE_STAGE_TIMEOUT;
-    let mut offered = false;
+    let deadline = Instant::now() + REMOTE_STAGE_TIMEOUT;
     loop {
         // Observe (don't consume) cancellation — the top-of-loop handler still
         // needs to see it to settle the run.
@@ -623,21 +619,6 @@ async fn await_remote_stage(
         {
             crate::flow::record_stage_wait(state, session_id, prompt_message_id, message_id, wait.host_id, wait.reference.clone());
             return Ok(TurnOutcome { message_id, body });
-        }
-        // Opt-in backpressure: a stage queued on a busy or offline host may
-        // be taken by this device when it is idle and can run the agent.
-        if !offered && started.elapsed() >= crate::flow::IDLE_OFFER_AFTER {
-            offered = true;
-            if let Some(responder) = crate::flow::offer_stage_here(state, session_id, prompt_message_id, agent_author) {
-                let workspace_id = state
-                    .service
-                    .lock()
-                    .unwrap()
-                    .workspace_of(session_id)
-                    .map_err(map_err)?
-                    .ok_or("unknown session")?;
-                return crate::run_turn_answering(app, state, session_id, workspace_id, &responder, Some(prompt_message_id)).await;
-            }
         }
         if Instant::now() >= deadline {
             return Err(format!(
