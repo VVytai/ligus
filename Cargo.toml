@@ -10,6 +10,8 @@ members = [
     "crates/ligus-runtime",
     "crates/ligus-forge",
     "crates/ligus-cli",
+    "crates/ligus-vmm",
+    "crates/ligus-vm-init",
     "app",
 ]
 

@@ -9925,6 +9925,20 @@ async fn run_prepared_turn_inner(
         let _ = svc.post_system_note(session_id, workspace_id, format!("A {:?} turn was not run: {reason}", responder.runtime.provider));
         return Err(reason);
     }
+    // On a Mac: the Linux sandbox VM for agy (required) and for agents set to
+    // run there, else this device's sandbox (with a quiet note on fallback).
+    let (turn_executor, vm_note) = match ligus_runtime::vm::executor_for(responder.runtime.provider, responder.agent_id.map(|a| a.to_string()).as_deref()) {
+        Ok(x) => x,
+        Err(reason) => {
+            let mut svc = state.service.lock().unwrap();
+            let _ = svc.post_system_note(session_id, workspace_id, format!("A {:?} turn was not run: {reason}", responder.runtime.provider));
+            return Err(reason);
+        }
+    };
+    if let Some(note) = vm_note {
+        let mut svc = state.service.lock().unwrap();
+        let _ = svc.post_system_note(session_id, workspace_id, note);
+    }
     // The children this turn spawns before its stream (the shell probe, the
     // MCP tool listing, the API tool loop's MCP calls) run under the turn's
     // own policy, as the stream's do: never the out-of-turn baseline.
@@ -10024,7 +10038,7 @@ async fn run_prepared_turn_inner(
         envelope: envelope.clone(),
         shell_allowed,
         policy: sandbox_policy,
-        executor: ligus_runtime::executor::default_executor(),
+        executor: turn_executor,
         tools: ligus_runtime::turn_engine::ToolOptions {
             builtin: builtin_on,
             write_in_place: builtin_write_in_place,

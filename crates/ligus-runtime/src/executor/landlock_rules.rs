@@ -314,6 +314,7 @@ mod tests {
         let tmp = root.join("tmp");
         std::fs::create_dir_all(tmp.join("home")).unwrap();
         EnforcementPlan {
+            purpose: crate::executor::Purpose::Tool,
             worktree: wt.clone(),
             worktree_writable: true,
             read_only: vec![wt.join(".git"), wt.join(".ligus"), wt.join("ligus.config.toml"), wt.join(".envrc")],
@@ -330,6 +331,7 @@ mod tests {
             ligus_mcp_socket: None,
             gateway: None,
             local_servers: false,
+            read_grants: Vec::new(),
         }
     }
 

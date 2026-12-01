@@ -415,7 +415,7 @@ keeps the old answer (exit 4: the desktop, or `--recovery-words-file`).
 | `ligus config import <file.toml>` | adds or replaces runtimes from that TOML (by id); a runtime with an inline key is refused |
 | `ligus agents [--json]` | lists workspace agents, and which may run local servers. |
 | `ligus agents set <agent> [--model M] [--runs-on here\|HOST] [--no-wait \| --timeout 10m] [--recovery-words-file PATH] [--dry-run] [--json]` | Change model and Runs on, the same form as the agent's ⋯ menu on the desktop and in lt. `--model` picks from what the agent's source lists where it runs (a gateway's own list, `auto` included when it has one); `--runs-on` moves it to your own devices (`here`) or a host that offers its source. One record, one event. On rules 4 a model change within one source on your own agent needs no passkey; a move, or pinning an agent that still names a runtime to the source it runs, takes one; a shared agent is an Admin's. On rules 3 the engine reuses or defines a runtime with the new model, and any change is an Admin's with a passkey. A step that needs your passkey goes to your desktop or phone (`--no-wait`: exit 4, then [`ligus handoff wait`](#handoff)). Exit 5 for no such agent, 6 when your role can't change it or place it there. |
-| `ligus agents set <agent> --local-servers on\|off [--json]` | turns an agent's [local-servers switch](../concepts/security.md#local-servers) on or off (agy needs it for its helper server; Linux with bubblewrap; not available on macOS yet, where it is stored but has no effect). The workspace Owner's; in a shared workspace it needs a passkey, so use Settings → Sandbox there. Exit 6 when refused. |
+| `ligus agents set <agent> --local-servers on\|off [--json]` | turns an agent's [local-servers switch](../concepts/security.md#local-servers) on or off (agy needs it for its helper server; Linux with bubblewrap, and a Mac's [Linux sandbox](#sandbox-vm); the Mac sandbox stores it but it has no effect there). The workspace Owner's; in a shared workspace it needs a passkey, so use Settings → Sandbox there. Exit 6 when refused. |
 | `ligus add-agent <name> <runtime-id> [--host <id>] [--role <role>] [--dry-run]` | defines an agent on an existing workspace runtime (the older, runtime-first way; `ligus setup agent` does it in one step). |
 | `ligus workspace rules [--json]` | the workspace's rules version and, below rules 4, what [upgrading](../features/workspace-rules.md) changes and the readiness list: devices whose signed beat reports a build below 0.5, by name and build (`lt on zaz-mbp (Ana) is on 0.4.1`: read-only there until updated), devices that haven't said which build they run, agents whose placement wouldn't resolve, host records not signed by their device, members with no account, model server addresses kept on the workspace. `ligus workspace` alone prints its usage |
 | `ligus workspace rules upgrade [--dry-run] [--no-wait \| --timeout 10m] [--recovery-words-file PATH] [--json]` | switches an existing workspace to rules 4: the Owner only (exit 6 otherwise), one passkey handed off to your desktop or phone (exit 4 with `--no-wait`), never back. `--dry-run` prints the readiness list and writes nothing |
@@ -539,6 +539,23 @@ never used, shown or exported (it reads as "stored key (unused)"), and
 received that key, so rotate it with the provider, set the new one on each
 worker as `LIGUS_WS_SECRET_<NAME>`, and redefine the runtime with
 `--secret-ref <NAME>`.
+
+### The Linux sandbox on a Mac {#sandbox-vm}
+
+Device-local: these read and write `<data dir>/vm/` on this Mac only, never
+the workspace. See [Linux sandbox on a Mac](../../operate/ops/mac-linux-sandbox.md).
+
+| Command | What it does |
+|---|---|
+| `ligus sandbox` | the parent of `ligus sandbox vm` (this machine's own agent sandboxes) |
+| `ligus sandbox vm status [--json]` (also `ligus sandbox vm`) | on or off, ready or why not, the image, the harnesses' Linux builds, whether agy is signed in inside it, the last boot time or failure, CPU and memory per VM, and which agents run there. `--json`: a `ligus.sandbox-vm.v1` document |
+| `ligus sandbox vm enable [--from DIR] [--no-agy] [--cpus N] [--memory-mib N] [--max-concurrent N] [--json]` | downloads this Ligus version's guest image (or installs it from `--from DIR`), checks its signed manifest and every file's SHA-256, installs agy's Linux arm64 build (its sha512 checked), turns the tier on and runs the self-test. Idempotent. Exit 3 when this Mac can't run it, a download doesn't verify or the self-test fails. `--json`: a `ligus.checks.v1` report |
+| `ligus sandbox vm disable [--purge] [--json]` | turns it off; `--purge` also removes the image, the Linux builds and the VM-only sign-ins |
+| `ligus sandbox vm update [--from DIR] [--json]` | fetches and verifies the image for this version again, updates agy's Linux build, and reruns the self-test |
+| `ligus sandbox vm doctor [--json]` | verifies the image's signature and every hash, then boots it and runs a command under bubblewrap, Landlock and seccomp that writes the shared folder and listens on the turn's own loopback; records the boot time or the failure |
+| `ligus sandbox vm tools [CLI [--from FILE] [--version V] \| --remove CLI] [--json]` | the harnesses' Linux builds: list them, `tools agy` installs or updates agy, `tools CLI --from FILE` adds a Linux arm64 build you provide (`claude`, `codex`, `copilot`, `pi`, `aider`, `hermes`) |
+| `ligus sandbox vm signin agy [--forget]` | agy's one-time sign-in inside the sandbox: it prints a link, you sign in in your browser and paste the code back. Needs a terminal (exit 4 without one). `--forget` removes it |
+| `ligus sandbox vm run-in AGENT mac\|linux\|linux-only [--json]` | where AGENT's turns run on this Mac: the Mac sandbox (default), the Linux sandbox with a fallback to the Mac sandbox, or the Linux sandbox only. agy always runs in the Linux sandbox on a Mac |
 
 ## The worker daemon
 

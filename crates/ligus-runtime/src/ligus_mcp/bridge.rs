@@ -25,8 +25,13 @@ pub const SANDBOX_TCP_PORT: u16 = 29417;
 /// under bubblewrap, nothing elsewhere (see [`sandbox_tcp_env_for`] for the
 /// Landlock tier, whose port is per endpoint).
 pub fn sandbox_tcp_env() -> Option<(String, String)> {
-    (crate::executor::default_executor().kind() == crate::executor::ExecutorKind::Bwrap)
-        .then(|| (TCP_ENV.to_string(), format!("127.0.0.1:{SANDBOX_TCP_PORT}")))
+    let forwarder = || (TCP_ENV.to_string(), format!("127.0.0.1:{SANDBOX_TCP_PORT}"));
+    // The turn's own executor first: a Mac turn in the Linux sandbox VM runs
+    // under bubblewrap inside it.
+    if crate::executor::turn_executor().kind() == crate::executor::ExecutorKind::LinuxVm {
+        return Some(forwarder());
+    }
+    (crate::executor::default_executor().kind() == crate::executor::ExecutorKind::Bwrap).then(forwarder)
 }
 
 /// The extra bridge env for the endpoint listening on `socket`: under

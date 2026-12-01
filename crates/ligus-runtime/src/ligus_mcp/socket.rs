@@ -97,7 +97,12 @@ impl SocketEndpoint {
     /// The agent-side config: the bridge, with the socket and the credential
     /// in its env (never on a command line).
     pub fn attach(&self, credential: &str) -> McpAttach {
-        let (command, args) = bridge_command();
+        // In the Linux sandbox VM the bridge is the guest's own `ligus`.
+        let (command, args) = if crate::executor::turn_executor().kind() == crate::executor::ExecutorKind::LinuxVm {
+            (PathBuf::from(format!("{}/ligus", crate::vm::spec::GUEST_RUNTIME_DIR)), vec![super::bridge::BRIDGE_ARG.to_string()])
+        } else {
+            bridge_command()
+        };
         McpAttach {
             name: crate::executor::LIGUS_MCP_ID.to_string(),
             command,

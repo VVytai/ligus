@@ -1,0 +1,16 @@
+[package]
+name = "ligus-vm-init"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "PID 1 of the initramfs of Ligus's Linux sandbox VM: mounts the root and hands over to the guest's ligus binary"
+publish = false
+
+[[bin]]
+name = "ligus-vm-init"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"

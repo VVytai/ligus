@@ -41,6 +41,10 @@ walkdir = "2"
 # Attachment archive-bomb checks: inflate a gzip stream into a counter,
 # bounded (issue #118; already in the tree via reqwest/zip).
 flate2 = "1"
+# The Linux sandbox VM: agy's Linux release archive (already in the tree).
+tar = "0.4"
+# The Linux sandbox VM image manifest signature (already in the tree via ligus-core).
+ed25519-dalek = "3"
 # Zeroized secret buffers (B2; already in the tree).
 zeroize = "1"
 # Identity links (IDENTITY-AND-FORGES §2.5): SSHSIG verification for

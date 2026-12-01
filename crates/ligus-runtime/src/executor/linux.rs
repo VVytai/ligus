@@ -533,6 +533,13 @@ pub fn remove_placeholders(plan: &EnforcementPlan) {
 
 /// The helper's arguments (after [`HELPER_ARG`], before `--`).
 pub fn helper_args(plan: &EnforcementPlan, proxy: Option<&EgressProxy>) -> Vec<OsString> {
+    helper_args_for(plan, proxy.and_then(|p| p.unix_socket().map(|s| (s, p.port()))))
+}
+
+/// [`helper_args`] for a proxy reached at `proxy` = (its unix socket, the
+/// port the helper presents it on): the Linux sandbox VM's guest, whose
+/// proxy runs on the Mac and is relayed in over vsock.
+pub fn helper_args_for(plan: &EnforcementPlan, proxy: Option<(&Path, u16)>) -> Vec<OsString> {
     let mut a: Vec<OsString> = Vec::new();
     let mut rw: Vec<PathBuf> = plan.write_extra.iter().map(|p| canonical(p)).filter(|p| p.exists()).collect();
     if plan.worktree_writable {
@@ -552,13 +559,11 @@ pub fn helper_args(plan: &EnforcementPlan, proxy: Option<&EgressProxy>) -> Vec<O
     if let Some(sock) = plan.ligus_mcp_socket.as_ref().filter(|_| netns) {
         a.extend(["--mcp-sock".into(), canonical(sock).into_os_string()]);
     }
-    if let (Some(p), EgressPlan::Proxy { allow }) = (proxy, &plan.egress) {
-        if let Some(sock) = p.unix_socket() {
-            a.extend(["--proxy-sock".into(), sock.as_os_str().to_os_string()]);
-            a.extend(["--proxy-port".into(), p.port().to_string().into()]);
-            for hp in allow.iter().filter(|h| h.is_loopback()) {
-                a.extend(["--loop-port".into(), hp.port.to_string().into()]);
-            }
+    if let (Some((sock, port)), EgressPlan::Proxy { allow }) = (proxy, &plan.egress) {
+        a.extend(["--proxy-sock".into(), sock.as_os_str().to_os_string()]);
+        a.extend(["--proxy-port".into(), port.to_string().into()]);
+        for hp in allow.iter().filter(|h| h.is_loopback()) {
+            a.extend(["--loop-port".into(), hp.port.to_string().into()]);
         }
     }
     a
@@ -1056,6 +1061,7 @@ mod tests {
 
     fn plan(tmp: &Path) -> EnforcementPlan {
         EnforcementPlan {
+            purpose: crate::executor::Purpose::Tool,
             worktree: tmp.join("wt"),
             worktree_writable: false,
             read_only: vec![],
@@ -1072,6 +1078,7 @@ mod tests {
             ligus_mcp_socket: None,
             gateway: None,
             local_servers: false,
+            read_grants: Vec::new(),
         }
     }
 

@@ -1,0 +1,19 @@
+# The guest root's packages on top of Debian's essential set (arm64). Keep it
+# small: the agent's own tools come from the tools share; this is what any
+# turn needs (a shell, coreutils, git, the sandbox) plus a few common
+# command-line tools agents call.
+bubblewrap
+git
+ca-certificates
+curl
+procps
+less
+file
+patch
+unzip
+xz-utils
+ripgrep
+# mount/umount: not used by a turn; the security tests use them as guest root.
+mount
+# python3-minimal is unpacked by customize.sh instead (its maintainer script
+# can't run chrootless for another architecture).

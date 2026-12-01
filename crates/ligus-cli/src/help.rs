@@ -2760,6 +2760,192 @@ pub const COMMANDS: &[Cmd] = &[
         ..D
     },
     Cmd {
+        name: "sandbox",
+        group: G_AGENTS,
+        summary: "this Mac's Linux sandbox for agents (agy needs it): sandbox vm …",
+        purpose: "Agent sandboxes that are this machine's own business. Today one: `ligus sandbox vm`, the Linux sandbox on a \
+                  Mac, which runs an agent's turns in a per-turn Linux microVM (Apple's Virtualization.framework) with no \
+                  network device. agy needs it on a Mac; other harnesses can opt in per agent. Device-local: nothing here \
+                  is written to the workspace.",
+        synopsis: &["ligus sandbox vm status | enable | disable | update | doctor | tools | signin | run-in"],
+        flags: &[JSON],
+        examples: &["ligus sandbox vm enable", "ligus sandbox vm status --json"],
+        see_also: &["ligus sandbox vm", "ligus help sandbox", "docs: Linux sandbox on a Mac"],
+        ..D
+    },
+    Cmd {
+        name: "sandbox vm",
+        group: G_AGENTS,
+        summary: "run agent turns in a Linux microVM on this Mac (agy needs it)",
+        purpose: "The Linux sandbox on a Mac (macOS 13 or later, Apple silicon). Each turn of an agent set to run there boots \
+                  its own small Linux VM through the signed ligus-vmm helper: the VM has no network device (egress goes to \
+                  the turn's egress proxy on the Mac over vsock), sees only the turn's folders (shared at the same paths; \
+                  read-only ones are enforced by the Mac), and runs the agent under the same bubblewrap, Landlock and \
+                  seccomp sandbox as a Linux host. agy runs there whenever it's on (its helper server listens on the turn's \
+                  own loopback, which the Mac sandbox can't allow), and is refused on this Mac while it's off; other \
+                  harnesses opt in per agent with run-in. The guest image (about 200 MB) is downloaded when you turn it on, \
+                  checked against a signed manifest pinned to this Ligus version. Files: <data dir>/vm/. With no \
+                  subcommand: status.",
+        synopsis: &[
+            "ligus sandbox vm status [--json]",
+            "ligus sandbox vm enable [--from DIR] [--no-agy] [--cpus N] [--memory-mib N] [--max-concurrent N] [--json]",
+            "ligus sandbox vm disable [--purge] [--json]",
+            "ligus sandbox vm update [--from DIR] [--json]",
+            "ligus sandbox vm doctor [--json]",
+            "ligus sandbox vm tools [CLI [--from FILE] [--version V] | --remove CLI] [--json]",
+            "ligus sandbox vm signin agy [--forget]",
+            "ligus sandbox vm run-in AGENT mac|linux|linux-only [--json]",
+        ],
+        flags: &[JSON],
+        env: &["LIGUS_VM_IMAGE_URL", "LIGUS_VMM"],
+        examples: &["ligus sandbox vm enable", "ligus sandbox vm signin agy", "ligus sandbox vm run-in reviewer linux"],
+        exit: &[(3, "not available on this machine, the image or a download didn't verify, or the self-test failed"), (4, "signin: needs a person at a terminal")],
+        see_also: &["ligus sandbox vm enable", "ligus sandbox vm doctor", "ligus help sandbox", "docs: Linux sandbox on a Mac"],
+        ..D
+    },
+    Cmd {
+        name: "sandbox vm status",
+        group: G_AGENTS,
+        summary: "whether the Linux sandbox is on and ready, and why not",
+        purpose: "Show the Linux sandbox's state on this Mac: on or off, ready or why not (not available here, or on but \
+                  broken, with the fix), the installed image, the harnesses' Linux builds, whether agy is signed in inside \
+                  it, the last boot time or failure, CPU and memory per VM, and which agents run there. Reads only. \
+                  --json prints a ligus.sandbox-vm.v1 document: supported, unsupportedReason, enabled, ready, readiness, \
+                  image {id, ligusVersion, imageVersion, kernelVersion}, vmm, tools {cli: version}, agySignedIn, \
+                  lastBootMs, lastFailure, cpus, memoryMib, maxConcurrent, agents {agentId: runIn}.",
+        synopsis: &["ligus sandbox vm status [--json]"],
+        flags: &[JSON],
+        examples: &["ligus sandbox vm status", "ligus sandbox vm status --json"],
+        see_also: &["ligus sandbox vm doctor", "ligus sandbox vm enable"],
+        ..D
+    },
+    Cmd {
+        name: "sandbox vm enable",
+        group: G_AGENTS,
+        summary: "turn the Linux sandbox on: download and verify it, install agy's Linux build, boot it once",
+        purpose: "Turn the Linux sandbox on for this Mac. Downloads this Ligus version's guest image from the release (or \
+                  installs it from --from DIR), checks the manifest's signature and every file's SHA-256 before anything \
+                  is used, installs agy's Linux arm64 build from Google's release manifest (its sha512 checked; skip with \
+                  --no-agy), turns the tier on and runs the self-test: one boot, then a command under the sandbox exactly \
+                  as a turn runs. Idempotent: an image already installed for this version is kept. agy then needs its \
+                  one-time sign-in inside the sandbox (ligus sandbox vm signin agy), which a person does. --cpus, \
+                  --memory-mib and --max-concurrent set what each VM gets and how many run at once. --json prints a \
+                  ligus.checks.v1 report.",
+        synopsis: &["ligus sandbox vm enable [--from DIR] [--no-agy] [--cpus N] [--memory-mib N] [--max-concurrent N] [--json]"],
+        flags: &[
+            f("--from DIR", "the release download", "install the image from DIR (the manifest, its .sig and the four files), still verified"),
+            f("--no-agy", "off", "don't install agy's Linux build"),
+            f("--cpus N", "2", "virtual CPUs per turn VM (1-8)"),
+            f("--memory-mib N", "2048", "memory per turn VM in MiB (512-16384), returned to macOS when the VM exits"),
+            f("--max-concurrent N", "2", "at most N turn VMs at once on this Mac; more wait"),
+            JSON,
+        ],
+        env: &["LIGUS_VM_IMAGE_URL"],
+        examples: &["ligus sandbox vm enable", "ligus sandbox vm enable --memory-mib 4096 --json", "ligus sandbox vm enable --from ./ligus-vm-image --no-agy"],
+        exit: &[(3, "not available on this Mac, the image or agy's download didn't verify, or the self-test failed")],
+        see_also: &["ligus sandbox vm signin", "ligus sandbox vm doctor", "ligus sandbox vm disable"],
+        ..D
+    },
+    Cmd {
+        name: "sandbox vm disable",
+        group: G_AGENTS,
+        summary: "turn the Linux sandbox off (--purge removes its files)",
+        purpose: "Turn the Linux sandbox off on this Mac. agy agents here are then refused (with a \"turn it on\" message) and \
+                  agents set to run there fall back to the Mac sandbox (or are refused, if set to linux-only). --purge also \
+                  removes the image, the Linux builds and the VM-only sign-ins.",
+        synopsis: &["ligus sandbox vm disable [--purge] [--json]"],
+        flags: &[f("--purge", "off", "also remove <data dir>/vm's image, Linux builds, sign-ins and logs"), JSON],
+        examples: &["ligus sandbox vm disable", "ligus sandbox vm disable --purge"],
+        see_also: &["ligus sandbox vm enable"],
+        ..D
+    },
+    Cmd {
+        name: "sandbox vm update",
+        group: G_AGENTS,
+        summary: "fetch this Ligus version's guest image (and agy's latest Linux build) again",
+        purpose: "Download and verify the guest image for this Ligus version again (after an update of Ligus, or when doctor \
+                  says the image changed), update agy's Linux build when it's installed, and run the self-test when the \
+                  sandbox is on. --from DIR installs from a local dir instead. --json prints a ligus.checks.v1 report.",
+        synopsis: &["ligus sandbox vm update [--from DIR] [--json]"],
+        flags: &[f("--from DIR", "the release download", "install the image from DIR, still verified"), JSON],
+        env: &["LIGUS_VM_IMAGE_URL"],
+        examples: &["ligus sandbox vm update", "ligus sandbox vm update --json"],
+        exit: &[(3, "a download didn't verify, or the self-test failed")],
+        see_also: &["ligus sandbox vm doctor"],
+        ..D
+    },
+    Cmd {
+        name: "sandbox vm doctor",
+        group: G_AGENTS,
+        summary: "verify the Linux sandbox's image in full and boot it",
+        purpose: "Check the Linux sandbox end to end: this Mac can run it, the image's signature and every file's hash verify, \
+                  agy's Linux build is there, and the self-test passes (a boot, then a command under bubblewrap, Landlock \
+                  and seccomp that writes the shared folder and opens a listener on the turn's own loopback). Records the \
+                  boot time or the failure for status and the desktop. --json prints a ligus.checks.v1 report.",
+        synopsis: &["ligus sandbox vm doctor [--json]"],
+        flags: &[JSON],
+        examples: &["ligus sandbox vm doctor", "ligus sandbox vm doctor --json"],
+        exit: &[(3, "a check failed; its fix says what to do")],
+        see_also: &["ligus sandbox vm status", "ligus doctor"],
+        ..D
+    },
+    Cmd {
+        name: "sandbox vm tools",
+        group: G_AGENTS,
+        summary: "the harnesses' Linux builds the sandbox runs: list, install agy, add one, remove",
+        purpose: "The Linux arm64 builds of the agent CLIs, shared read-only into every VM turn. With no CLI: list them. \
+                  `tools agy` installs (or updates) agy from Google's release manifest, checking its sha512. `tools CLI \
+                  --from FILE` adds a Linux arm64 build you provide for an opted-in harness (claude, codex, copilot, pi, \
+                  aider, hermes); it must be an aarch64 ELF executable. --remove CLI removes one. A harness signs in inside \
+                  the VM the way it does on Linux: Claude Code, Codex and Copilot use the same sign-in files as on this \
+                  Mac; agy has its own (ligus sandbox vm signin agy).",
+        synopsis: &["ligus sandbox vm tools [--json]", "ligus sandbox vm tools agy", "ligus sandbox vm tools CLI --from FILE [--version V]", "ligus sandbox vm tools --remove CLI"],
+        flags: &[
+            f("--from FILE", "none", "the Linux arm64 build to add"),
+            f("--version V", "local", "the version to record for an added build"),
+            f("--remove CLI", "none", "remove that CLI's Linux build"),
+            JSON,
+        ],
+        examples: &["ligus sandbox vm tools agy", "ligus sandbox vm tools claude --from ./claude-linux-arm64 --version 2.1.0"],
+        exit: &[(3, "the download or the file isn't a valid Linux arm64 build")],
+        see_also: &["ligus sandbox vm run-in", "ligus sandbox vm signin"],
+        ..D
+    },
+    Cmd {
+        name: "sandbox vm signin",
+        group: G_AGENTS,
+        summary: "sign agy in inside the Linux sandbox (once; a person does it)",
+        purpose: "agy on a Mac keeps its Google sign-in in the macOS keychain, which the Linux sandbox never reaches, so agy \
+                  signs in once inside the sandbox. This runs agy in a VM with egress only to its model and Google's \
+                  sign-in hosts; it prints a link: open it in your browser, sign in, and paste the code back here. The \
+                  sign-in is kept for agy's VM turns on this Mac only (<data dir>/vm/state/), never in the workspace. \
+                  Needs a terminal (exit 4 without one). --forget removes it.",
+        synopsis: &["ligus sandbox vm signin agy [--forget]"],
+        flags: &[f("--forget", "off", "remove agy's sign-in kept for the Linux sandbox")],
+        examples: &["ligus sandbox vm signin agy", "ligus sandbox vm signin agy --forget"],
+        exit: &[(3, "the Linux sandbox or agy's Linux build isn't ready"), (4, "no terminal: a person must run it")],
+        see_also: &["ligus sandbox vm enable", "ligus sandbox vm tools"],
+        ..D
+    },
+    Cmd {
+        name: "sandbox vm run-in",
+        group: G_AGENTS,
+        summary: "set where an agent runs on this Mac: mac, linux or linux-only",
+        purpose: "Choose, for this Mac only, where AGENT's turns run: mac (the Mac sandbox, the default), linux (the Linux \
+                  sandbox, falling back to the Mac sandbox with a note when it can't start) or linux-only (refused when it \
+                  can't start). The Linux sandbox gives stronger isolation (a VM boundary, no keychain or macOS services) \
+                  and lets the agent run local dev servers on its own loopback. The harness's Linux build must be \
+                  installed (ligus sandbox vm tools). agy always runs in the Linux sandbox on a Mac, whatever this says. \
+                  AGENT is the agent's name or id.",
+        synopsis: &["ligus sandbox vm run-in AGENT mac|linux|linux-only [--json]"],
+        flags: &[JSON],
+        examples: &["ligus sandbox vm run-in reviewer linux", "ligus sandbox vm run-in builder linux-only --json"],
+        exit: &[(5, "no agent by that name")],
+        see_also: &["ligus sandbox vm tools", "ligus agents"],
+        conn: true,
+        ..D
+    },
+    Cmd {
         name: "gateway",
         group: G_BOX,
         summary: "list the model gateways this box may use: add, list, check, remove",
@@ -3006,6 +3192,9 @@ pub const ENV: &[(&str, &[EnvVar])] = &[
             e("LIGUS_SANDBOX_EGRESS_ALLOW", "unset", "host[:port] agents may reach through the egress proxy"),
             e("LIGUS_SANDBOX_EGRESS_PRESETS", "unset", "package-registries, claude-connectors"),
             e("LIGUS_SANDBOX_UNIX_SOCKETS", "unset", "Linux: allow lets agents create unix sockets"),
+            e("LIGUS_VM_IMAGE_URL", "this release's assets", "Mac Linux sandbox: a mirror (base URL) to download the signed guest image from"),
+            e("LIGUS_VMM", "next to the ligus binary", "Mac Linux sandbox: the ligus-vmm helper to use"),
+            e("LIGUS_VM_IMAGE_DEV_PUBKEY", "unset", "debug builds only: an extra Ed25519 key (hex) trusted for guest images built by hand"),
             e("LIGUS_CLI_HOME", "per-turn", "shared lets CLI agents write their real config dirs"),
         ],
     ),
@@ -3945,7 +4134,11 @@ fn cmd_of(words: &[&str]) -> Option<&'static Cmd> {
         "--version" | "-V" => "version",
         w => w,
     };
-    words.get(1).and_then(|w| find_cmd(&format!("{first} {w}"))).or_else(|| find_cmd(first))
+    let three = match (words.get(1), words.get(2)) {
+        (Some(a), Some(b)) => find_cmd(&format!("{first} {a} {b}")),
+        _ => None,
+    };
+    three.or_else(|| words.get(1).and_then(|w| find_cmd(&format!("{first} {w}")))).or_else(|| find_cmd(first))
 }
 
 /// The words of a command line, without flags (`--help`, `-h`, `--json`, `-`).
@@ -4128,6 +4321,8 @@ mod tests {
             ("forge", src("forge_cmd.rs"), "pub fn cmd(", "\n}\n", &["oauth", "gh", "none"]),
             ("setup", src("setup_cmd.rs"), "pub fn cmd(", "\n}\n", &["-", "--json", "--dry-run"]),
             ("gateway", src("gateway_cmd.rs"), "pub fn cmd(", "\n}\n", &[]),
+            ("sandbox", src("sandbox_cmd.rs"), "pub fn cmd(", "\n}\n", &[]),
+            ("sandbox vm", src("sandbox_cmd.rs"), "fn cmd_vm(", "\n}\n", &[]),
             ("serve", main.clone(), "\"serve\" if positional.first().map(|s| s.as_str()) == Some(\"leave\")", "\n        \"serve\" => {", &[]),
             ("secrets", src("secrets_cmd.rs"), "pub fn cmd(", "\n}\n", &[]),
         ];
@@ -4165,7 +4360,7 @@ mod tests {
             .flat_map(|fl| fl.flag.split([' ', ',']).filter(|w| w.starts_with("--")).map(|w| w.to_string()).collect::<Vec<_>>())
             .collect();
         let mut missing = Vec::new();
-        for file in ["main.rs", "admit.rs", "repos_cmd.rs", "scratch_cmd.rs", "hook_cmd.rs", "gateway_cmd.rs"] {
+        for file in ["main.rs", "admit.rs", "repos_cmd.rs", "scratch_cmd.rs", "hook_cmd.rs", "gateway_cmd.rs", "sandbox_cmd.rs"] {
             let text = src(file);
             for pat in ["flag_val(\"", "has(\"", "flag(\""] {
                 for part in text.split(pat).skip(1) {

@@ -1,0 +1,24 @@
+[package]
+name = "ligus-vmm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Runs one Ligus agent turn in a Linux microVM on Apple's Virtualization.framework"
+publish = false
+
+[[bin]]
+name = "ligus-vmm"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = "0.3"
+objc2-virtualization = "0.3"

@@ -161,7 +161,8 @@ fn sandbox_local_servers_listen_only_inside_a_private_namespace() {
         ExecutorKind::Landlock => {
             assert!(off.contains("LISTEN_DENIED") && on.contains("LISTEN_DENIED"), "off: {off} on: {on}");
         }
-        ExecutorKind::Unconfined => {}
+        // Never a host's default executor (chosen per turn on a Mac).
+        ExecutorKind::LinuxVm | ExecutorKind::Unconfined => {}
     }
 }
 

@@ -61,6 +61,10 @@ pub enum ExecutorKind {
     /// Linux without usable user namespaces: Landlock (filesystem, TCP
     /// ports, scoping) and seccomp, no namespaces.
     Landlock,
+    /// A Mac's Linux sandbox: the agent's CLI in a per-turn Linux microVM
+    /// with no network device, under the `Bwrap` tier inside it
+    /// (`crate::vm`). Chosen per turn, never as a host's default.
+    LinuxVm,
 }
 
 /// Where a child may connect.
@@ -80,6 +84,9 @@ pub enum EgressPlan {
 /// inputs ([`EnvelopeEnforcer::plan`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnforcementPlan {
+    /// What is being spawned (the Linux sandbox VM takes only its agent's
+    /// own CLI; everything else keeps the host's sandbox).
+    pub purpose: Purpose,
     /// The turn's directory (its worktree, or a scratch dir).
     pub worktree: PathBuf,
     /// Whether the child may write in `worktree` (protected dirs excepted).
@@ -106,6 +113,9 @@ pub struct EnforcementPlan {
     /// Extra writable paths: the runtime's own state dirs and the turn's
     /// scratch dir.
     pub write_extra: Vec<PathBuf>,
+    /// The signed read-only grants alone, resolved (also in `home_read`
+    /// when under the home). The Linux sandbox VM shares these.
+    pub read_grants: Vec<PathBuf>,
     /// The turn's scratch dir (`TMPDIR`).
     pub tmp: PathBuf,
     pub egress: EgressPlan,
@@ -541,6 +551,7 @@ fn expand_home(p: &str) -> PathBuf {
 /// Add this host's own data dir and secret files to the deny list (and
 /// paths readable inside it). Each host calls it at startup.
 pub fn configure_host(data_dir: &Path, secret_files: &[PathBuf], allow_read: &[PathBuf]) {
+    crate::vm::set_data_dir(data_dir);
     let mut h = host_slot().write().unwrap_or_else(|e| e.into_inner());
     if !h.data_dirs.iter().any(|d| d == data_dir) {
         h.data_dirs.push(data_dir.to_path_buf());
@@ -976,6 +987,13 @@ impl EnvelopeEnforcer {
             exec.iter().any(|x| path_under(p, x) || path_under(x, p) || path_under(&c, x) || path_under(x, &c))
         };
         let (rw_code, rw_ok): (Vec<PathBuf>, Vec<PathBuf>) = rw_granted.into_iter().partition(|p| runs_outside(p));
+        // The read-only grants on their own (the Linux sandbox VM shares
+        // exactly these, not the rest of `home_read`, which is this Mac's
+        // own tools and config).
+        let mut read_grants: Vec<PathBuf> =
+            granted(&i.grants.read_only).into_iter().chain(rw_code.iter().cloned()).filter(|p| !in_denied(p) && resolves_ok(p)).map(|p| resolve(&p)).collect();
+        read_grants.sort();
+        read_grants.dedup();
         home_read.extend(rw_code);
         home_read.retain(|p| !in_denied(p) && resolves_ok(p));
         // The device-local list is the user's own: it may open a credential dir.
@@ -1134,6 +1152,7 @@ impl EnvelopeEnforcer {
             && !matches!(egress_plan, EgressPlan::Open)
             && i.envelope.tightened_by.is_empty();
         EnforcementPlan {
+            purpose: i.purpose,
             worktree: i.worktree.to_path_buf(),
             worktree_writable,
             read_only,
@@ -1142,6 +1161,7 @@ impl EnvelopeEnforcer {
             home: Some(i.home.to_path_buf()).filter(|h| h.is_absolute() && h.parent().is_some()),
             home_read,
             write_extra,
+            read_grants,
             tmp: i.tmp.to_path_buf(),
             egress: egress_plan,
             env,
@@ -1551,6 +1571,11 @@ impl<'a> SpawnSpec<'a> {
 pub struct TurnGuard {
     /// A CLI agent's per-turn home: (kind, real home, turn home).
     cli_home: Option<(ModelProviderKind, PathBuf, PathBuf)>,
+    /// A Linux sandbox VM turn's harness state: (kind, VM state dir, turn home).
+    vm_state: Option<(ModelProviderKind, PathBuf, PathBuf)>,
+    /// A writable Linux sandbox VM turn: what it must not change, put back
+    /// afterwards (`vm::integrity`).
+    vm_integrity: Option<crate::vm::integrity::Snapshot>,
     proxy: Option<EgressProxy>,
     denials: Option<Arc<std::sync::Mutex<Vec<HostPort>>>>,
     tmp: Option<TurnTmp>,
@@ -1588,6 +1613,12 @@ impl Drop for TurnGuard {
         }
         if let Some((k, real, home)) = self.cli_home.take() {
             cli_home::copy_back(k, &real, &home);
+        }
+        if let Some((k, state, home)) = self.vm_state.take() {
+            crate::vm::state::copy_back(k, &state, &home);
+        }
+        if let Some(snap) = self.vm_integrity.take() {
+            crate::vm::integrity::restore(&snap);
         }
         // Dropping the scratch dir removes it (after the copy-back above).
         drop(self.tmp.take());
@@ -1956,10 +1987,22 @@ pub fn prepare_in(executor: &dyn TurnExecutor, spec: SpawnSpec<'_>, home: &Path,
     };
     // C-9: a CLI agent runs with a throwaway home (its real config read-only).
     let user_config = policy.cli_user_config && policy.envelope.egress.is_open();
+    // In the Linux sandbox VM, a harness whose Mac sign-in is in the
+    // keychain (agy) signs in from its VM-only state dir instead.
+    let vm_state = match spec.purpose {
+        Purpose::Agent(k) if executor.kind() == ExecutorKind::LinuxVm && crate::vm::state::uses_vm_state(k) => crate::vm::dir().map(|d| crate::vm::state::home_in(&d, k)),
+        _ => None,
+    };
     let cli_home_dir = match spec.purpose {
-        Purpose::Agent(k) if k.is_cli_agent() && cli_home::enabled() => {
+        Purpose::Agent(k) if k.is_cli_agent() && (cli_home::enabled() || vm_state.is_some()) => {
             let h = tmp.join("home");
-            cli_home::populate_with(k, &home, &h, user_config)?;
+            match &vm_state {
+                Some(state) => {
+                    cli_home::populate_plain(&home, &h)?;
+                    crate::vm::state::populate(k, state, &h);
+                }
+                None => cli_home::populate_with(k, &home, &h, user_config)?,
+            }
             Some((k, h))
         }
         _ => None,
@@ -2020,14 +2063,36 @@ pub fn prepare_in(executor: &dyn TurnExecutor, spec: SpawnSpec<'_>, home: &Path,
     let kind = executor.kind();
     let proxy = match &plan.egress {
         EgressPlan::Proxy { allow } => {
-            let sock = (kind == ExecutorKind::Bwrap).then(|| tmp.join(".ligus-egress.sock"));
+            let sock = match kind {
+                ExecutorKind::Bwrap => Some(tmp.join(".ligus-egress.sock")),
+                // macOS caps a socket path at 104 bytes; the turn root is shorter
+                // than the turn dir. Only this turn's VM relay connects to it.
+                ExecutorKind::LinuxVm if matches!(spec.purpose, Purpose::Agent(_)) => Some(vm_egress_socket()?),
+                _ => None,
+            };
             Some(EgressProxy::start_with(allow.clone(), sock.as_deref(), gateway.into_iter().collect())?)
         }
         _ => None,
     };
     let command = executor.confine(spec.program, &spec.args, &cwd, &plan, proxy.as_ref())?;
-    let cli_home = cli_home_dir.map(|(k, h)| (k, home.clone(), h));
-    Ok(Prepared { command, guard: TurnGuard { cli_home, proxy, denials: Some(policy.denials.clone()), tmp: Some(turn_tmp), kind, plan } })
+    let vm_integrity = (kind == ExecutorKind::LinuxVm && plan.worktree_writable && matches!(spec.purpose, Purpose::Agent(_))).then(|| {
+        let files: Vec<PathBuf> = plan.read_only.iter().map(|p| canonical(p)).filter(|p| !p.is_dir()).collect();
+        crate::vm::integrity::take(&canonical(&plan.worktree), &files)
+    });
+    let (cli_home, vm_state) = match (cli_home_dir, vm_state) {
+        (Some((k, h)), Some(state)) => (None, Some((k, state, h))),
+        (c, _) => (c.map(|(k, h)| (k, home.clone(), h)), None),
+    };
+    Ok(Prepared { command, guard: TurnGuard { cli_home, vm_state, vm_integrity, proxy, denials: Some(policy.denials.clone()), tmp: Some(turn_tmp), kind, plan } })
+}
+
+/// A fresh path for a Linux sandbox VM turn's egress proxy socket, in the
+/// turn root (0700, this user's).
+fn vm_egress_socket() -> io::Result<PathBuf> {
+    let mut rnd = [0u8; 6];
+    getrandom::fill(&mut rnd).map_err(|e| io::Error::other(e.to_string()))?;
+    let id: String = rnd.iter().map(|b| format!("{b:02x}")).collect();
+    Ok(turn_root()?.join(format!("vm-{id}.sock")))
 }
 
 /// Whether `p` still resolves to itself (the plan holds resolved paths;
@@ -2125,6 +2190,7 @@ impl SandboxStatus {
             ExecutorKind::Seatbelt => "seatbelt",
             ExecutorKind::Bwrap => "bwrap",
             ExecutorKind::Landlock => "landlock",
+            ExecutorKind::LinuxVm => "linux-vm",
             ExecutorKind::Unconfined => "unconfined",
         }
     }
@@ -2180,6 +2246,9 @@ pub fn local_servers_rule(kind: ExecutorKind, granted: bool) -> String {
     match (kind, granted) {
         (ExecutorKind::Bwrap, _) => {
             "allowed on the loopback of the turn's own network namespace (it can't reach this machine's other servers), with or without the grant".into()
+        }
+        (ExecutorKind::LinuxVm, _) => {
+            "allowed on the loopback of the turn's own network namespace, inside a Linux VM that has no network device (nothing else can reach it), with or without the grant".into()
         }
         (ExecutorKind::Seatbelt, _) => {
             "not available on macOS yet: the Mac's sandbox can't keep a listener loopback-only, so agents here run without local servers (grant or not)".into()
