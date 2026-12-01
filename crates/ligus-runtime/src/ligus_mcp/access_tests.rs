@@ -65,8 +65,8 @@ fn answer(w: &World, ask_id: Uuid, option: Option<u32>, decline: bool) {
 
 /// The person links a site in an earlier message, the agent asks for it,
 /// the card goes to them with Ligus's labels and the effect, they allow it
-/// for the chat, and the host applies it live (P-T11, the egress part);
-/// their revoke takes it back while the turn still runs (T14).
+/// for the chat, and the host applies it live;
+/// their revoke takes it back while the turn still runs.
 #[tokio::test]
 async fn a_grant_applies_live_and_a_revoke_takes_it_back() {
     SKIP_RESOLVE.store(true, Ordering::SeqCst);
@@ -111,7 +111,7 @@ async fn a_grant_applies_live_and_a_revoke_takes_it_back() {
 /// A chat grant applies to the same agent's later turns on this host that
 /// its grantor starts, until it lapses; dropped on the host, or ended by
 /// Guarded mode (even once Guarded mode is off again), it never applies
-/// again, and rebuilding from the log gives the same set (P-T6).
+/// again, and rebuilding from the log gives the same set.
 #[tokio::test]
 async fn chat_grants_lapse_and_never_come_back() {
     SKIP_RESOLVE.store(true, Ordering::SeqCst);
@@ -129,7 +129,7 @@ async fn chat_grants_lapse_and_never_come_back() {
     let now = ligus_core::flow::now_ms();
     let in_force = |people: &[String], at: i64| w.host.svc.lock().unwrap().access_in_force(w.wid, w.chat, &key, people, at).unwrap().len();
     assert_eq!(in_force(&[me.clone()], now), 1, "the grantor's next turn");
-    assert_eq!(in_force(&[me.clone(), "someone-else".into()], now), 0, "never a turn someone else is behind (T6)");
+    assert_eq!(in_force(&[me.clone(), "someone-else".into()], now), 0, "never a turn someone else is behind");
     assert_eq!(in_force(&[me.clone()], now + acc::CHAT_GRANT_MS + 1), 0, "expired after 7 days on the host's clock");
     assert_eq!(w.host.svc.lock().unwrap().access_in_force(w.wid, w.chat, &ligus_core::flow::agent_key(Some(w.reviewer)), &[me.clone()], now).unwrap().len(), 0, "another agent never");
     // Guarded mode on, then off: the grant stays ended.
@@ -165,7 +165,7 @@ async fn a_dropped_grant_stays_dropped() {
     assert_eq!(svc.access_in_force(w.wid, w.chat, &key, &[me], ligus_core::flow::now_ms()).unwrap().len(), 0);
 }
 
-/// T2 / P-T3: a loop of requests yields at most one open card per turn; a
+/// A loop of requests yields at most one open card per turn; a
 /// "Not now" stands for the day; past the hourly cap nothing is posted.
 #[tokio::test]
 async fn repeated_requests_dont_wear_the_person_down() {
@@ -217,7 +217,7 @@ async fn repeated_requests_dont_wear_the_person_down() {
     turn.finish();
 }
 
-/// Refused before any card: the never-list (T1), what is already allowed,
+/// Refused before any card: the never-list, what is already allowed,
 /// what isn't grantable here (the shell, a path, a login that isn't on),
 /// a turn with no person behind it, a host that doesn't take grants, and
 /// the asks budget. Nothing is posted.
@@ -258,7 +258,7 @@ async fn refusals_post_nothing() {
     assert_eq!(asks(&w), 0);
 }
 
-/// D1.4: only a person's own device is theirs; a box that is its own
+/// Only a person's own device is theirs; a box that is its own
 /// member is nobody's, and someone else is never the owner here.
 #[test]
 fn only_a_persons_own_device_is_theirs() {

@@ -408,7 +408,7 @@ mod tests {
         assert!(g.contains("ligus_request_access") && g.contains("access card"), "the card is how an agent asks");
     }
 
-    /// P-T12: the guidance never coaches a secret out or the sandbox off:
+    /// The guidance never coaches a secret out or the sandbox off:
     /// every sentence that names a token, a key, an export or the sandbox
     /// being off is a prohibition.
     #[test]

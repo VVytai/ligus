@@ -1443,7 +1443,7 @@ pub(crate) mod tests {
         Shared { allow, public_only: Vec::new(), token: "t".into(), denials: Default::default(), routes: Vec::new(), github: None, granted }
     }
 
-    /// P-T5 (T4): a host granted on an access card reaches public addresses
+    /// A host granted on an access card reaches public addresses
     /// only, while a configured MCP host keeps its LAN allowance; IP
     /// literals and loopback names never join the live list.
     #[tokio::test]
@@ -1463,7 +1463,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// P-T10 (T14): a revoke closes the connection already open to that
+    /// A revoke closes the connection already open to that
     /// host, and the next `CONNECT` is refused.
     #[tokio::test]
     async fn a_revoke_closes_open_connections_and_refuses_the_next() {

@@ -121,7 +121,7 @@ fn the_grantee_allows_and_it_reads_as_a_grant() {
     assert!(!g.revoked);
 }
 
-/// P-T7 / T6: a teammate's answer to someone else's card is inert, even an
+/// A teammate's answer to someone else's card is inert, even an
 /// Owner's or the host's own person's.
 #[test]
 fn only_the_root_person_answers_an_access_card() {
@@ -135,7 +135,7 @@ fn only_the_root_person_answers_an_access_card() {
     assert!(st.uncounted.iter().all(|v| v.why == "not asked"), "{:?}", st.uncounted);
 }
 
-/// P-T9 / T8: an older device's answer (no `grantV`) never counts, nor one
+/// An older device's answer (no `grantV`) never counts, nor one
 /// over another digest (a card a box rewrote), nor one without the
 /// passkey a card needs.
 #[test]
@@ -168,7 +168,7 @@ fn older_tampered_and_presence_less_answers_are_inert() {
     assert_eq!(g.scope, GrantScope::Turn);
 }
 
-/// P-T4 / T3: a forged effect draws as a plain question on this build: one
+/// A forged effect draws as a plain question on this build: one
 /// naming a private address or a never-requestable site, one not from the
 /// turn's host, one put to someone other than its grantee, one with the
 /// agent's own labels.
@@ -239,7 +239,7 @@ fn only_the_grantor_revokes() {
     assert!(!st.is_open() && st.answer.is_some(), "the answer stands; the grant is revoked");
 }
 
-/// P-T1: the new fields change no verdict. Every access record (asks,
+/// The new fields change no verdict. Every access record (asks,
 /// answers, revokes, forged effects) is accepted, and accepted alike with
 /// the 0.6 fields stripped (what an older build reads), with the same
 /// `optionIndex` bound: three labels, so "this chat" (1) and "Not now" (2)

@@ -441,7 +441,7 @@ mod tests {
         assert_eq!(visible_detail("rm -rf /tmp/a\u{200B}b\nx"), "rm -rf /tmp/a\u{27E8}U+200B\u{27E9}b\nx", "hidden characters are shown, never dropped");
     }
 
-    /// T3: an access card's grant line is Ligus's, from the structured
+    /// An access card's grant line is Ligus's, from the structured
     /// effect (the site emphasized, the agent-found risk said), its labels
     /// Ligus's by index; the agent's reason stays apart, cleaned.
     #[test]

@@ -617,7 +617,7 @@ fn sandbox_allows_proxy_allowlisted_host() {
     assert_ne!(spec_run(&format!("http://localhost:{bport}/")), "ok");
 }
 
-/// P-T11 (the egress part): the turn's process keeps running while a person
+/// The turn's process keeps running while a person
 /// answers an access card; the host it was refused before is allowed on
 /// its next `CONNECT`, in the same sandboxed process, with no restart.
 #[test]

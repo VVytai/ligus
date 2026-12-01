@@ -585,7 +585,7 @@ mod tests {
         serde_json::from_str::<Value>(&r.text).ok().and_then(|v| v["status"].as_str().map(str::to_string)).unwrap_or_default()
     }
 
-    /// P-T2 (T1): what an injection would ask for is refused before any
+    /// What an injection would ask for is refused before any
     /// record is written: wildcards, IP literals, private names, the
     /// never-list, four items, an unknown kind, a field only the host sets.
     #[test]
@@ -636,7 +636,7 @@ mod tests {
         assert!(matches!(judge(&item(json!({"web": "fetch"})), &codex, true), Verdict::NotGrantable(_)));
     }
 
-    /// P-T8 (T7): someone else's machine with its policy off refuses before
+    /// Someone else's machine with its policy off refuses before
     /// posting; with it on, the request goes ahead (credential, shell and
     /// path items stay refused by `judge`).
     #[test]

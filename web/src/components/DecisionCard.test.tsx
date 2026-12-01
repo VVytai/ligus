@@ -249,7 +249,7 @@ describe("Access card", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  // P-T4 (T3): the grant line is Ligus's, from the effect, outside the
+  // The grant line is Ligus's, from the effect, outside the
   // agent's quote; the site is emphasized; the screen-reader order is
   // header, grant line, quote, buttons.
   it("draws Ligus's grant line apart from the agent's quoted reason", () => {
