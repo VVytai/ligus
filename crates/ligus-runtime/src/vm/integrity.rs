@@ -166,7 +166,10 @@ pub fn restore(s: &Snapshot) -> Vec<PathBuf> {
             }
             Entry::Link(t) => {
                 remove(p);
+                #[cfg(unix)]
                 let _ = std::os::unix::fs::symlink(t, p);
+                #[cfg(not(unix))]
+                let _ = t;
             }
         }
         fixed.push(p.clone());
@@ -189,7 +192,7 @@ pub fn restore(s: &Snapshot) -> Vec<PathBuf> {
     fixed
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

@@ -154,7 +154,7 @@ pinned build container, fixed timestamps), on Linux, with nothing arm64
 executed during the build:
 
 ```sh
-vm/image/build-in-docker.sh OUT ligus-vm-init ligus-aarch64-unknown-linux-musl
+VMM=ligus-vmm vm/image/build-in-docker.sh OUT ligus-vm-init ligus-aarch64-unknown-linux-musl
 vm/image/sign.sh OUT signing-key.pem
 ligus sandbox vm enable --from OUT     # still verified
 ```

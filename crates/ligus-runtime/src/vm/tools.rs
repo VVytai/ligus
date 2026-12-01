@@ -235,6 +235,7 @@ mod tests {
         assert!(verify_agy(bad_version.as_bytes(), &archive).is_err());
     }
 
+    #[cfg(unix)]
     #[test]
     fn add_from_file_checks_the_binary_and_links_it() {
         let d = std::env::temp_dir().join(format!("ligus-vm-tools-{}", std::process::id()));

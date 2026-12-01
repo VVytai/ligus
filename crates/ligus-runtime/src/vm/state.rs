@@ -135,7 +135,7 @@ pub fn forget(state_home: &Path) {
     let _ = std::fs::remove_dir_all(state_home);
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

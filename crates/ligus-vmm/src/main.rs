@@ -15,6 +15,7 @@ mod frame;
 #[allow(dead_code)]
 mod spec;
 
+#[cfg(unix)]
 mod control;
 #[cfg(target_os = "macos")]
 mod vz;
@@ -99,6 +100,13 @@ fn parse_run(args: &[String]) -> Result<PathBuf, String> {
     launch.ok_or_else(|| "run needs --launch <FILE>".to_string())
 }
 
+#[cfg(not(unix))]
+fn run(_path: PathBuf) -> i32 {
+    eprintln!("ligus-vmm: the Linux sandbox VM runs only on macOS");
+    125
+}
+
+#[cfg(unix)]
 fn read_launch(path: &std::path::Path) -> Result<spec::Launch, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("can't read the launch spec {}: {e}", path.display()))?;
     let _ = std::fs::remove_file(path);
@@ -118,6 +126,7 @@ fn read_launch(path: &std::path::Path) -> Result<spec::Launch, String> {
 
 /// What this process's stdin is: a terminal (with its size), `/dev/null`
 /// or anything else ("pipe"). The guest gives the program the same kind.
+#[cfg(unix)]
 fn stdin_mode() -> (&'static str, Option<(u16, u16)>) {
     unsafe {
         if libc::isatty(0) == 1 {
@@ -135,8 +144,10 @@ fn stdin_mode() -> (&'static str, Option<(u16, u16)>) {
 
 /// The terminal in raw mode while the guest's pseudo-terminal drives it
 /// (restored on drop).
+#[cfg(unix)]
 struct RawTerminal(libc::termios);
 
+#[cfg(unix)]
 impl RawTerminal {
     fn enable() -> Option<Self> {
         unsafe {
@@ -154,12 +165,14 @@ impl RawTerminal {
     }
 }
 
+#[cfg(unix)]
 impl Drop for RawTerminal {
     fn drop(&mut self) {
         unsafe { libc::tcsetattr(0, libc::TCSANOW, &self.0) };
     }
 }
 
+#[cfg(unix)]
 fn run(path: PathBuf) -> i32 {
     let launch = match read_launch(&path) {
         Ok(l) => l,
