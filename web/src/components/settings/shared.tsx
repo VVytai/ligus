@@ -26,3 +26,67 @@ export function InfoField({ label, info, children }: { label: string; info?: str
   );
 }
 
+/// A settings row: label and control on one line. `hint` (the explanation)
+/// sits behind an InfoTip beside the label; `note` is the rare short line that
+/// must stay visible (a security or privacy consequence).
+export function Row({
+  label,
+  hint,
+  note,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  note?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="ligus-listrow flex items-center justify-between gap-3 border-t px-1 first:border-t-0" style={{ borderColor: "var(--ligus-line)" }}>
+      <div>
+        <div className="flex items-center gap-1.5 text-[13px]">
+          <span>{label}</span>
+          {hint && <InfoTip label={label} text={hint} />}
+        </div>
+        {note && (
+          <div className="text-[11px]" style={{ color: "var(--ligus-ink-soft)" }}>
+            {note}
+          </div>
+        )}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export function NumberInput({
+  value,
+  onChange,
+  min,
+  max,
+  step = 1,
+  label,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  min: number;
+  max: number;
+  step?: number;
+  label: string;
+}) {
+  return (
+    <input
+      type="number"
+      aria-label={label}
+      className="w-28 rounded-xl border px-3 py-1.5 text-sm"
+      style={{ borderColor: "var(--ligus-line)", backgroundColor: "var(--ligus-mist)", color: "var(--ligus-ink)" }}
+      value={value}
+      min={min}
+      max={max}
+      step={step}
+      onChange={(e) => {
+        const v = Number(e.target.value);
+        if (Number.isFinite(v)) onChange(Math.min(max, Math.max(min, v)));
+      }}
+    />
+  );
+}

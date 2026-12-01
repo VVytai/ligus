@@ -261,6 +261,10 @@ function handle(cmd: string, args: Args): unknown {
       return fx.board;
     case "flow_home":
       return fx.home;
+    case "flow_ask_reviewers":
+      return 1;
+    case "flow_routed_replies":
+      return [];
     case "get_connection_settings":
       return fx.connection;
     case "get_agent_tool_settings":

@@ -81,6 +81,7 @@ import { AddAgentSheet } from "@/components/setup/AddAgentSheet";
 import { isSetupFlow } from "@/lib/setup";
 import type { SetupFlowId } from "@/lib/ipc";
 import { useCustomThemes } from "@/lib/customThemes";
+import { knownPane } from "@/lib/panes";
 import {
   applyActiveTheme,
   loadMode,
@@ -101,7 +102,6 @@ type UtilityPane =
   | "vaults"
   | "skills"
   | "workflows"
-  | "flow"
   | "memory"
   | "activity"
   | "context";
@@ -807,7 +807,7 @@ export function App() {
     else openUtilityPane(pane);
   };
 
-  // Cross-surface jumps (Flow board → chat, …): select the chat, then flash the
+  // Cross-surface jumps (Review → chat, …): select the chat, then flash the
   // message if one was named.
   useEffect(() => {
     const onOpen = (e: Event) => {
@@ -864,7 +864,7 @@ export function App() {
   }
 
   function openUtilityPane(pane: UtilityPane) {
-    setUtilityPane(pane);
+    setUtilityPane(knownPane(pane));
     setShowUtilityPane(true);
     // Asking for a pane leaves focus mode, so the pane actually shows.
     setFocusMode(false);

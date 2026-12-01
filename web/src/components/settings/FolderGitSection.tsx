@@ -1,3 +1,4 @@
+import { WorkspaceHomeSection } from "@/components/settings/WorkspaceHomeSection";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -57,6 +58,7 @@ export function FolderGitSection() {
   }
 
   return (
+    <>
     <Section title="Folder & Git">
       <div className="flex items-center gap-1.5">
         <label className="block text-sm text-ink-soft">Root path</label>
@@ -84,5 +86,7 @@ export function FolderGitSection() {
         </button>
       </div>
     </Section>
+    <WorkspaceHomeSection />
+    </>
   );
 }

@@ -64,6 +64,10 @@ export function rowActionTarget(id: string): RowActionTarget {
       return { kind: "boxUpgrade" };
     case "cleanup":
       return { kind: "cleanup" };
+    case "home":
+      // This device differs from the workspace home: Folder & Git shows both
+      // and lets an Admin publish this device's setup as home.
+      return { kind: "settings", tab: "folder-git" };
     default:
       // "push" is the phone's own switch: nothing to do here.
       return { kind: "none" };

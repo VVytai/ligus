@@ -3,59 +3,60 @@ import { useRowMenu } from "@/components/RowMenu";
 import { ErrorState, EmptyHint, InfoTip, Section, LoadingState } from "@/components/ui";
 import { REASON_LABEL, clearRouteStop, minutesLeft, pct, routingReport, type RoutingReport } from "@/lib/flow";
 import { toast, errMsg } from "@/components/Toast";
-import { Muted, Stat } from "@/components/flow/FlowPane";
 import { onWorkspaceSynced } from "@/lib/ipc";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 
-/// Routing report: in shadow mode, what the router *would* have picked for
-/// un-addressed messages; scores per agent and task class; and outcomes per
-/// arm (shadow vs routed) so the switch to live is an informed one.
-export function RoutingSection() {
+/// Small key/value tile for the experimental reports.
+export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
+  return (
+    <div className="px-1 py-1" data-tip={hint}>
+      <div className="text-[11px] font-semibold text-ink-soft">{label}</div>
+      <div className="mt-0.5 text-[15px] font-semibold tabular-nums">{value}</div>
+    </div>
+  );
+}
+
+export const Muted = ({ children }: { children: ReactNode }) => <p className="text-xs leading-[1.5] text-ink-soft">{children}</p>;
+
+/// The automatic-assignment report (experimental, a diagnostic): who it
+/// picked for messages that named nobody, the records it picks by, and
+/// agents paused after errors. Only shown while the experiment is on.
+export function RoutingReportSection() {
   const report = useQuery({ queryKey: ["flow-routing"], queryFn: () => routingReport(14) });
   useEffect(() => {
     let un: (() => void) | undefined;
     void onWorkspaceSynced(() => void report.refetch()).then((u) => (un = u));
     return () => un?.();
   }, [report]);
-  if (report.isError) return <ErrorState text="Couldn't load the routing report." onRetry={() => void report.refetch()} />;
+  if (report.isError) return <ErrorState text="Couldn't load the assignment report." onRetry={() => void report.refetch()} />;
   const r = report.data;
-  if (!r) return <LoadingState rows={2} label="Loading the routing report" />;
+  if (!r) return <LoadingState rows={2} label="Loading the assignment report" />;
   const clear = (route: string) =>
     clearRouteStop(route)
       .then(() => report.refetch())
-      .catch((e) => toast.error(`Couldn't clear the stop: ${errMsg(e)}`));
+      .catch((e) => toast.error(`Couldn't resume it: ${errMsg(e)}`));
   return <RoutingReportView report={r} onClearStop={clear} />;
 }
 
 export function RoutingReportView({ report: r, onClearStop }: { report: RoutingReport; onClearStop?: (route: string) => void }) {
-  const modeText =
-    r.mode === "shadow"
-      ? "Shadow mode: the router only logs its pick."
-      : r.mode === "live"
-        ? "Live: the router answers un-addressed messages."
-        : "Routing is off (Settings → Flow).";
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-1.5">
-        <Muted>{modeText}</Muted>
+        <Muted>Messages that name nobody are answered by the agent with the best record for that kind of work.</Muted>
         <InfoTip
-          label="routing modes"
-          text="Shadow: un-addressed messages still go to the primary and the router only logs its pick. Live: the router's pick answers them. @mentions always win."
+          label="automatic assignment"
+          text="Experimental. Each reply it picks says so in the chat. An @mention always wins. Like scout bees, a small share of picks goes to an agent other than the best known one, so a weaker agent can show it improved."
         />
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <Stat label="Decisions (14 d)" value={r.decisions} />
-        <Stat
-          label={r.mode === "live" ? "Routed off primary" : "Would route off primary"}
-          value={pct(r.offPrimaryShare)}
-          hint="Share of decisions whose pick was not the primary"
-        />
+        <Stat label="Picks (14 d)" value={r.decisions} />
+        <Stat label="Not the primary" value={pct(r.offPrimaryShare)} hint="Share of picks that went to an agent other than the primary" />
       </div>
 
       {r.stops.length > 0 && (
         <Section
-          title="In cool-down"
-          info="A severe failure (rate limit, exhausted plan window, provider outage, unreachable server) takes a route out of rotation at once."
+          title="Paused after errors"
+          info="After a rate limit, an exhausted plan window, a provider outage or an unreachable server, an agent isn't picked for a while. Resume one from its ⋯."
         >
           <ul className="ligus-rowlist text-xs">
             {r.stops.map((st) => (
@@ -66,29 +67,29 @@ export function RoutingReportView({ report: r, onClearStop }: { report: RoutingR
       )}
 
       <Section
-        title="Exploration"
-        info={`The exploration share in force averaged ${pct(r.exploration.meanEpsilon)}; it rises when the best known agent is weak, unproven or slipping.`}
+        title="Trying other agents"
+        info={`On average ${pct(r.exploration.meanEpsilon)} of picks tried another agent; more when the best known agent is weak, new or slipping.`}
       >
         <Muted>
-          {pct(r.exploration.share)} of decisions went to an agent other than the top scorer.
+          {pct(r.exploration.share)} of picks went to an agent other than the best known one.
           {r.exploration.exploredJudged > 0 &&
-            ` ${r.exploration.exploredWins} of ${r.exploration.exploredJudged} explored turns succeeded` +
-              (r.exploration.incumbentRate != null ? `, against ${pct(r.exploration.incumbentRate)} for the top scorer.` : ".")}
+            ` ${r.exploration.exploredWins} of ${r.exploration.exploredJudged} of those succeeded` +
+              (r.exploration.incumbentRate != null ? `, against ${pct(r.exploration.incumbentRate)} for the best known one.` : ".")}
         </Muted>
       </Section>
 
-      <Section title="Outcomes by arm">
+      <Section title="Results by setup">
         {r.arms.length === 0 ? (
-          <EmptyHint text="No tagged turns yet." />
+          <EmptyHint text="No results yet." />
         ) : (
-          <table className="w-full text-xs" aria-label="Outcomes by arm">
+          <table className="w-full text-xs" aria-label="Results by setup">
             <thead>
               <tr className="text-left text-ink-soft">
-                <th className="py-1 font-medium">Arm</th>
+                <th className="py-1 font-medium">Setup</th>
                 <th className="font-medium">Turns</th>
-                <th className="font-medium">Accepted</th>
+                <th className="font-medium">Approved</th>
                 <th className="font-medium">Rate</th>
-                <th className="font-medium">Turns/acc.</th>
+                <th className="font-medium">Turns each</th>
                 <th className="font-medium">Local</th>
               </tr>
             </thead>
@@ -109,20 +110,20 @@ export function RoutingReportView({ report: r, onClearStop }: { report: RoutingR
       </Section>
 
       <Section
-        title="Scores"
-        info="From measured outcomes only: approvals, revise loops, stage results, failed turns and test runs. Never an agent's own claims."
+        title="Records"
+        info="From measured results only: approvals, revisions, stage results, failed turns and test runs. Never an agent's own claims."
       >
         {r.scores.length === 0 ? (
           <EmptyHint text="No decided proposals yet." />
         ) : (
-          <table className="w-full text-xs" aria-label="Scores">
+          <table className="w-full text-xs" aria-label="Records">
             <thead>
               <tr className="text-left text-ink-soft">
-                <th className="py-1 font-medium">Class</th>
+                <th className="py-1 font-medium">Kind of work</th>
                 <th className="font-medium">Agent</th>
-                <th className="font-medium">Score</th>
+                <th className="font-medium">Record</th>
                 <th className="font-medium">Trend</th>
-                <th className="font-medium">n</th>
+                <th className="font-medium">Results</th>
               </tr>
             </thead>
             <tbody>
@@ -140,16 +141,16 @@ export function RoutingReportView({ report: r, onClearStop }: { report: RoutingR
         )}
       </Section>
 
-      <Section title="Recent decisions">
+      <Section title="Recent picks">
         {r.recent.length === 0 ? (
-          <EmptyHint text="No un-addressed messages routed yet." />
+          <EmptyHint text="Nothing picked yet." />
         ) : (
           <ul className="ligus-rowlist text-xs">
             {r.recent.slice(0, 20).map((d) => (
               <li key={`${d.sessionId}:${d.atMs}`} className="ligus-listrow px-1">
-                <span className="font-medium">{d.taskClass}</span> · {d.mode === "live" ? "sent to" : "would send to"}{" "}
+                <span className="font-medium">{d.taskClass}</span> · {d.mode === "live" ? "picked" : "would have picked"}{" "}
                 <span className="font-medium">{d.wouldPick}</span>
-                {d.wouldPick !== d.preferred && <> (top score: {d.preferred})</>}
+                {d.wouldPick !== d.preferred && <> (best record: {d.preferred})</>}
                 <span style={{ color: "var(--ligus-ink-soft)" }}> · {REASON_LABEL[d.reason]}</span>
               </li>
             ))}
@@ -167,7 +168,7 @@ function StopItem({
   st: { route: string; name: string; reason: string; untilMs: number };
   onClearStop?: (route: string) => void;
 }) {
-  const menu = useRowMenu(`Actions for stopped route ${st.name}`, onClearStop ? [{ label: "Clear", onSelect: () => onClearStop(st.route) }] : []);
+  const menu = useRowMenu(`Actions for paused ${st.name}`, onClearStop ? [{ label: "Resume", onSelect: () => onClearStop(st.route) }] : []);
   return (
     <li className="ligus-listrow flex items-center justify-between gap-2 px-1" {...menu.rowProps}>
       <span className="min-w-0 truncate">

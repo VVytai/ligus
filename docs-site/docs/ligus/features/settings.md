@@ -376,7 +376,7 @@ developer to copy and run on the agent's box. Detached agents run on
 - **Keyboard shortcuts** — **⌘/** (or "Keyboard shortcuts" in the
   palette) opens a sheet of every shortcut, grouped General, Chat, Panes,
   View and Code. It's built from the same list the keys use, so it is
-  always current. **⌘⌥1** to **⌘⌥0** open the ten panes, and **Esc** stops
+  always current. **⌘⌥1** to **⌘⌥9** open the nine panes, and **Esc** stops
   a running turn unless you're typing in a field with text in it (your
   draft is never touched). On Windows and Linux, ⌘ is Ctrl and ⌥ is Alt.
 - **Tooltips** — buttons and controls show a short themed tooltip on

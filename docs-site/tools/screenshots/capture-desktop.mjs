@@ -205,6 +205,28 @@ const VIEWS = {
   "settings-sync": [settings("Team sync"), "", { "settings-sync": settingsDialog }],
   "settings-sandbox": [settings("Sandbox"), "", { "settings-sandbox": settingsDialog }],
   workflows: [pane("Workflows"), "", { workflows: null }],
+  // Review: the backed-up line, unassigned work and workspace notes on top.
+  "review-pane": [pane("Review"), "", { "review-pane": [1100, 56, 1440, 876] }],
+  // A hand-off between two agents, as the chat shows it.
+  "chat-handoff": [
+    async (p) => {
+      await p.locator('.tt[data-message-id="m4"]').first().scrollIntoViewIfNeeded();
+    },
+    "",
+    { "chat-handoff": null },
+  ],
+  "settings-rules": [settings("Workspace rules"), "", { "settings-rules": settingsDialog }],
+  "settings-review": [settings("Review"), "", { "settings-review": settingsDialog }],
+  "settings-experimental": [
+    async (p) => {
+      await settings("Experimental")(p);
+      await p.waitForTimeout(300);
+      await p.getByRole("dialog").getByRole("switch", { name: "Automatic assignment" }).click();
+    },
+    "",
+    { "settings-experimental": settingsDialog },
+  ],
+  "settings-setup": [settings("Set up Ligus"), "", { "settings-setup": settingsDialog }],
   // The first run (Ligus 0.5): the first question, then You and Secure.
   "onboarding-first": [async () => {}, "&scenario=onboarding", { "onboarding-first": [476, 310, 964, 590] }],
   "onboarding-identity": [onboardingStep(1), "&scenario=onboarding", { "onboarding-identity": [476, 122, 964, 779] }],

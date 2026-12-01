@@ -4,13 +4,13 @@ import { EmptyHint, ErrorState, Section, SelectField, Switch, LoadingState } fro
 import { toast, errMsg } from "@/components/Toast";
 import { CAREER_LABEL, rosterReport, setAgentProfile, type Career, type RosterReport, type RosterRow } from "@/lib/flow";
 
-/// Careers and diversity: a new agent starts on low-risk work, graduates on
-/// its approval record, and is pulled back to review when the queue is long.
-/// A person can pin any stage. Also flags a roster that runs on one runtime.
-export function RosterSection() {
+/// Agents under automatic assignment (experimental, a diagnostic): a new
+/// agent gets low-risk work until it has a record, and the strongest one
+/// reviews first while the review queue is long. A person can pin either.
+export function RosterReportSection() {
   const q = useQuery({ queryKey: ["flow-roster"], queryFn: rosterReport });
-  if (q.isError) return <ErrorState text="Couldn't load the roster." onRetry={() => void q.refetch()} />;
-  if (!q.data) return <LoadingState rows={2} label="Loading the roster" />;
+  if (q.isError) return <ErrorState text="Couldn't load the agents." onRetry={() => void q.refetch()} />;
+  if (!q.data) return <LoadingState rows={2} label="Loading the agents" />;
   const save = (row: RosterRow, patch: { career?: Career | null; boardOptOut?: boolean }) => {
     if (!row.agentId) return;
     const career = patch.career !== undefined ? patch.career : (row.profile?.career ?? null);
@@ -31,20 +31,13 @@ export function RosterView({
   const d = report.diversity;
   return (
     <div className="space-y-4">
-      {/* A box only when it warns (a monoculture); otherwise a plain line. */}
-      <div
-        className={d.monoculture ? "rounded-xl border px-3 py-2 text-xs" : "px-1 text-xs"}
-        style={d.monoculture ? { borderColor: "var(--ligus-warn)", background: "var(--ligus-mist)" } : undefined}
-      >
-        <div className="font-semibold">
-          {d.agents} agent{d.agents === 1 ? "" : "s"} · {d.runtimes} runtime{d.runtimes === 1 ? "" : "s"} · {d.providers} provider
-          {d.providers === 1 ? "" : "s"}
-        </div>
-        <div>{d.advice}</div>
+      <div className="px-1 text-xs text-ink-soft">
+        {d.agents} agent{d.agents === 1 ? "" : "s"} · {d.runtimes} runtime{d.runtimes === 1 ? "" : "s"} · {d.providers} provider
+        {d.providers === 1 ? "" : "s"}
       </div>
       <Section
         title="Agents"
-        info="New agents start on probation (reviews, docs, tests) and graduate after 5 judged proposals with at least 60% approved. When the review queue is long, the strongest proposer is pulled back to review until it drains."
+        info="A new agent gets low-risk work (reviews, docs, tests) until it has 5 decided proposals with at least 60% approved. While the review queue is long, the strongest agent reviews first. Like bees that start inside the hive and forage later."
       >
         {report.agents.length === 0 ? (
           <EmptyHint text="No named agents yet." />
@@ -60,8 +53,8 @@ export function RosterView({
   );
 }
 
-/// One agent: name and career on one line; the career pin and the task-board
-/// switch open with the row.
+/// One agent: name and what work it gets on one line; the pin and the
+/// unassigned-work switch open with the row.
 function RosterItem({
   a,
   onChange,
@@ -88,19 +81,19 @@ function RosterItem({
           <SelectField
             value={a.profile?.career ?? "auto"}
             onChange={(v) => onChange(a, { career: v === "auto" ? null : (v as Career) })}
-            ariaLabel={`Career for ${a.name}`}
+            ariaLabel={`Work for ${a.name}`}
           >
             <option value="auto">Automatic</option>
-            <option value="probation">Pin: probation</option>
-            <option value="proposer">Pin: proposer</option>
-            <option value="reviewer">Pin: reviewer duty</option>
+            <option value="probation">Always: low-risk work only</option>
+            <option value="proposer">Always: any work</option>
+            <option value="reviewer">Always: reviewing first</option>
           </SelectField>
           <div className="flex items-center justify-between gap-2">
-            <span>Picks up task-board work</span>
+            <span>Picks up unassigned work</span>
             <Switch
               on={!(a.profile?.boardOptOut ?? false)}
               onChange={(v) => onChange(a, { boardOptOut: !v })}
-              label={`Task board for ${a.name}`}
+              label={`Unassigned work for ${a.name}`}
             />
           </div>
         </div>

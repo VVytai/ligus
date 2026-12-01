@@ -3071,7 +3071,9 @@ export const setupFlows = () => invoke<SetupFlowDef[]>("setup_flows");
 export const setupStatus = () => invoke<SetupStatus[]>("setup_status");
 
 // ── Set up Ligus: the checklist every surface shows (`ligus.setup.v1`) ──────
-export type SetupRowId = "you" | "passkey" | "device" | "devices" | "phone" | "box" | "agents" | "workspace" | "cleanup";
+/// "home" shows only when this device's relay or base branch differs from the
+/// workspace home an Admin published.
+export type SetupRowId = "you" | "passkey" | "device" | "devices" | "phone" | "box" | "agents" | "workspace" | "home" | "cleanup";
 /// done ✓, notSetUp ○ (grey: never chosen), attention • (amber). Never red.
 export type SetupRowState = "done" | "notSetUp" | "attention";
 export interface SetupRowAction {

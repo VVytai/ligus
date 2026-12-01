@@ -4,8 +4,9 @@ import { placeTurnAsks } from "@/lib/askPlacement";
 import { responderBadge } from "@/lib/responderBadge";
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { HandoffCardView } from "@/components/flow/HandoffCardView";
-import { handoffsByMessage, listHandoffs } from "@/lib/flow";
+import { HandoffLine } from "@/components/work/HandoffLine";
+import { NoteChatLine, notesByMessage, useWorkspaceNotes } from "@/components/work/WorkspaceNotes";
+import { handoffsByMessage, listHandoffs, routedReplies } from "@/lib/flow";
 import {
   exportChat,
   getAppSettings,
@@ -259,6 +260,20 @@ export function ChatView({
     placeholderData: (prev) => prev,
   });
   const handoffIndex = useMemo(() => handoffsByMessage(handoffs.data ?? []), [handoffs.data]);
+  // Working notes left in this chat, each as a quiet line after the message
+  // it followed.
+  const workspaceNotes = useWorkspaceNotes();
+  const noteIndex = useMemo(
+    () => notesByMessage(workspaceNotes, sessionId, chat.data?.messages ?? []),
+    [workspaceNotes, sessionId, chat.data?.messages],
+  );
+  // Replies the experimental automatic assignment picked: each says so.
+  const routed = useQuery({
+    queryKey: ["routed-replies", sessionId, chat.dataUpdatedAt],
+    queryFn: () => routedReplies(sessionId),
+    placeholderData: (prev) => prev,
+  });
+  const routedIds = useMemo(() => new Set((Array.isArray(routed.data) ? routed.data : []).map((r) => r.messageId)), [routed.data]);
   // Agents' decision cards sit in the transcript where the agent asked:
   // before the asking turn's reply once settled (the reply is posted when
   // the turn ends, after the answer), after it while still waiting, or
@@ -1337,7 +1352,13 @@ export function ChatView({
                   />
                   {m.role === "user" && m.route && <TurnRouteRow sessionId={sessionId} messageId={m.id} route={m.route} />}
                   {(m.role === "assistant" || m.role === "agent") && <ReplyOutcomeLine outcome={m.outcome} />}
-                  {handoffIndex.get(m.id)?.map((card) => <HandoffCardView key={card.id} card={card} />)}
+                  {routedIds.has(m.id) && (
+                    <div role="note" className="py-0.5 pl-11 text-xs text-ink-soft" data-testid="routed-reply">
+                      Picked automatically · you didn't name anyone
+                    </div>
+                  )}
+                  {handoffIndex.get(m.id)?.map((card) => <HandoffLine key={card.id} card={card} />)}
+                  {noteIndex.get(m.id)?.map((n) => <NoteChatLine key={n.id} mark={n} />)}
                   {turnAsks.after.map((a) => <DecisionCard key={a.askId} sessionId={sessionId} ask={a} />)}
                 </Fragment>
               );

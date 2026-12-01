@@ -16,7 +16,6 @@ export const PANE_DOCS = {
   vaults: "ligus/concepts/vaults/",
   skills: "ligus/addons/skills/",
   workflows: "ligus/features/workflows/",
-  flow: "ligus/features/flow/",
   memory: "ligus/features/memory/",
   context: "ligus/features/right-rail/",
   activity: "ligus/features/right-rail/",

@@ -123,12 +123,12 @@ describe("CommandPalette", () => {
     setup({ openPane, openSettingsTab });
     for (const p of PANES) expect(screen.getByText(`Open ${p.label}`)).toBeInTheDocument();
     for (const t of SETTINGS_TABS) expect(screen.getByText(`Settings: ${t.label}`)).toBeInTheDocument();
-    // ⌘⌥1–9 cover the first nine panes and ⌘⌥0 the tenth (Activity); no fake keys.
-    expect(PANES.length).toBe(10);
+    // ⌘⌥1–9 cover the nine panes; no fake keys.
+    expect(PANES.length).toBe(9);
     // Shown in the platform's own words (⌘⌥ on a Mac, Ctrl+Alt+ elsewhere).
     const { keyLabel } = await import("@/lib/shortcuts");
     expect(screen.getByText(`Pane · ${keyLabel("⌘⌥9")}`)).toBeInTheDocument();
-    expect(screen.getByText(`Pane · ${keyLabel("⌘⌥0")}`)).toBeInTheDocument();
+    expect(screen.queryByText(`Pane · ${keyLabel("⌘⌥0")}`)).not.toBeInTheDocument();
     expect(screen.queryByText(`Pane · ${keyLabel("⌘⌥10")}`)).not.toBeInTheDocument();
     const last = PANES[PANES.length - 1];
     await userEvent.setup().click(screen.getByText(`Open ${last.label}`));

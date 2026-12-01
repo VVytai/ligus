@@ -10,7 +10,6 @@ import {
   IconUsers,
   IconWrench,
 } from "@/lib/icons";
-import { IconComb } from "@/components/flow/icon";
 
 /// The utility-pane identities — ONE ordered source of truth shared by the
 /// right-pane icon rail AND the sidebar's Workspace nav rows, so the two can
@@ -25,7 +24,6 @@ export type UtilityPane =
   | "skills"
   | "vaults"
   | "workflows"
-  | "flow"
   | "memory"
   | "activity";
 
@@ -44,7 +42,13 @@ export const PANES: PaneDef[] = [
   { id: "skills", label: "Skills", icon: (s) => <IconSparkle size={s} /> },
   { id: "vaults", label: "Vaults", icon: (s) => <IconBook size={s} /> },
   { id: "workflows", label: "Workflows", icon: (s) => <IconFlow size={s} /> },
-  { id: "flow", label: "Flow", icon: (s) => <IconComb size={s} /> },
   { id: "memory", label: "Memory", icon: (s) => <IconFile size={s} /> },
   { id: "activity", label: "Activity", icon: (s) => <IconActivity size={s} /> },
 ];
+
+/// A pane id from anywhere (an older build's link, a saved choice) to one
+/// that exists: the old Flow pane's parts live in Review now.
+export function knownPane(id: string): UtilityPane {
+  if (id === "flow") return "review";
+  return PANES.some((p) => p.id === id) ? (id as UtilityPane) : "tools";
+}
