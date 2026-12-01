@@ -28,14 +28,14 @@ unmaintained = "workspace"
 #
 # RUSTSEC-2026-0620 (curve25519-dalek AVX-512 backend miscomputes scalar
 # multiplication): curve25519-dalek 5.x is on 5.1.0, which is fixed. The 4.1.3
-# copy (reached only via ssh-key 0.6 -> ed25519-dalek 2 for SSHSIG verification,
-# and snow 0.10 for the box tunnel's Noise session) can select the AVX-512
+# copy (reached only via ssh-key 0.6 -> ed25519-dalek 2 for SSHSIG
+# verification) can select the AVX-512
 # backend only when compiled with a nightly toolchain; every Ligus build, CI
 # and release, uses stable, where 4.x never picks it. There is no fixed 4.x;
-# drop this when ssh-key 0.7 and a snow on curve25519-dalek 5 ship. Review by
+# drop this when ssh-key 0.7 ships. Review by
 # 2027-02-15; never build Ligus with nightly while this is here.
 ignore = [
-    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 5.x is fixed (5.1.0); 4.1.3 (ssh-key 0.6, snow 0.10) only picks the AVX-512 backend on nightly, and Ligus builds on stable; review by 2027-02-15" },
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 5.x is fixed (5.1.0); 4.1.3 (ssh-key 0.6) only picks the AVX-512 backend on nightly, and Ligus builds on stable; review by 2027-02-15" },
     { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 only via ssh-key 0.6 SSHSIG verification (public inputs); fixed in ssh-key 0.7 (rc only); review by 2027-02-15" },
 ]
 
