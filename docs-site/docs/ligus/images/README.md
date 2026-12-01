@@ -7,6 +7,9 @@ them. They were captured from **Ligus v0.5.0** and **lt v0.5.0**; the phone shot
 
 [`CAPTURE_GUIDE.md`](CAPTURE_GUIDE.md) says how to recapture them.
 
+The short walkthrough videos in `clips/` come from the same demo data;
+`docs-site/tools/record/record.sh` re-records them (see its README).
+
 ## Naming
 
 One file per view and appearance, Pollen palette:

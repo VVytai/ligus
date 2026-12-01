@@ -26,6 +26,8 @@ docs-site/
   docs/version.json   the desktop app's update manifest
   tools/page-map.tsv  every page of the older sites and where it lives now
   tools/redirects.py  generates and checks the redirects
+  tools/screenshots/  captures the desktop screenshots
+  tools/record/       records the walkthrough clips (one command: record.sh)
 ```
 
 ## Which section a page belongs in

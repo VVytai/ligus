@@ -122,6 +122,20 @@ shows "Linking work-laptop didn't finish. Nothing was added." Start again from
 the computer. With no approval mailbox on the relay it exits 3: use the paste
 path below.
 
+<figure class="ligus-clip">
+<video class="ligus-clip-light" autoplay loop muted playsinline preload="metadata" poster="../../images/clips/devices-light.webp" aria-label="A new computer asks to be one of your devices: you check it shows the same code, choose Codes match, and once it confirms it is yours (demo data)">
+<source src="../../images/clips/devices-light.webm" type="video/webm">
+<source src="../../images/clips/devices-light.mp4" type="video/mp4">
+<img src="../../images/clips/devices-light.webp" alt="A new computer asks to be one of your devices: you check it shows the same code, choose Codes match, and once it confirms it is yours (demo data)">
+</video>
+<video class="ligus-clip-dark" autoplay loop muted playsinline preload="metadata" poster="../../images/clips/devices-dark.webp" aria-label="A new computer asks to be one of your devices: you check it shows the same code, choose Codes match, and once it confirms it is yours (demo data)">
+<source src="../../images/clips/devices-dark.webm" type="video/webm">
+<source src="../../images/clips/devices-dark.mp4" type="video/mp4">
+<img src="../../images/clips/devices-dark.webp" alt="A new computer asks to be one of your devices: you check it shows the same code, choose Codes match, and once it confirms it is yours (demo data)">
+</video>
+<figcaption>A new computer asks to be one of your devices: you check it shows the same code, choose Codes match, and once it confirms it is yours. (Demo data.)</figcaption>
+</figure>
+
 ### From a second desktop {#desktop}
 
 A second desktop app links itself in its first run. Answer **Is this your

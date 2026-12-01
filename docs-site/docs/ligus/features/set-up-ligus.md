@@ -46,6 +46,20 @@ The rows come from what this device already knows: the workspace's log, this
 device's own store and the beats the hosts send. Building them uses no network,
 so the checklist opens instantly and works offline.
 
+<figure class="ligus-clip">
+<video class="ligus-clip-light" autoplay loop muted playsinline preload="metadata" poster="../../images/clips/setup-light.webp" aria-label="Settings, Set up Ligus: what is set up and what still needs you; Review on the My devices row opens your devices (demo data)">
+<source src="../../images/clips/setup-light.webm" type="video/webm">
+<source src="../../images/clips/setup-light.mp4" type="video/mp4">
+<img src="../../images/clips/setup-light.webp" alt="Settings, Set up Ligus: what is set up and what still needs you; Review on the My devices row opens your devices (demo data)">
+</video>
+<video class="ligus-clip-dark" autoplay loop muted playsinline preload="metadata" poster="../../images/clips/setup-dark.webp" aria-label="Settings, Set up Ligus: what is set up and what still needs you; Review on the My devices row opens your devices (demo data)">
+<source src="../../images/clips/setup-dark.webm" type="video/webm">
+<source src="../../images/clips/setup-dark.mp4" type="video/mp4">
+<img src="../../images/clips/setup-dark.webp" alt="Settings, Set up Ligus: what is set up and what still needs you; Review on the My devices row opens your devices (demo data)">
+</video>
+<figcaption>Settings, Set up Ligus: what is set up and what still needs you; Review on the My devices row opens your devices. (Demo data.)</figcaption>
+</figure>
+
 ## Clean up
 
 Clean up gathers what an older workspace collects over time:

@@ -6,6 +6,20 @@ card**. Its turn pauses until the card is settled or its time runs out.
 Agents ask with `ligus_ask_person` or `ligus_ask_room` (see
 [Ligus tools for agents](../addons/ligus-mcp.md#asks)).
 
+<figure class="ligus-clip">
+<video class="ligus-clip-light" autoplay loop muted playsinline preload="metadata" poster="../../images/clips/chat-light.webp" aria-label="You ask in a chat; the agent reads a file and runs the tests, streams its reply, asks a question on a card, and finishes once you answer (demo data)">
+<source src="../../images/clips/chat-light.webm" type="video/webm">
+<source src="../../images/clips/chat-light.mp4" type="video/mp4">
+<img src="../../images/clips/chat-light.webp" alt="You ask in a chat; the agent reads a file and runs the tests, streams its reply, asks a question on a card, and finishes once you answer (demo data)">
+</video>
+<video class="ligus-clip-dark" autoplay loop muted playsinline preload="metadata" poster="../../images/clips/chat-dark.webp" aria-label="You ask in a chat; the agent reads a file and runs the tests, streams its reply, asks a question on a card, and finishes once you answer (demo data)">
+<source src="../../images/clips/chat-dark.webm" type="video/webm">
+<source src="../../images/clips/chat-dark.mp4" type="video/mp4">
+<img src="../../images/clips/chat-dark.webp" alt="You ask in a chat; the agent reads a file and runs the tests, streams its reply, asks a question on a card, and finishes once you answer (demo data)">
+</video>
+<figcaption>You ask in a chat; the agent reads a file and runs the tests, streams its reply, asks a question on a card, and finishes once you answer. (Demo data.)</figcaption>
+</figure>
+
 ## The card
 
 ```

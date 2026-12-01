@@ -77,6 +77,8 @@ extra_css:
 
 extra_javascript:
   - https://unpkg.com/mermaid@10/dist/mermaid.min.js
+  # Walkthrough clips: honour reduced motion, play only the shown scheme's.
+  - javascripts/clips.js
 
 validation:
   # Links between the two sections are relative and must resolve; anchors

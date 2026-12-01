@@ -249,6 +249,20 @@ the model for this chat. The line under the chat title shows it
 with the model it actually ran with. Use the arrow keys to move, Enter to
 pick, and Escape or **←** to go back to the runtimes.
 
+<figure class="ligus-clip">
+<video class="ligus-clip-light" autoplay loop muted playsinline preload="metadata" poster="../../images/clips/models-light.webp" aria-label="Settings, Models & runtimes lists your providers, subscription CLIs and runtimes; in a chat, the route pill under the message box switches what answers (demo data)">
+<source src="../../images/clips/models-light.webm" type="video/webm">
+<source src="../../images/clips/models-light.mp4" type="video/mp4">
+<img src="../../images/clips/models-light.webp" alt="Settings, Models & runtimes lists your providers, subscription CLIs and runtimes; in a chat, the route pill under the message box switches what answers (demo data)">
+</video>
+<video class="ligus-clip-dark" autoplay loop muted playsinline preload="metadata" poster="../../images/clips/models-dark.webp" aria-label="Settings, Models & runtimes lists your providers, subscription CLIs and runtimes; in a chat, the route pill under the message box switches what answers (demo data)">
+<source src="../../images/clips/models-dark.webm" type="video/webm">
+<source src="../../images/clips/models-dark.mp4" type="video/mp4">
+<img src="../../images/clips/models-dark.webp" alt="Settings, Models & runtimes lists your providers, subscription CLIs and runtimes; in a chat, the route pill under the message box switches what answers (demo data)">
+</video>
+<figcaption>Settings, Models & runtimes lists your providers, subscription CLIs and runtimes; in a chat, the route pill under the message box switches what answers. (Demo data.)</figcaption>
+</figure>
+
 The choice is kept on this computer only, per chat and per runtime, and is
 never synced:
 

@@ -4,6 +4,20 @@ After onboarding, Ligus opens to an empty workspace. Click the `+` next
 to **Chats** in the sidebar to start a new chat.
 
 <!-- Screenshot pending (Empty chat ready for input): images/first-chat-empty.png. See images/CAPTURE_GUIDE.md; restore the image line once it is captured. -->
+<figure class="ligus-clip">
+<video class="ligus-clip-light" autoplay loop muted playsinline preload="metadata" poster="../../images/clips/chat-light.webp" aria-label="You ask in a chat; the agent reads a file and runs the tests, streams its reply, asks a question on a card, and finishes once you answer (demo data)">
+<source src="../../images/clips/chat-light.webm" type="video/webm">
+<source src="../../images/clips/chat-light.mp4" type="video/mp4">
+<img src="../../images/clips/chat-light.webp" alt="You ask in a chat; the agent reads a file and runs the tests, streams its reply, asks a question on a card, and finishes once you answer (demo data)">
+</video>
+<video class="ligus-clip-dark" autoplay loop muted playsinline preload="metadata" poster="../../images/clips/chat-dark.webp" aria-label="You ask in a chat; the agent reads a file and runs the tests, streams its reply, asks a question on a card, and finishes once you answer (demo data)">
+<source src="../../images/clips/chat-dark.webm" type="video/webm">
+<source src="../../images/clips/chat-dark.mp4" type="video/mp4">
+<img src="../../images/clips/chat-dark.webp" alt="You ask in a chat; the agent reads a file and runs the tests, streams its reply, asks a question on a card, and finishes once you answer (demo data)">
+</video>
+<figcaption>You ask in a chat; the agent reads a file and runs the tests, streams its reply, asks a question on a card, and finishes once you answer. (Demo data.)</figcaption>
+</figure>
+
 ## Type a message
 
 The composer is at the bottom. A few affordances worth knowing:
@@ -74,3 +88,17 @@ shows its approvals (`n/m`), and you can approve or reject it. An
 approved proposal only takes effect once quorum is met and a human hits
 **Implement** — nothing is applied to the workspace behind your back.
 After it runs, the proposal is marked **Implemented**.
+
+<figure class="ligus-clip">
+<video class="ligus-clip-light" autoplay loop muted playsinline preload="metadata" poster="../../images/clips/review-light.webp" aria-label="In Review, open an agent's proposal, read its full diff and approve it: with your vote it meets its two approvals, and Implement applies it (demo data)">
+<source src="../../images/clips/review-light.webm" type="video/webm">
+<source src="../../images/clips/review-light.mp4" type="video/mp4">
+<img src="../../images/clips/review-light.webp" alt="In Review, open an agent's proposal, read its full diff and approve it: with your vote it meets its two approvals, and Implement applies it (demo data)">
+</video>
+<video class="ligus-clip-dark" autoplay loop muted playsinline preload="metadata" poster="../../images/clips/review-dark.webp" aria-label="In Review, open an agent's proposal, read its full diff and approve it: with your vote it meets its two approvals, and Implement applies it (demo data)">
+<source src="../../images/clips/review-dark.webm" type="video/webm">
+<source src="../../images/clips/review-dark.mp4" type="video/mp4">
+<img src="../../images/clips/review-dark.webp" alt="In Review, open an agent's proposal, read its full diff and approve it: with your vote it meets its two approvals, and Implement applies it (demo data)">
+</video>
+<figcaption>In Review, open an agent's proposal, read its full diff and approve it: with your vote it meets its two approvals, and Implement applies it. (Demo data.)</figcaption>
+</figure>

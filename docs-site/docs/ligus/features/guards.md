@@ -14,6 +14,20 @@ reason; every member then sees a banner at the top of the window until it is
 switched off. When a chat's lockdown needs that banner, dearth mode shows in
 the status bar instead: the window never stacks more than one banner.
 
+<figure class="ligus-clip">
+<video class="ligus-clip-light" autoplay loop muted playsinline preload="metadata" poster="../../images/clips/guards-light.webp" aria-label="An Admin switches dearth mode on with a reason: new members and devices then need two approvals, agents reach only allowed servers, and everyone sees a banner (demo data)">
+<source src="../../images/clips/guards-light.webm" type="video/webm">
+<source src="../../images/clips/guards-light.mp4" type="video/mp4">
+<img src="../../images/clips/guards-light.webp" alt="An Admin switches dearth mode on with a reason: new members and devices then need two approvals, agents reach only allowed servers, and everyone sees a banner (demo data)">
+</video>
+<video class="ligus-clip-dark" autoplay loop muted playsinline preload="metadata" poster="../../images/clips/guards-dark.webp" aria-label="An Admin switches dearth mode on with a reason: new members and devices then need two approvals, agents reach only allowed servers, and everyone sees a banner (demo data)">
+<source src="../../images/clips/guards-dark.webm" type="video/webm">
+<source src="../../images/clips/guards-dark.mp4" type="video/mp4">
+<img src="../../images/clips/guards-dark.webp" alt="An Admin switches dearth mode on with a reason: new members and devices then need two approvals, agents reach only allowed servers, and everyone sees a banner (demo data)">
+</video>
+<figcaption>An Admin switches dearth mode on with a reason: new members and devices then need two approvals, agents reach only allowed servers, and everyone sees a banner. (Demo data.)</figcaption>
+</figure>
+
 While it is on:
 
 - **New members need two Admins.** Joining with an invite on your own is

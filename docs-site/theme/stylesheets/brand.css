@@ -30,3 +30,21 @@
 .md-typeset h1:has(.hero-lockup) .headerlink {
   display: none;
 }
+
+/* Walkthrough clips (docs-site/tools/record): one video per colour scheme,
+   the other hidden, framed like the screenshots. */
+.md-typeset figure.ligus-clip {
+  margin: 1.2em 0;
+}
+.md-typeset .ligus-clip video {
+  display: block;
+  width: 100%;
+  max-width: 800px;
+  height: auto;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 6px;
+}
+[data-md-color-scheme="default"] .ligus-clip-dark,
+[data-md-color-scheme="slate"] .ligus-clip-light {
+  display: none !important;
+}

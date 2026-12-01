@@ -16,8 +16,8 @@ Ligus is short for *ligustica*, the Italian honeybee.
 </div>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/desktop-overview-dark.png">
-  <img src="assets/readme/desktop-overview-light.png" alt="The Ligus desktop app: a chat where agents hand work to each other, and the Review pane with a proposal, its diff and one of two approvals (demo data)" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/clip-chat-dark.gif">
+  <img src="assets/readme/clip-chat-light.gif" alt="The Ligus desktop app, animated: you ask in a chat to skip inspections below 15 °C; the agent reads a file and runs the tests, streams its reply, asks on a card whether the floor should cover swarm checks too, and finishes once you choose Swarm checks too (demo data)" width="100%">
 </picture>
 
 ```sh
@@ -86,6 +86,11 @@ service you have to trust: a workspace with no relay puts nothing on the wire.
   host was offline. Each host lists what it can run and how ready it is.
 - **Skills, vaults, MCP and memory**, scoped per agent or workspace-wide. MCP
   servers stay inert until you enable them.
+
+<p>
+  <img src="assets/readme/clip-review-light.gif" alt="Review, animated: open an agent's proposal, read its full diff and approve it; with that vote it meets its two approvals and Implement appears (demo data)" width="49%">
+  <img src="assets/readme/clip-devices-light.gif" alt="Adding a computer, animated: the Inbox shows a computer asking to be your device, both screens show the code K7Q4 M9X2, you choose Codes match and it becomes one of your devices (demo data)" width="49%">
+</p>
 
 ## Install
 

@@ -189,6 +189,20 @@ interrupted (say, by an app restart); finished stages keep their outputs.
 Gate approvals also reach your phone as a push notification when a
 `ligus serve` host is set up ([Ligus on your phone](phone-app.md)).
 
+<figure class="ligus-clip">
+<video class="ligus-clip-light" autoplay loop muted playsinline preload="metadata" poster="../../images/clips/workflows-light.webp" aria-label="Run a workflow: its agent stages run one after another, then its sign-off gate waits; approve it and the run succeeds (demo data)">
+<source src="../../images/clips/workflows-light.webm" type="video/webm">
+<source src="../../images/clips/workflows-light.mp4" type="video/mp4">
+<img src="../../images/clips/workflows-light.webp" alt="Run a workflow: its agent stages run one after another, then its sign-off gate waits; approve it and the run succeeds (demo data)">
+</video>
+<video class="ligus-clip-dark" autoplay loop muted playsinline preload="metadata" poster="../../images/clips/workflows-dark.webp" aria-label="Run a workflow: its agent stages run one after another, then its sign-off gate waits; approve it and the run succeeds (demo data)">
+<source src="../../images/clips/workflows-dark.webm" type="video/webm">
+<source src="../../images/clips/workflows-dark.mp4" type="video/mp4">
+<img src="../../images/clips/workflows-dark.webp" alt="Run a workflow: its agent stages run one after another, then its sign-off gate waits; approve it and the run succeeds (demo data)">
+</video>
+<figcaption>Run a workflow: its agent stages run one after another, then its sign-off gate waits; approve it and the run succeeds. (Demo data.)</figcaption>
+</figure>
+
 ### Which device drives a run
 
 Exactly one device drives a run at a time, and it holds the run's
