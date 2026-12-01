@@ -4,6 +4,7 @@
 
 pub mod account_keys;
 pub mod admission;
+pub mod approval;
 pub mod agent;
 pub mod agent_run;
 pub mod attachment;

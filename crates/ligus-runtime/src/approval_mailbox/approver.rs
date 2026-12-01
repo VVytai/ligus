@@ -6,15 +6,16 @@ use std::path::{Path, PathBuf};
 
 use ligus_core::crypto::SigAlg;
 use ligus_core::e2ee::KeyAgreementKeypair;
-use ligus_core::match_code::{self as mc, hex, MailboxKeys, MatchKind, Transcript};
+use ligus_core::match_code::{self as mc, hex, MailboxKeys, MatchKind};
 use uuid::Uuid;
 
 use super::client::{MailboxAuth, MailboxClient, MailboxError};
+use ligus_core::approval::approver as core;
 use super::envelope::{
-    grant_digest, open_blob, seal_blob, sign_message, verify_abort, verify_ack, verify_claim, verify_reveal, OfferBody, AbortBody, AbortReason, ApproverPerson,
-    ClaimBody, MsgError, MsgType, OpenBody, Outcome, ResultBody, Signer, Verified, VerifiedRequest,
+    grant_digest, open_blob, seal_blob, sign_message, verify_abort, verify_ack, verify_claim, OfferBody, AbortReason, ApproverPerson,
+    MsgError, MsgType, Outcome, ResultBody, Signer, Verified, VerifiedRequest,
 };
-use super::{b64, hex_fixed, rand_bytes, MatchCode};
+use super::{hex_fixed, rand_bytes, MatchCode};
 
 /// The approver's seen-set in a data dir.
 pub const SEEN_FILE: &str = "approval-seen.json";
@@ -369,7 +370,7 @@ pub async fn end_request(client: &MailboxClient, epoch: &EpochKey, request: &Ver
 }
 
 async fn post_abort(client: &MailboxClient, keys: &MailboxKeys, request: &VerifiedRequest, signer: &Signer, reason: AbortReason) -> Result<(), ApproverError> {
-    let msg = sign_message(MsgType::Abort, &AbortBody { rid: request.rid_hex(), reason }, signer);
+    let msg = core::abort_message(request, signer, reason);
     let auth = MailboxAuth::Member(keys);
     let members = seal_to(&keys.seal().public_key_bytes(), &msg)?;
     client.post_msg(auth, &request.mailbox, &request.rid, &members, "members").await?;
@@ -433,7 +434,7 @@ impl ApproverSession {
         if seen.contains(&request.mailbox, &request.rid, now) {
             return Err(ApproverError::ReusedRid);
         }
-        if now.saturating_sub(request.created_at) > mc::REQUEST_TTL_MS || request.created_at > now.saturating_add(super::CLOCK_SKEW_MS) {
+        if !core::request_fresh(request, now) {
             return Err(ApproverError::RequestExpired);
         }
         let keys = MailboxKeys::derive(&epoch.key);
@@ -445,25 +446,9 @@ impl ApproverSession {
         let ka = KeyAgreementKeypair::generate().map_err(|e| ApproverError::Io(e.to_string()))?;
         let n_a: [u8; 32] = rand_bytes();
         let auth = MailboxAuth::Member(&keys);
-        let claim = sign_message(
-            MsgType::Claim,
-            &ClaimBody { rid: request.rid_hex(), approver_device_id, approver_name: me.device_name.clone(), at: now },
-            &me.signer,
-        );
+        let claim = core::claim_message(request, &me.signer, &me.device_name, now);
         client.post_msg(auth, &request.mailbox, &request.rid, &seal_to(&keys.seal().public_key_bytes(), &claim)?, "members").await?;
-        let open = sign_message(
-            MsgType::Open,
-            &OpenBody {
-                rid: request.rid_hex(),
-                approver_device_id,
-                approver_sig_key: b64::enc(&me.signer.public_key()),
-                approver_ka: b64::enc(&ka.public_key_bytes()),
-                approver_person: me.person.clone(),
-                n_a: b64::enc(&n_a),
-                at: now,
-            },
-            &me.signer,
-        );
+        let open = core::open_message(request, &me.signer, &ka.public_key_bytes(), &me.person, &n_a, now);
         client.post_msg(auth, &request.mailbox, &request.rid, &seal_to(&request.requester_ka, &open)?, "requester").await?;
         Ok(Self {
             client,
@@ -517,44 +502,26 @@ impl ApproverSession {
             self.cursor = self.cursor.max(m.seq);
             let plain = open_blob(&self.ka, &m.blob).or_else(|| open_blob(&seal, &m.blob));
             let Some(v) = plain.and_then(|p| Verified::parse(&p).ok()) else { continue };
-            match v.t {
-                MsgType::Reveal => {
-                    let Ok(n_r) = verify_reveal(&v, &self.request.rid, self.request.signer_alg, &self.request.signer_key) else { continue };
-                    if mc::commit(&self.request.rid, &n_r) != self.request.commit {
-                        self.ended = true;
-                        post_abort(&self.client, &self.keys, &self.request, &self.signer, AbortReason::Mismatch).await?;
-                        return Err(ApproverError::RevealMismatch);
-                    }
-                    let code = MatchCode::new(mc::code40(&self.transcript(), &n_r), self.code_expires_at());
+            let ka = self.ka.public_key_bytes();
+            match core::read_message(&v, &self.request, self.approver_device_id, &self.signer.public_key(), &ka, &self.n_a) {
+                core::ApproverRead::Code(code40) => {
+                    let code = core::code_after_open(code40, self.opened_at);
                     self.code = Some(code.clone());
                     return Ok(Some(code));
                 }
-                MsgType::Abort => {
-                    if let Ok(reason) = verify_abort(&v, &self.request.rid) {
-                        self.ended = true;
-                        return Err(ApproverError::Aborted(reason));
-                    }
+                core::ApproverRead::RevealMismatch => {
+                    self.ended = true;
+                    post_abort(&self.client, &self.keys, &self.request, &self.signer, AbortReason::Mismatch).await?;
+                    return Err(ApproverError::RevealMismatch);
                 }
-                _ => {}
+                core::ApproverRead::Aborted(reason) => {
+                    self.ended = true;
+                    return Err(ApproverError::Aborted(reason));
+                }
+                core::ApproverRead::Other => {}
             }
         }
         Ok(None)
-    }
-
-    fn transcript(&self) -> [u8; 32] {
-        Transcript {
-            kind: self.request.kind,
-            mailbox: &self.request.mailbox,
-            rid: &self.request.rid,
-            request_code: self.request.code.as_bytes(),
-            requester_ka: &self.request.requester_ka,
-            commit: &self.request.commit,
-            approver_device_id: self.approver_device_id,
-            approver_sig_key: &self.signer.public_key(),
-            approver_ka: &self.ka.public_key_bytes(),
-            n_a: &self.n_a,
-        }
-        .digest()
     }
 
     async fn post_result(&mut self, outcome: Outcome, grant: Option<&str>) -> Result<(), ApproverError> {

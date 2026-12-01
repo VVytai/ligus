@@ -61,7 +61,7 @@ pub use approver::{
 pub use client::{current_address, ListedRequest, MailboxAuth, MailboxClient, MailboxError, MailboxMsg, PutAck, MAX_MSG_BLOB, MAX_REQUEST_BLOB, MAX_WAIT_SECS};
 pub use envelope::{
     hint, open_blob, seal_blob, AbortBody, AckBody, OfferBody, AbortReason, ApproverPerson, ClaimBody, MsgError, MsgType, OpenBody, Outcome, RequestBody, RequestSubject,
-    ResultBody, RevealBody, Signer, Verified, VerifiedOpen, VerifiedRequest, CLOCK_SKEW_MS, MAX_HINT_CHARS,
+    ResultBody, RevealBody, Signer, ExternalSigner, Verified, VerifiedOpen, VerifiedRequest, CLOCK_SKEW_MS, MAX_HINT_CHARS,
 };
 pub use link_code::{relay_forgot, resolve as resolve_link_code, CodeState, LinkCodeOffer, LINK_CODE_TTL_SECS};
 pub use more::{MoreGrant, MoreGrantCheck, MoreOffer, MAX_MORE};
@@ -76,38 +76,7 @@ pub use requester::{
     RequestSpec, DEAD_FILE, DEAD_LIMIT, DEAD_WINDOW_MS, PENDING_FILE,
 };
 
-/// A code both screens show, with when it stops being valid.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MatchCode {
-    /// The 40-bit value.
-    pub code40: u64,
-    /// `K7Q4 M9X2`.
-    pub shown: String,
-    /// `K7Q4M9X2` (what `--code` takes).
-    pub compact: String,
-    /// What a screen reader reads (`K, 7, Q, 4. M, 9, X, 2.`).
-    pub spelled: String,
-    /// Unix ms after which neither side shows or accepts it.
-    pub expires_at: i64,
-}
-
-impl MatchCode {
-    pub(crate) fn new(code40: u64, expires_at: i64) -> Self {
-        use ligus_core::match_code as mc;
-        Self { code40, shown: mc::encode(code40), compact: mc::encode_compact(code40), spelled: mc::spell(code40), expires_at }
-    }
-
-    /// Whether the code has expired at `now_ms`.
-    pub fn expired(&self, now_ms: i64) -> bool {
-        now_ms > self.expires_at
-    }
-
-    /// Whether `typed` (a person's input: case, spaces, I/L/O are lenient)
-    /// is this code.
-    pub fn matches_typed(&self, typed: &str) -> bool {
-        ligus_core::match_code::decode(typed) == Some(self.code40)
-    }
-}
+pub use ligus_core::approval::MatchCode;
 
 /// The clock every piece reads: unix ms. Tests inject their own.
 pub type Clock = std::sync::Arc<dyn Fn() -> i64 + Send + Sync>;
@@ -119,34 +88,4 @@ pub fn system_clock() -> Clock {
     })
 }
 
-pub(crate) fn rand_bytes<const N: usize>() -> [u8; N] {
-    let mut b = [0u8; N];
-    getrandom::fill(&mut b).expect("OS randomness");
-    b
-}
-
-pub(crate) mod b64 {
-    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-    use base64::Engine as _;
-
-    pub fn enc(b: &[u8]) -> String {
-        URL_SAFE_NO_PAD.encode(b)
-    }
-
-    pub fn dec(s: &str) -> Option<Vec<u8>> {
-        URL_SAFE_NO_PAD.decode(s.as_bytes()).ok()
-    }
-
-    /// Exactly `N` bytes of base64url.
-    pub fn fixed<const N: usize>(s: &str) -> Option<[u8; N]> {
-        dec(s)?.try_into().ok()
-    }
-}
-
-/// Exactly `N` bytes of hex.
-pub(crate) fn hex_fixed<const N: usize>(s: &str) -> Option<[u8; N]> {
-    if s.len() != 2 * N || s.bytes().any(|c| c.is_ascii_uppercase()) {
-        return None;
-    }
-    ligus_core::match_code::unhex(s)?.try_into().ok()
-}
+pub(crate) use ligus_core::approval::{b64, hex_fixed, rand_bytes};
