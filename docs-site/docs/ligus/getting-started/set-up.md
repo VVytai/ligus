@@ -61,7 +61,7 @@ the lockdown allows.
 
 ## The flows
 
-### Add an agent
+### Add an agent {#add-an-agent}
 
 One sheet, the same in the desktop (**Add an agent** in ⌘K, `/setup agent`,
 the **Tools** pane and the first run), in `lt` and in `ligus setup agent`:
@@ -139,7 +139,7 @@ ligus setup agent --name local --source local --model llama3.2
 a host's id or name (`ligus hosts` lists them and what each offers). The
 older `--harness H` and `--gateway NAME` still work and mean `--source`.
 
-### Connect a tool
+### Connect a tool {#connect-a-tool}
 
 An MCP server is a command on this device or an `https://` URL (plain
 `http://` only for a server on this machine). A URL with a user name or a
@@ -152,7 +152,7 @@ choice is kept on this device, never in a file a commit could change, and
 the default agent (`@ligus`) is offered only tools every agent may use. See
 [MCP servers](../addons/mcp.md).
 
-### Add a code folder
+### Add a code folder {#add-a-code-folder}
 
 Pick a git checkout. The flow checks it is a main checkout (not a linked
 worktree), that another host on this machine doesn't manage it and that it
@@ -161,7 +161,7 @@ repository by its remote, adding the repository (with its default branch:
 `origin`'s HEAD, else `main` or `master`) when you are an Admin, and binds
 it. See [Repositories](../features/repositories.md).
 
-### Add a box
+### Add a box {#add-a-box}
 
 On the box, with its own data dir (never the desktop app's), give it the
 workspace's approval address (`ligusaddr1:…`, not a secret: **Admit a
@@ -193,7 +193,7 @@ newer release is out, the box's row in **People → Workers & hosts** says
 so ("0.4.1 → 0.5.0 available · how"): run `ligus-local upgrade` on the
 box. Ligus never upgrades a box on its own.
 
-### Add a phone
+### Add a phone {#add-a-phone}
 
 The desktop checks this device can pair a phone (a shared workspace, a
 reachable box) and opens **Add a phone**, which shows a code in your own
@@ -204,7 +204,7 @@ you to run `ligus pair` yourself, in your own terminal: it prints a secret
 link, so never in a job or a logged session. See
 [The phone app](../features/phone-app.md).
 
-### Invite a person
+### Invite a person {#invite-a-person}
 
 The flow checks you are an Admin and the workspace has a relay, and says
 what the person may do (they join as a Contributor; an Admin can change
@@ -214,7 +214,7 @@ again to see whether it was accepted. The CLI never creates an invite
 (the code carries the workspace key); `ligus setup invite` lists your
 invites and which were accepted. See [Invites](../features/invites.md).
 
-### Set up a relay
+### Set up a relay {#set-up-a-relay}
 
 Choose the community relay (`relay.langstroth.ai`, best-effort) or your
 own. The flow checks the relay (reachable, your access token accepted, or

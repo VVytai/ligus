@@ -9,10 +9,12 @@ on:
     branches: [main, "release/**"]
     paths:
       - "docs-site/**"
+      - "web/src/lib/helpLinks.json"
       - ".github/workflows/docs.yml"
   pull_request:
     paths:
       - "docs-site/**"
+      - "web/src/lib/helpLinks.json"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
@@ -39,3 +41,6 @@ jobs:
         run: mkdocs build --strict -f docs-site/mkdocs.yml
       - name: Check every old docs URL is redirected
         run: python3 docs-site/tools/redirects.py check --refs --built
+      - name: Check every "?" help link has its page and anchor
+        # The site built above (site_dir: docs-site/site).
+        run: python3 docs-site/tools/help_links.py check --site docs-site/site

@@ -4,6 +4,15 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
+## 0.6.0 (upcoming)
+
+### Changed
+
+- **Every "?" links to its docs.** The explanation behind each "?" in the
+  desktop app now ends with **Learn more →**, which opens the matching
+  section of these docs; clicking the "?" opens it too. `lt` and the phone
+  app show the same links. See [Right Rail](../features/right-rail.md).
+
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one

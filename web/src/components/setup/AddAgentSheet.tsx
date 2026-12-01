@@ -193,6 +193,7 @@ export function AddAgentSheet({
           return (
             <div key={f.id}>
               <FieldView
+                help="setup.agent"
                 field={field}
                 value={inputs[f.id] ?? ""}
                 onChange={(v) => set(f.id, v)}
@@ -254,7 +255,7 @@ export function AddAgentSheet({
   return (
     <Sheet
       title={title}
-      titleAddon={!editing && form.data?.flow.why ? <InfoTip text={form.data.flow.why} label="About agents" /> : undefined}
+      titleAddon={!editing && form.data?.flow.why ? <InfoTip text={form.data.flow.why} label="About agents" help="setup.agent" /> : undefined}
       side="center"
       width={460}
       onClose={close}

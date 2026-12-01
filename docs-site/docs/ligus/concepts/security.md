@@ -956,6 +956,15 @@ it. So the changes that decide who can do what in a workspace also need a
 - **Agents never count as you.** An agent's output can't vote, approve or
   administer, whatever it says.
 
+### The recovery key {#recovery-key}
+
+The **recovery key** is 24 words that stand in for a lost passkey: with it,
+you confirm in the same sheet and register a new passkey. Without it, someone
+who loses every passkey can't make those changes again. Ligus shows it once,
+when you create your first workspace; see it again or make a new one in
+**Settings → Passkeys & keys**. See
+[Recovery key](../../operate/security/runbooks.md#recovery-key).
+
 Every device checks these assertions itself, offline. The full list of
 events, what exactly is signed and how it is verified are in
 [Passkey presence](../../operate/security/index.md#presence) in

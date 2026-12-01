@@ -23,7 +23,7 @@ Change them and press **Save access**. Only the agent's owner sees these
 controls. Everyone else sees the access in the row instead: **Only its
 owner**, **Everyone** or **Admins only**.
 
-## Who can use an agent
+## Who can use an agent {#who-can-use-an-agent}
 
 | Agent | Default | Options | Who can change it |
 |---|---|---|---|
@@ -52,7 +52,7 @@ When you type `@`, agents you can't use stay in the list, greyed out and
 marked **Not available**, with the reason (for example *"Only its owner can
 use this agent"*), and you can't pick them.
 
-## Daily limits and a spending cap
+## Daily limits and a spending cap {#daily-limits-and-a-spending-cap}
 
 Both reset at 00:00 UTC.
 

@@ -72,7 +72,7 @@ export function LinkedAccountsSection() {
   return (
     <Section
       title="Linked accounts"
-      info="Show the members of a workspace that you are also someone on GitHub, GitLab, Codeberg, Forgejo or Gitea. You choose the workspaces; their members and agents can see it. Every device checks it with the forge itself, never through your relay. A link helps people recognize you; it never lets anyone in or vouches for their keys."
+      help="account.linked-accounts" info="Show the members of a workspace that you are also someone on GitHub, GitLab, Codeberg, Forgejo or Gitea. You choose the workspaces; their members and agents can see it. Every device checks it with the forge itself, never through your relay. A link helps people recognize you; it never lets anyone in or vouches for their keys."
       action={
         <div className="flex items-center gap-1.5">
           <Button size="sm" onClick={() => setAdding(true)}>

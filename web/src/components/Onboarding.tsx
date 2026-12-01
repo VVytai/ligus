@@ -215,7 +215,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void | Promise<vo
               <div className="text-sm font-medium">Is this your first device with Ligus?</div>
               <InfoTip
                 label="this question"
-                text="Ligus keeps one you across your computers and phone. If you already use it somewhere, link this device to that account instead of starting again: starting again here would make a second you, with its own name and keys."
+                help="onboarding.first-question" text="Ligus keeps one you across your computers and phone. If you already use it somewhere, link this device to that account instead of starting again: starting again here would make a second you, with its own name and keys."
               />
             </div>
             <button
@@ -268,7 +268,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void | Promise<vo
               <span>Shown to people you work with. Change it any time.</span>
               <InfoTip
                 label="your account on this device"
-                text={`Ligus made an account key on this device; no provider signs you in. Your safety code, which people can compare with the code they see for you: ${safetyCode ?? "…"}`}
+                help="onboarding.account" text={`Ligus made an account key on this device; no provider signs you in. Your safety code, which people can compare with the code they see for you: ${safetyCode ?? "…"}`}
               />
             </div>
           </div>
@@ -280,7 +280,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void | Promise<vo
               <div className="text-sm font-medium">Secure your workspace</div>
               <InfoTip
                 label="passkeys and the recovery key"
-                text="Your passkey confirms changes to who's in a workspace and what agents may do. Ligus never sends it anywhere. The recovery key is 24 words that stand in for a lost passkey: without it, someone who loses every passkey can't make those changes again."
+                help="security.passkeys" text="Your passkey confirms changes to who's in a workspace and what agents may do. Ligus never sends it anywhere. The recovery key is 24 words that stand in for a lost passkey: without it, someone who loses every passkey can't make those changes again."
               />
             </div>
             {words ? (
@@ -316,7 +316,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void | Promise<vo
               <input type="checkbox" checked={letEdit} onChange={(e) => setLetEdit(e.target.checked)} />
               Let agents edit files and run commands
               <InfoTip
-                label="About editing files"
+                help="onboarding.edit-files" label="About editing files"
                 text={
                   letEdit
                     ? "Agents can create and change files and run commands like cargo or npm (recommended for coding). Web access stays gated. Change it in Settings → Permissions."
