@@ -37,8 +37,10 @@ bun run typecheck  # tsc --noEmit
 `dev:mock` swaps the Tauri IPC modules for `dev/mock/` (see
 `vite.mock.config.ts`) so the UI renders in a plain browser with fixture data —
 handy for design work and screenshots. Query knobs: `?scenario=onboarding|empty`,
-`&dearth=1`, `&lockdown=1`, `&loading=1`, `&error=1`. The production build never
-references `dev/`.
+`&dearth=1`, `&lockdown=1`, `&loading=1`, `&error=1`; `&walk=1` makes the
+mock answer back (a streamed reply and a question card, votes that count, a
+workflow run) for the docs' walkthrough clips
+(`docs-site/tools/record/`). The production build never references `dev/`.
 
 The shared presentational components (`src/components/kit/`: session status
 and card, sheet, stepper, data table, combobox, fingerprint, presence and

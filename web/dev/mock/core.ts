@@ -17,10 +17,13 @@
 //   in the open chat, and their Inbox rows)
 //   &approvals=box|computer|contested|several|mismatch (code-match approval
 //   requests in the Inbox; dev/mock/approvals.ts)
+//   &walk=1 (the open chat answers back, votes count, Guarded mode switches
+//   on: the docs' recorded walkthroughs; dev/mock/walkthrough.ts)
 import * as fx from "./fixtures";
 import { setupMock } from "./setup";
 import { approvalsMock } from "./approvals";
 import { linkMock } from "./link";
+import { walkthrough, walkthroughExtras } from "./walkthrough";
 
 const params = new URLSearchParams(window.location.search);
 const scenario = params.get("scenario") ?? "default";
@@ -529,6 +532,7 @@ export async function invoke<T>(cmd: string, args?: Args): Promise<T> {
   await new Promise((r) => setTimeout(r, 15));
   let out = handle(cmd, args);
   if (flags.asks) out = askExtras(cmd, args, out);
+  if (walkthrough) out = walkthroughExtras(cmd, args, out);
   return structuredClone(flags.inbox ? inboxExtras(cmd, args, out) : out) as T;
 }
 
