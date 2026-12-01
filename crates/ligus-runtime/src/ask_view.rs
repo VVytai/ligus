@@ -67,6 +67,9 @@ pub struct AccessView {
     pub chat_scope: String,
     /// Days a chat grant lasts.
     pub chat_days: i64,
+    /// The viewer is an Admin or Owner: the card links to Settings, where
+    /// workspace-wide access is set (never on the card itself).
+    pub workspace_link: bool,
 }
 
 /// One requested item.
@@ -134,7 +137,7 @@ pub fn access_view(e: &acc::AccessEffect, agent: &str, host: &str) -> AccessView
         })
         .collect();
     let days = (e.expires_after_ms.clamp(0, acc::CHAT_GRANT_MS) + 86_399_999) / 86_400_000;
-    AccessView { items, chat_scope: format!("This chat: {agent}'s turns you start here, on {host}, for {days} days"), chat_days: days }
+    AccessView { items, chat_scope: format!("This chat: {agent}'s turns you start here, on {host}, for {days} days"), chat_days: days, workspace_link: false }
 }
 
 /// Where the ask came from.
@@ -309,7 +312,8 @@ pub fn view(session: &ChatSession, st: &AskState, me: &str, now_ms: i64, host_la
         too_large: e.too_large,
         access: e.access.as_ref().filter(|_| e.kind == EFFECT_ACCESS).map(|a| {
             let host = e.host_device_id.or(st.host).and_then(host_label).unwrap_or_else(|| "its host".into());
-            access_view(a, &agent_name, &host)
+            let admin = session.members.iter().any(|m| m.id == me && m.actor.kind == ActorKind::Human && m.role.rank() >= WorkspaceRole::Admin.rank());
+            AccessView { workspace_link: admin, ..access_view(a, &agent_name, &host) }
         }),
     });
     let kind = match &grant {
@@ -475,6 +479,9 @@ mod tests {
         assert_eq!(a.items[0].site.as_deref(), Some("evil.net"));
         assert!(a.items[0].agent_found && a.items[0].risks.iter().any(|r| r.contains("could send what it can read")));
         assert_eq!(a.chat_scope, "This chat: Ligus's turns you start here, on Ana's mbp, for 7 days");
+        assert!(!a.workspace_link, "a Contributor gets no workspace link");
+        let owner = view(&s, &st, "ana", 0, &|_| None).effect.unwrap().access.unwrap();
+        assert!(owner.workspace_link, "an Owner's card links to Settings");
         assert!(!e.title.contains('\u{202E}'), "the reason is cleaned again");
         assert!(e.presence_required && v.eligible && !view(&s, &st, "ana", 0, &|_| None).eligible);
     }

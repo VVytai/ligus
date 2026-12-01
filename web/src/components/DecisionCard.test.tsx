@@ -295,6 +295,15 @@ describe("Access card", () => {
     expect(ipc.answerAsk).toHaveBeenCalledWith("c1", "a1", { decline: true });
   });
 
+  it("only an Admin's card links to Settings for workspace-wide access", () => {
+    mount(access());
+    expect(screen.queryByRole("button", { name: /whole workspace/ })).toBeNull();
+    const admin = access();
+    admin.effect!.access!.workspaceLink = true;
+    mount(admin);
+    expect(screen.getByRole("button", { name: "Allow for the whole workspace…" })).toBeInTheDocument();
+  });
+
   it("someone else's card is read-only", () => {
     mount(access({ eligible: false, audience: { kind: "people", memberIds: ["bo"], names: ["Bo"] } }));
     expect(screen.queryByRole("button", { name: /Allow/ })).toBeNull();

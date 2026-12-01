@@ -720,7 +720,9 @@ turn**, **Allow for this chat**, **Not now**.
   it from is revoked, or the chat is locked down or the workspace goes into
   Guarded mode (clearing the lockdown doesn't bring it back).
 - There is no workspace scope on a card. Workspace-wide access stays in
-  Settings ([presets](#egress-presets), an Admin's signed sandbox grants).
+  Settings ([presets](#egress-presets), an Admin's signed sandbox grants);
+  an Admin's or Owner's card has a small *Allow for the whole workspace…*
+  link that opens Settings → Guards.
 
 **Where it applies.** Your answer is signed by your device; the machine
 that runs the turn applies it, from its own copy of the chat, and keeps no

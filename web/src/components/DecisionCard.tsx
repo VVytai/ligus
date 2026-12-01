@@ -6,6 +6,7 @@ import { Badge, Button } from "@/components/ui";
 import { answerAsk, revokeAccessGrant, type AccessItemDto, type AskChoice, type AskDto } from "@/lib/ipc";
 import { toast, errMsg } from "@/components/Toast";
 import { docsUrl } from "@/lib/docs";
+import { openSettingsTab } from "@/lib/nav";
 
 /// A decision card (docs/design/agent-questions.md 7.1): one per open
 /// question. The header and the effect line are Ligus's words; the quote is
@@ -286,6 +287,11 @@ function AccessCard({ sessionId, ask }: { sessionId: string; ask: AskDto }) {
       <div data-part="scope" className="mt-1.5 text-xs text-ink-soft">
         {access.chatScope}
         {passkey && <span>. Allowing asks for your passkey.</span>}
+        {access.workspaceLink && (
+          <button type="button" className="ml-2 underline" onClick={() => openSettingsTab("guards")}>
+            Allow for the whole workspace…
+          </button>
+        )}
       </div>
       {ask.olderAnswerUncounted && <div className="mt-1 text-xs text-ink-soft">Answered on an older version; not counted.</div>}
     </div>

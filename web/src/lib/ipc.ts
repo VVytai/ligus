@@ -2200,6 +2200,9 @@ export type AccessViewDto = {
   /// "This chat: @coder's turns you start here, on Ana's mbp, for 7 days".
   chatScope: string;
   chatDays: number;
+  /// The viewer is an Admin or Owner: the card links to Settings, where
+  /// workspace-wide access is set (never on the card itself).
+  workspaceLink?: boolean;
 };
 
 export type AskOriginDto = { via: "subagent" | "chat" | "outside" | string; label: string; chatId?: string | null; runtime: string };
