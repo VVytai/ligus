@@ -105,12 +105,16 @@ the **Tools** pane and the first run), in `lt` and in `ligus setup agent`:
    agent on a host is tested by asking it something in a chat.
 
 One button, **Add @name**, writes the agent with where it runs in one
-record. Underneath, the agent still names a runtime: the sheet reuses one
-that runs the same source and model, or defines one. In a shared workspace
-the new agent needs your passkey. An agent on a host needs a workspace
-runtime the host can run; when a new one is defined, that is a second
-confirmation, and the sheet says **Confirm 1 of 2**, then **2 of 2**. A
-reused runtime takes no second one.
+record. In a shared workspace the new agent needs your passkey. On rules 4
+an agent on a host carries its own source and model, so that is the only
+confirmation. On rules 3 the agent still names a runtime: the sheet reuses
+one that runs the same source and model, or defines one, and a new one the
+host must run is a second confirmation: the sheet says **Confirm 1 of 2**,
+then **2 of 2**. A reused runtime takes no second one. Turning on **May run
+local servers** (agy) is one more, the Owner's own, and the sheet counts it
+with the others. On the desktop each confirmation uses this computer's
+passkey dialog; the browser opens only if you pick **Use the browser
+instead**.
 
 Afterwards, the agent's **⋯** menu in the Tools pane has **Change model…**
 and **Runs on…**: the same form with only that field, listing the models

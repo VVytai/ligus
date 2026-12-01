@@ -2705,7 +2705,7 @@ export type SecurityStatusDto = {
 };
 /** What the "Confirm with passkey" sheet shows while a ceremony runs. `via`:
  * `browser` (the hand-off page is open), `native` (the system passkey dialog
- * is up), `dismissed` (the person closed the system dialog). */
+ * is up), `dismissed` (the system dialog closed, or couldn't open twice). */
 export type PresencePromptDto = {
   kind: string;
   summary: string;
