@@ -29,6 +29,10 @@ base64 = "0.23"
 bip39 = { version = "3", default-features = false, features = ["std"] }
 # Wipes the recovery key's seed when it is dropped.
 zeroize = "1"
+# The relay tunnel's shared wire (`tunnel`, docs/relay-tunnel.md): Noise
+# IK/IKpsk1, and the HMACs of push collapse ids and phone enrollment.
+snow = "0.10"
+hmac = "0.13"
 
 [dev-dependencies]
 # Property tests (Phase 0): default 256 cases; nightly sets PROPTEST_CASES=4096.

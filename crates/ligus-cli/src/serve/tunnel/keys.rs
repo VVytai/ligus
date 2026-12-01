@@ -7,7 +7,7 @@ use anyhow::{bail, Result};
 use ed25519_dalek::{Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 
-use super::{b64u, b64u_fixed, ctx, random_bytes, read_json, sha256, write_json};
+use super::{b64u, b64u_fixed, ctx, random_bytes, read_json, write_json};
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -27,15 +27,8 @@ pub struct HostKeys {
     host_id: String,
 }
 
-/// `b64u(SHA256(ctx("host-id", host_sign_pub))[0..16])`.
-pub fn host_id_for(sign_pub: &[u8; 32]) -> String {
-    b64u(&sha256(&ctx("host-id", &[sign_pub]))[..16])
-}
-
-/// X25519 public key for a raw private key (clamped inside X25519).
-pub fn x25519_pub(private: &[u8; 32]) -> [u8; 32] {
-    x25519_dalek::PublicKey::from(&x25519_dalek::StaticSecret::from(*private)).to_bytes()
-}
+/// `host_id` from the host signing key, and X25519 public keys (§3).
+pub use ligus_core::tunnel::{host_id_for, x25519_pub};
 
 impl HostKeys {
     pub fn from_parts(sign_seed: [u8; 32], static_priv: [u8; 32]) -> Self {

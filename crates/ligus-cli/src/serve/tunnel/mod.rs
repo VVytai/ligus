@@ -25,10 +25,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context, Result};
-use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use tokio::sync::{broadcast, mpsc};
 
 pub mod cli;
@@ -52,64 +50,28 @@ mod tests;
 pub use keys::HostKeys;
 pub use phones::{PhoneRecord, Registry};
 
-/// The protocol label used in every `ctx` string and as the HKDF salt.
-/// FROZEN (crypto domain separation + wire protocol): a legacy identifier from
-/// the project's former name that must never be renamed with the product.
-pub const LABEL: &str = "hive-tunnel/1";
-/// The WebSocket subprotocol every tunnel endpoint requires. FROZEN wire
-/// identifier (paired phones and relays negotiate it); never rename.
-pub const SUBPROTOCOL: &str = "hive-tunnel.1";
+/// The protocol label and WebSocket subprotocol (FROZEN wire identifiers),
+/// shared with the phone apps.
+pub use ligus_core::tunnel::{LABEL, SUBPROTOCOL};
 /// Credential lifetime the host issues (§5).
 pub const CRED_LIFETIME_SECS: u64 = 90 * 86_400;
 /// Default lifetime of a pairing secret (§4).
 pub const PAIR_WINDOW_SECS: u64 = 600;
 /// How often `ligus serve` looks at `pending/` (§16: "within 2 s").
 pub const PENDING_POLL: Duration = Duration::from_secs(2);
-/// Allowed clock skew wherever a time is compared (§2).
-pub const SKEW_SECS: u64 = 300;
 
 // ── Encoding + derivations (§2) ──────────────────────────────────────────────
 
-/// base64url without padding.
-pub fn b64u(x: impl AsRef<[u8]>) -> String {
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(x)
-}
+pub use ligus_core::tunnel::{b64u, ctx, hkdf, sha256};
 
 /// Strict base64url decode: no padding, no non-alphabet characters.
 pub fn b64u_decode(s: &str) -> Result<Vec<u8>> {
-    if s.contains('=') {
-        bail!("base64url must not be padded");
-    }
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(s).map_err(|e| anyhow!("bad base64url: {e}"))
+    ligus_core::tunnel::b64u_decode(s).map_err(|e| anyhow!("{e}"))
 }
 
 /// Decode a base64url value that must be exactly `N` bytes.
 pub fn b64u_fixed<const N: usize>(s: &str) -> Result<[u8; N]> {
-    let v = b64u_decode(s)?;
-    v.try_into().map_err(|v: Vec<u8>| anyhow!("expected {N} bytes, got {}", v.len()))
-}
-
-/// `ctx(label, p1, p2, …)` = `"hive-tunnel/1 " + label ‖ 0x00 ‖ p1 ‖ p2 ‖ …`.
-pub fn ctx(label: &str, parts: &[&[u8]]) -> Vec<u8> {
-    let mut out = format!("{LABEL} {label}").into_bytes();
-    out.push(0);
-    for p in parts {
-        out.extend_from_slice(p);
-    }
-    out
-}
-
-/// HKDF-SHA256 with salt `"hive-tunnel/1"`.
-pub fn hkdf(ikm: &[u8], info: &str, n: usize) -> Vec<u8> {
-    let mut out = vec![0u8; n];
-    hkdf::Hkdf::<Sha256>::new(Some(LABEL.as_bytes()), ikm)
-        .expand(info.as_bytes(), &mut out)
-        .expect("HKDF output length is small");
-    out
-}
-
-pub fn sha256(x: &[u8]) -> [u8; 32] {
-    Sha256::digest(x).into()
+    ligus_core::tunnel::b64u_fixed(s).map_err(|e| anyhow!("{e}"))
 }
 
 /// 16 random bytes as base64url (22 chars): `pid`s, request ids.
@@ -319,30 +281,8 @@ pub struct RevokeFile {
     pub unpaired: Option<phones::Unpaired>,
 }
 
-/// The values derived from a pairing secret (§4).
-pub struct PairingSecret {
-    pub ps: [u8; 32],
-    pub eid: String,
-    pub tag: [u8; 32],
-    pub psk: [u8; 32],
-}
-
-impl PairingSecret {
-    pub fn from_bytes(ps: [u8; 32]) -> Self {
-        let eid = b64u(hkdf(&ps, "enroll-id", 16));
-        let tag: [u8; 32] = hkdf(&ps, "relay-tag", 32).try_into().expect("32");
-        let psk: [u8; 32] = hkdf(&ps, "noise-psk", 32).try_into().expect("32");
-        Self { ps, eid, tag, psk }
-    }
-
-    pub fn generate() -> Self {
-        Self::from_bytes(random_bytes())
-    }
-
-    pub fn tag_hash(&self) -> String {
-        b64u(sha256(&self.tag))
-    }
-}
+/// The values derived from a pairing secret (§4), shared with the phone apps.
+pub use ligus_core::tunnel::pairing::PairingSecret;
 
 /// An open enrollment window in `ligus serve`.
 pub struct Window {
@@ -994,7 +934,7 @@ impl TunnelHost {
 
     /// `ligus remote push-test`: a `test` push to each active phone (or the
     /// one named), past the host's own gates (the app being open, the
-    /// limits), asking the relay what APNs said. Waits up to `wait` for the
+    /// limits), asking the relay what the push service said. Waits up to `wait` for the
     /// relay's answers.
     pub async fn push_test(&self, only: Option<&str>, wait: Duration) -> PushTestReport {
         let status = self.live_status();
@@ -1088,11 +1028,11 @@ impl Drop for ForegroundGuard {
 /// What one refusal code means for the person reading the log.
 pub fn refusal_hint(code: &str) -> &'static str {
     match code {
-        "no_push_token" => " (the relay has no APNs token for this phone: open the app with notifications allowed so it registers one)",
-        "push_failed" => " (APNs refused it or was unreachable: see the relay's `tunnel push` log line, or run `ligus remote push-test`)",
+        "no_push_token" => " (the relay has no push token for this phone: open the app with notifications allowed so it registers one)",
+        "push_failed" => " (the push service refused it or was unreachable: see the relay's `tunnel push` log line, or run `ligus remote push-test`)",
         "rate_limited" => " (the relay's push rate for this host; holding pushes for a minute)",
         "revoked" => " (the relay has this phone as revoked)",
-        "push_unavailable" => " (the relay has no APNs configured)",
+        "push_unavailable" => " (the relay has no push service configured for this app)",
         _ => "",
     }
 }
@@ -1133,7 +1073,7 @@ pub struct PushTestReport {
 }
 
 /// The spec's cap on the raw encrypted push (nonce ‖ ciphertext ‖ tag).
-pub const PUSH_CT_MAX: usize = 2048;
+pub use ligus_core::tunnel::push::PUSH_CT_MAX;
 /// Preview length in characters (Unicode scalar values), before the `…`.
 pub const PREVIEW_CHARS: usize = 120;
 
@@ -1261,24 +1201,8 @@ fn clip(s: &str, max_bytes: usize) -> String {
     out
 }
 
-/// `nonce ‖ ChaCha20-Poly1305(push_key, nonce, plaintext, ctx("push", hid, pid))`.
-pub fn push_encrypt(key: &[u8; 32], host_id: &str, pid: &str, nonce: &[u8; 12], plaintext: &[u8]) -> Vec<u8> {
-    use chacha20poly1305::aead::{Aead, KeyInit, Payload};
-    let ad = ctx("push", &[host_id.as_bytes(), pid.as_bytes()]);
-    let cipher = chacha20poly1305::ChaCha20Poly1305::new(key.into());
-    let ct = cipher.encrypt(nonce.into(), Payload { msg: plaintext, aad: &ad }).expect("encrypt");
-    let mut out = nonce.to_vec();
-    out.extend_from_slice(&ct);
-    out
-}
-
-/// `b64u(HMAC-SHA256(push_key, chatId)[0..12])`.
-pub fn push_collapse(key: &[u8; 32], chat_id: &str) -> String {
-    use hmac::{KeyInit, Mac};
-    let mut mac = hmac::Hmac::<Sha256>::new_from_slice(key).expect("any key length");
-    mac.update(chat_id.as_bytes());
-    b64u(&mac.finalize().into_bytes()[..12])
-}
+/// Push encryption (§14), shared with the phone apps.
+pub use ligus_core::tunnel::push::{push_collapse, push_encrypt};
 
 /// Resolves once `stop` is set. (Awaiting `wait_for` directly in a
 /// `select!` keeps its non-`Send` guard in the output.)

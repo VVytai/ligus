@@ -55,7 +55,7 @@ someone else then shows a different code, and the person needs no hex.
   minutes. The computer confirms the approver's fingerprint before it saves
   anything (review finding M4 there). By design the grant **never goes
   through the relay** (§4.2 there).
-- **Phone codes** (`crates/ligus-runtime/src/phone_enroll.rs`,
+- **Phone codes** (`crates/ligus-core/src/phone_enroll.rs`,
   `phone_enroll_qr.rs`, `docs/design/v2/phone-enroll-reverse-qr.md`): the
   `ligusphone1:` paste path, and the reverse-QR path, where a 32-byte optical
   secret keys an HMAC over the phone's request. Its answer travels through

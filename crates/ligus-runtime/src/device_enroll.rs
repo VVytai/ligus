@@ -39,7 +39,6 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use ligus_core::crypto::{verify, verify_envelope, SigningKeypair};
 use ligus_core::{ActorIdentity, ActorKind, ChatSession, SessionEvent, SessionEventEnvelope};
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::envelope_verifier::{build_roster, DeviceKeyResolver};
@@ -159,18 +158,8 @@ impl DeviceEnrollment {
     }
 }
 
-/// `XXXX-XXXX-XXXX-XXXX-XXXX`: the first 10 bytes (80 bits) of
-/// SHA-256(key), upper-case hex in five groups of four. A person compares it
-/// to decide which key becomes theirs, so a key made to collide with it has
-/// to cost about 2^80 work, not the 2^48 a 6-byte one did.
-pub fn fingerprint(key: &[u8]) -> String {
-    let d = Sha256::digest(key);
-    let hex: String = d[..FINGERPRINT_BYTES].iter().map(|b| format!("{b:02X}")).collect();
-    hex.as_bytes().chunks(4).map(|g| std::str::from_utf8(g).expect("hex is ASCII")).collect::<Vec<_>>().join("-")
-}
-
-/// How much of SHA-256(key) a device fingerprint shows.
-pub const FINGERPRINT_BYTES: usize = 10;
+/// `XXXX-XXXX-XXXX-XXXX-XXXX` of a device key, shared with the phone apps.
+pub use ligus_core::phone_enroll::{fingerprint, FINGERPRINT_BYTES};
 
 /// Where a device stands in a workspace.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -26,7 +26,7 @@ spec"):
 2. The desktop's **Add this phone** panel
    (`web/src/components/settings/AddPhonePanel.tsx`) takes the code only as
    **pasted text**. It decodes it (`PhoneCode::decode`,
-   `crates/ligus-runtime/src/phone_enroll.rs:150`), shows the fingerprint,
+   `crates/ligus-core/src/phone_enroll.rs`), shows the fingerprint,
    and certifies with the person's passkey (`certify_phone_code`,
    `crates/ligus-runtime/src/chat_service/phone_sign.rs:350`).
 
@@ -57,7 +57,7 @@ a fallback.
 
 | Piece | Where | Used for |
 |---|---|---|
-| `PhoneCode` (`ligusphone1:`), `decode` (signature, label clamp, derived id) | `crates/ligus-runtime/src/phone_enroll.rs:120-186` | Carried unchanged inside the request; the desktop certifies exactly this |
+| `PhoneCode` (`ligusphone1:`), `decode` (signature, label clamp, derived id) | `crates/ligus-core/src/phone_enroll.rs` | Carried unchanged inside the request; the desktop certifies exactly this |
 | `check_device_id` (derived-id rule) | `phone_enroll.rs:109` | Box, desktop and phone |
 | `ChatService::phone_standing` / `certify_phone_code` / `certify_phone` | `crates/ligus-runtime/src/chat_service/phone_sign.rs:330,350,37` | Desktop: the same certification as paste. `certify_phone` refuses a Service author or a delegated device (`:38-40`) |
 | Fold rule for a phone certificate | `crates/ligus-core/src/authz/mod.rs:450-481`, presence rule `crates/ligus-core/src/authz/rules.rs:27-37` | Unchanged: enrolled on the config log by a trusted, non-phone, non-delegated device of the same account, with that account's passkey; no takeover of an existing id |
@@ -692,7 +692,7 @@ code that names the desktop).
 
 ### Build order (0.1.1)
 
-1. **Codec.** `crates/ligus-runtime/src/phone_enroll_qr.rs`: the three wire
+1. **Codec.** `crates/ligus-core/src/phone_enroll_qr.rs`: the three wire
    formats (§5.1, §5.3, §5.4), the keys (§5.2), the slot payloads and their
    signatures (§5.5), and every check §7, §8 and §9 assign to the box, the
    desktop and the phone, as pure functions. Golden vectors
@@ -707,7 +707,7 @@ code that names the desktop).
 
 ### Resolved while building step 1 (the codec)
 
-The codec is `crates/ligus-runtime/src/phone_enroll_qr.rs`; its module doc
+The codec is `crates/ligus-core/src/phone_enroll_qr.rs`; its module doc
 lists the API each later step calls. Where this design left a detail open,
 the code settled it as follows (the golden vectors pin each one):
 

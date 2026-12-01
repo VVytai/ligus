@@ -24,7 +24,7 @@ Sources this spec was checked against:
   [`native-passkeys.md`](../docs-site/docs/operate/security/native-passkeys.md);
   the code in `crates/ligus-cli/src/serve/` (`api.rs`, `me_api.rs`,
   `phone_actions_api.rs`, `admissions_api.rs`, `memory_api.rs`, `tunnel/`),
-  `crates/ligus-runtime/src/phone_enroll.rs`,
+  `crates/ligus-core/src/phone_enroll.rs`,
   `crates/ligus-core/src/{phone_action,presence,crypto,admission,channel}.rs`,
   `crates/ligus-core/src/authz/votes.rs` and `crates/ligus-proto/src/names.rs`;
   and the golden vectors in `crates/ligus-core/tests/golden/`,
@@ -266,7 +266,7 @@ The Keystore `Signature.getInstance("SHA256withECDSA")` returns a **DER**
 `ECDSA-Sig-Value`. The wire wants **64 bytes `r ‖ s`, low-S**
 ([`ios-app.md`](ios-app.md), "Phone actions" step 4;
 `crates/ligus-core/src/phone_action.rs`; the phone code in
-`crates/ligus-runtime/src/phone_enroll.rs`). The app MUST:
+`crates/ligus-core/src/phone_enroll.rs`). The app MUST:
 
 1. strictly parse the DER: a single SEQUENCE of two positive INTEGERs, minimal
    encoding, nothing trailing;
@@ -661,7 +661,7 @@ small, byte-oriented surface:
 | Function | Wraps |
 |---|---|
 | `device_id_for_p256(pubkey) -> String`, `fingerprint(pubkey)` | `ligus_core::crypto::device_id_for`, `device_enroll::fingerprint` |
-| `phone_code_preimage(id, pubkey, label)`, `phone_code_encode(…, sig)`, `phone_code_decode(text)`, `clamp_label(s)` | `ligus_runtime::phone_enroll` (or a copy of it moved into core) |
+| `phone_code_preimage(id, pubkey, label)`, `phone_code_encode(…, sig)`, `phone_code_decode(text)`, `clamp_label(s)` | `ligus_core::phone_enroll` |
 | `der_to_raw_low_s(der, pubkey) -> [u8;64]` | new; P-256 from `p256` |
 | `check_phone_action(preimage, confirmed?, workspace, phone, account, action_json) -> Checked` | `phone_action::check_phone_action_preimage` |
 | `check_admission(preimage, challenge, workspace, phone, account, request_device_key?) -> Terms` | `admission::check_phone_admission_preimage` |
@@ -693,7 +693,7 @@ Costs:
 The iOS app could adopt the same crate later through UniFFI's Swift
 bindings, an open question in section 8.
 
-**Add to my devices (0.1.1).** The surface gains `ligus_runtime::phone_enroll_qr`'s
+**Add to my devices (0.1.1).** The surface gains `ligus_core::phone_enroll_qr`'s
 phone side: `PhoneOffer::scan(text, now_ms)`, `fields()`, `build_request(code,
 sign)` and `check_answer(text, my_device) -> PhoneVerdict`, so the offer,
 request and answer are parsed by the core. The tunnel client gains **E3b,
@@ -978,7 +978,7 @@ concatenation from an unchecked id. Encode it as a path segment (OkHttp
 ### 3.7 Labels and names
 
 - **The phone label** (in the `ligusphone1:` code) is clamped exactly as
-  Rust's `clamp_label` does (`crates/ligus-runtime/src/phone_enroll.rs`),
+  Rust's `clamp_label` does (`crates/ligus-core/src/phone_enroll.rs`),
   by calling it through the core:
   1. drop controls and U+00AD, U+061C, U+180E, U+200B–U+200F, U+202A–U+202E,
      U+2060–U+206F, U+FEFF and U+FFF9–U+FFFB;

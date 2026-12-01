@@ -105,7 +105,7 @@ pub fn remote_status(data_dir: &Path, json: bool) -> Result<()> {
 
 /// `ligus remote push-test [--phone <pid|name>]`: asks the running `ligus
 /// serve` to send a test notification to the paired phones, and prints what
-/// happened at each hop (box → relay → APNs).
+/// happened at each hop (box → relay → push service: APNs or FCM).
 pub fn remote_push_test(data_dir: &Path, phone: Option<&str>) -> Result<()> {
     let dir = tunnel_dir(data_dir);
     // relay.json (`ligus remote enable`) or LIGUS_REMOTE_RELAY, as serve reads it.
@@ -146,7 +146,7 @@ pub fn remote_push_test(data_dir: &Path, phone: Option<&str>) -> Result<()> {
 }
 
 /// The push-test report as text, and whether every phone's push was
-/// accepted by APNs (or at least by the relay, for an older relay).
+/// accepted by the push service (or at least by the relay, for an older relay).
 pub(crate) fn describe_push_test(r: &PushTestReport) -> (String, bool) {
     use std::fmt::Write;
     let mut out = String::new();
@@ -168,7 +168,7 @@ pub(crate) fn describe_push_test(r: &PushTestReport) -> (String, bool) {
         return (out, false);
     }
     if !r.push_available {
-        let _ = writeln!(out, "   => the relay has no APNs configured (its LANGSTROTH_RELAY_APNS_* settings); it can't push to any phone.");
+        let _ = writeln!(out, "   => the relay has no push service configured for this app (LANGSTROTH_RELAY_APNS_* for iPhone, LANGSTROTH_RELAY_FCM_* for Android); it can't push to this phone.");
         ok = false;
     }
     if r.phones.is_empty() {
@@ -211,34 +211,34 @@ fn describe_hop(p: &PhoneHop) -> (String, bool) {
     }
     let _ = writeln!(out, "   box → relay: sent (encrypted for this phone)");
     let Some(a) = &p.relay else {
-        let _ = writeln!(out, "   relay → APNs: no answer from the relay within {} s", super::PUSH_TEST_WAIT.as_secs());
+        let _ = writeln!(out, "   relay → push service: no answer from the relay within {} s", super::PUSH_TEST_WAIT.as_secs());
         return (out, false);
     };
     let detail = a.detail.as_deref().unwrap_or("");
     if a.ok {
         if detail.is_empty() {
-            let _ = writeln!(out, "   relay → APNs: accepted (this relay doesn't report APNs details; check its `tunnel push` log)");
+            let _ = writeln!(out, "   relay → push service: accepted (this relay doesn't report details; check its `tunnel push` log)");
         } else {
-            let _ = writeln!(out, "   relay → APNs: {detail}");
+            let _ = writeln!(out, "   relay → push service: {detail}");
         }
         let _ = writeln!(
             out,
-            "   => APNs accepted it. If the phone shows nothing: check iOS Settings → Notifications → Ligus, Focus, and that the app was opened once since installing (it stores the key the notification extension decrypts with)."
+            "   => The push service accepted it. If the phone shows nothing: check the phone's notification settings for Ligus (iOS: Settings → Notifications; Android: App info → Notifications), Focus or Do Not Disturb, and that the app was opened once since installing (it stores the key it decrypts with)."
         );
         return (out, true);
     }
     let code = a.code.as_deref().unwrap_or("?");
-    let _ = writeln!(out, "   relay → APNs: refused: {code}{}", if detail.is_empty() { String::new() } else { format!(" — {detail}") });
+    let _ = writeln!(out, "   relay → push service: refused: {code}{}", if detail.is_empty() { String::new() } else { format!(" — {detail}") });
     let _ = writeln!(out, "   => {}", push_failure_advice(code, detail));
     (out, false)
 }
 
-/// What to do about a refused push, from the relay's code and APNs reason.
+/// What to do about a refused push, from the relay's code and the push service's reason.
 pub(crate) fn push_failure_advice(code: &str, detail: &str) -> &'static str {
     let has = |s: &str| detail.contains(s);
     match code {
-        "no_push_token" => "the relay has no APNs token for this phone. Open the app (notifications allowed); it registers its token with the relay when it connects. If the relay restarted without durable storage, it forgot the token: opening the app fixes that too.",
-        "push_unavailable" => "the relay has no APNs configured (LANGSTROTH_RELAY_APNS_*).",
+        "no_push_token" => "the relay has no push token for this phone. Open the app (notifications allowed); it registers its token with the relay when it connects. If the relay restarted without durable storage, it forgot the token: opening the app fixes that too.",
+        "push_unavailable" => "the relay has no push service configured for this app (LANGSTROTH_RELAY_APNS_* for iPhone, LANGSTROTH_RELAY_FCM_* for Android).",
         "rate_limited" => "the relay's push rate for this host is used up; try again in a minute.",
         "revoked" => "the relay has this phone as revoked; pair it again (ligus pair).",
         "push_failed" if has("not allowed") => "the phone's app (its bundle id) isn't one this relay pushes to: add it to LANGSTROTH_RELAY_APNS_TOPICS on the relay and restart it.",
@@ -246,8 +246,8 @@ pub(crate) fn push_failure_advice(code: &str, detail: &str) -> &'static str {
         "push_failed" if has("DeviceTokenNotForTopic") || has("TopicDisallowed") => "APNs says the token belongs to another app than the topic used: set LANGSTROTH_RELAY_APNS_TOPIC / LANGSTROTH_RELAY_APNS_TOPICS to the bundle id of the build on the phone (and update the app so it reports its bundle id).",
         "push_failed" if has("InvalidProviderToken") || has("MissingProviderToken") || has("ExpiredProviderToken") => "APNs rejected the relay's key: check LANGSTROTH_RELAY_APNS_KEY_ID, LANGSTROTH_RELAY_APNS_TEAM_ID and the .p8 key (same Apple team as the app).",
         "push_failed" if has("Unregistered") || has(": 410") => "APNs says the app is no longer registered on that phone (uninstalled or reinstalled). Open the app so it registers a new token.",
-        "push_failed" if has("unreachable") => "the relay couldn't reach APNs; check its network and try again.",
-        "push_failed" => "APNs refused it or was unreachable; the relay's `tunnel push` log line has the APNs status and reason.",
+        "push_failed" if has("unreachable") => "the relay couldn't reach the push service; check its network and try again.",
+        "push_failed" => "the push service refused it or was unreachable; the relay's `tunnel push` log line has its status and reason.",
         _ => "see the relay's log (`tunnel push` lines).",
     }
 }
@@ -451,7 +451,7 @@ mod push_test_tests {
         h.sent = true;
         let (text, ok) = describe_push_test(&report(vec![h]));
         assert!(!ok && text.contains("no answer from the relay"), "{text}");
-        // Relay down / no APNs.
+        // Relay down / no push service.
         let mut r = report(vec![]);
         r.connected = false;
         assert!(describe_push_test(&r).0.contains("NOT connected"));
