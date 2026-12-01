@@ -81,7 +81,10 @@ pub fn clamp_label(label: &str) -> String {
     // already trimmed (a dropped character can't leave a space at an end);
     // trim again after the cut. Idempotent: a code's label is refused unless
     // it is its own clamp.
-    let kept: String = label.chars().filter(|c| !hidden_or_reordering(*c)).collect();
+    let kept: String = label
+        .chars()
+        .filter(|c| !hidden_or_reordering(*c))
+        .collect();
     let mut out = String::new();
     for c in kept.trim().chars() {
         if out.len() + c.len_utf8() > MAX_LABEL {
@@ -114,7 +117,9 @@ pub fn check_device_id(device_id: Uuid, public_key: &[u8]) -> Result<(), String>
     }
     let derived = crate::crypto::device_id_for(crate::crypto::SigAlg::P256, public_key);
     if device_id != derived {
-        return Err(format!("{device_id} isn't the id its key derives ({derived})"));
+        return Err(format!(
+            "{device_id} isn't the id its key derives ({derived})"
+        ));
     }
     Ok(())
 }
@@ -123,16 +128,28 @@ impl PhoneCode {
     /// Build a code, signing [`preimage`] with `sign` (ECDSA P-256 by the
     /// key `public_key` names, 64 bytes low S): the reference for the iOS
     /// app's Secure Enclave signer.
-    pub fn new_signed(device_id: Uuid, public_key: Vec<u8>, label: &str, sign: impl FnOnce(&[u8]) -> [u8; 64]) -> Self {
+    pub fn new_signed(
+        device_id: Uuid,
+        public_key: Vec<u8>,
+        label: &str,
+        sign: impl FnOnce(&[u8]) -> [u8; 64],
+    ) -> Self {
         let label = clamp_label(label);
         let signature = sign(&preimage(device_id, &public_key, &label));
-        Self { device_id, public_key, label, signature }
+        Self {
+            device_id,
+            public_key,
+            label,
+            signature,
+        }
     }
 
     /// A test phone's code.
     #[doc(hidden)]
     pub fn new(device_id: Uuid, key: &crate::testkit::Phone, label: &str) -> Self {
-        Self::new_signed(device_id, key.public_key(), label, |m| crate::crypto::sign_p256(&key.key, m))
+        Self::new_signed(device_id, key.public_key(), label, |m| {
+            crate::crypto::sign_p256(&key.key, m)
+        })
     }
 
     /// The `ligusphone1:` code: base64url (no padding) of device(16) ‖
@@ -158,8 +175,12 @@ impl PhoneCode {
     /// ignored.
     pub fn decode(code: &str) -> Result<Self, PhoneCodeError> {
         let compact: String = code.chars().filter(|c| !c.is_whitespace()).collect();
-        let body = compact.strip_prefix(CODE_PREFIX).ok_or(PhoneCodeError::NotACode)?;
-        let b = URL_SAFE_NO_PAD.decode(body.as_bytes()).map_err(|_| PhoneCodeError::Malformed)?;
+        let body = compact
+            .strip_prefix(CODE_PREFIX)
+            .ok_or(PhoneCodeError::NotACode)?;
+        let b = URL_SAFE_NO_PAD
+            .decode(body.as_bytes())
+            .map_err(|_| PhoneCodeError::Malformed)?;
         Self::from_body(&b)
     }
 
@@ -171,12 +192,21 @@ impl PhoneCode {
         }
         let device_id = Uuid::from_slice(&b[..16]).map_err(|_| PhoneCodeError::Malformed)?;
         let public_key = b[16..16 + P256_KEY_LEN].to_vec();
-        let signature: [u8; 64] = b[16 + P256_KEY_LEN..FIXED].try_into().map_err(|_| PhoneCodeError::Malformed)?;
-        let label = std::str::from_utf8(&b[FIXED..]).map_err(|_| PhoneCodeError::Malformed)?.to_string();
+        let signature: [u8; 64] = b[16 + P256_KEY_LEN..FIXED]
+            .try_into()
+            .map_err(|_| PhoneCodeError::Malformed)?;
+        let label = std::str::from_utf8(&b[FIXED..])
+            .map_err(|_| PhoneCodeError::Malformed)?
+            .to_string();
         if label != clamp_label(&label) {
             return Err(PhoneCodeError::Malformed);
         }
-        let c = Self { device_id, public_key, label, signature };
+        let c = Self {
+            device_id,
+            public_key,
+            label,
+            signature,
+        };
         c.verify()?;
         check_device_id(c.device_id, &c.public_key).map_err(PhoneCodeError::DeviceIdMismatch)?;
         Ok(c)
@@ -187,7 +217,12 @@ impl PhoneCode {
         if self.public_key.len() != P256_KEY_LEN {
             return Err(PhoneCodeError::BadKey);
         }
-        crate::crypto::verify_p256(&self.public_key, &preimage(self.device_id, &self.public_key, &self.label), &self.signature).map_err(|e| match e {
+        crate::crypto::verify_p256(
+            &self.public_key,
+            &preimage(self.device_id, &self.public_key, &self.label),
+            &self.signature,
+        )
+        .map_err(|e| match e {
             crate::crypto::CryptoError::BadKey => PhoneCodeError::BadKey,
             _ => PhoneCodeError::BadSignature,
         })
@@ -225,6 +260,13 @@ pub const FINGERPRINT_BYTES: usize = 10;
 pub fn fingerprint(key: &[u8]) -> String {
     use sha2::Digest as _;
     let d = sha2::Sha256::digest(key);
-    let hex: String = d[..FINGERPRINT_BYTES].iter().map(|b| format!("{b:02X}")).collect();
-    hex.as_bytes().chunks(4).map(|g| std::str::from_utf8(g).expect("hex is ASCII")).collect::<Vec<_>>().join("-")
+    let hex: String = d[..FINGERPRINT_BYTES]
+        .iter()
+        .map(|b| format!("{b:02X}"))
+        .collect();
+    hex.as_bytes()
+        .chunks(4)
+        .map(|g| std::str::from_utf8(g).expect("hex is ASCII"))
+        .collect::<Vec<_>>()
+        .join("-")
 }

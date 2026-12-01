@@ -28,10 +28,24 @@ pub fn associated_data(host_id: &str, pid: &str) -> Vec<u8> {
 }
 
 /// `nonce ‖ ChaCha20-Poly1305(push_key, nonce, plaintext, ctx("push", hid, pid))`.
-pub fn push_encrypt(key: &[u8; 32], host_id: &str, pid: &str, nonce: &[u8; 12], plaintext: &[u8]) -> Vec<u8> {
+pub fn push_encrypt(
+    key: &[u8; 32],
+    host_id: &str,
+    pid: &str,
+    nonce: &[u8; 12],
+    plaintext: &[u8],
+) -> Vec<u8> {
     let ad = associated_data(host_id, pid);
     let cipher = chacha20poly1305::ChaCha20Poly1305::new(key.into());
-    let ct = cipher.encrypt(nonce.into(), Payload { msg: plaintext, aad: &ad }).expect("encrypt");
+    let ct = cipher
+        .encrypt(
+            nonce.into(),
+            Payload {
+                msg: plaintext,
+                aad: &ad,
+            },
+        )
+        .expect("encrypt");
     let mut out = nonce.to_vec();
     out.extend_from_slice(&ct);
     out
@@ -56,14 +70,27 @@ pub enum PushError {
 }
 
 /// Decrypt raw `ct` bytes.
-pub fn push_decrypt(key: &[u8; 32], host_id: &str, pid: &str, raw: &[u8]) -> Result<Vec<u8>, PushError> {
+pub fn push_decrypt(
+    key: &[u8; 32],
+    host_id: &str,
+    pid: &str,
+    raw: &[u8],
+) -> Result<Vec<u8>, PushError> {
     if raw.len() < NONCE + TAG || raw.len() > PUSH_CT_MAX {
         return Err(PushError::Malformed);
     }
     let ad = associated_data(host_id, pid);
     let cipher = chacha20poly1305::ChaCha20Poly1305::new(key.into());
     let nonce: &[u8; NONCE] = raw[..NONCE].try_into().expect("12 bytes");
-    cipher.decrypt(nonce.into(), Payload { msg: &raw[NONCE..], aad: &ad }).map_err(|_| PushError::Authentication)
+    cipher
+        .decrypt(
+            nonce.into(),
+            Payload {
+                msg: &raw[NONCE..],
+                aad: &ad,
+            },
+        )
+        .map_err(|_| PushError::Authentication)
 }
 
 /// A push's plaintext (§14). Unknown members are ignored; `title`, `body` and
@@ -109,7 +136,14 @@ pub struct PushPlaintext {
 /// if `|ts − now| ≤ 3600` and `seq > last_seq`. On success the caller stores
 /// the returned plaintext's `seq` as the new high-water mark before showing
 /// anything.
-pub fn push_open(key: &[u8; 32], host_id: &str, pid: &str, ct_b64u: &str, now: u64, last_seq: Option<u64>) -> Result<PushPlaintext, PushError> {
+pub fn push_open(
+    key: &[u8; 32],
+    host_id: &str,
+    pid: &str,
+    ct_b64u: &str,
+    now: u64,
+    last_seq: Option<u64>,
+) -> Result<PushPlaintext, PushError> {
     if ct_b64u.len() > PUSH_CT_MAX.div_ceil(3) * 4 {
         return Err(PushError::Malformed);
     }
@@ -132,7 +166,8 @@ pub fn push_open(key: &[u8; 32], host_id: &str, pid: &str, ct_b64u: &str, now: u
 /// can't link to a chat.
 pub fn push_collapse(key: &[u8; 32], chat_id: &str) -> String {
     use hmac::Mac;
-    let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(key).expect("any key length");
+    let mut mac =
+        <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(key).expect("any key length");
     mac.update(chat_id.as_bytes());
     b64u(&mac.finalize().into_bytes()[..12])
 }

@@ -43,19 +43,24 @@ pub fn fingerprint(public_key: Vec<u8>) -> String {
 pub fn p256_point_from_spki(spki: Vec<u8>) -> CoreResult<Vec<u8>> {
     // SEQUENCE { SEQUENCE { OID 1.2.840.10045.2.1, OID 1.2.840.10045.3.1.7 }, BIT STRING 0x00 ‖ point }
     const HEADER: [u8; 26] = [
-        0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42,
-        0x00,
+        0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08,
+        0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00,
     ];
-    let point = spki.strip_prefix(&HEADER[..]).ok_or_else(|| CoreError::invalid("P-256 SubjectPublicKeyInfo"))?;
+    let point = spki
+        .strip_prefix(&HEADER[..])
+        .ok_or_else(|| CoreError::invalid("P-256 SubjectPublicKeyInfo"))?;
     p256_point(point)?;
     Ok(point.to_vec())
 }
 
 pub(crate) fn p256_point(public_key: &[u8]) -> CoreResult<p256::ecdsa::VerifyingKey> {
     if public_key.len() != 65 || public_key[0] != 0x04 {
-        return Err(CoreError::invalid("P-256 public key (65-byte uncompressed point)"));
+        return Err(CoreError::invalid(
+            "P-256 public key (65-byte uncompressed point)",
+        ));
     }
-    p256::ecdsa::VerifyingKey::from_sec1_bytes(public_key).map_err(|_| CoreError::invalid("P-256 public key (not on the curve)"))
+    p256::ecdsa::VerifyingKey::from_sec1_bytes(public_key)
+        .map_err(|_| CoreError::invalid("P-256 public key (not on the curve)"))
 }
 
 /// One DER INTEGER of an ECDSA signature: positive, minimally encoded, at
@@ -90,7 +95,11 @@ fn der_uint(b: &[u8]) -> Option<([u8; 32], &[u8])> {
 /// trailing. The verification catches a broken conversion or a key mix-up,
 /// not a forgery.
 #[uniffi::export]
-pub fn der_to_raw_low_s(der: Vec<u8>, public_key: Vec<u8>, message: Vec<u8>) -> CoreResult<Vec<u8>> {
+pub fn der_to_raw_low_s(
+    der: Vec<u8>,
+    public_key: Vec<u8>,
+    message: Vec<u8>,
+) -> CoreResult<Vec<u8>> {
     let bad = || CoreError::invalid("DER ECDSA signature");
     if der.len() < 8 || der.len() > 72 || der[0] != 0x30 || der[1] as usize != der.len() - 2 {
         return Err(bad());
@@ -107,7 +116,8 @@ pub fn der_to_raw_low_s(der: Vec<u8>, public_key: Vec<u8>, message: Vec<u8>) -> 
     let sig = p256::ecdsa::Signature::from_slice(&raw).map_err(|_| bad())?;
     let low = sig.normalize_s();
     let out: Vec<u8> = low.to_bytes().to_vec();
-    core_verify_p256(&public_key, &message, &out).map_err(|_| CoreError::refused("the signature doesn't verify under this phone's key"))?;
+    core_verify_p256(&public_key, &message, &out)
+        .map_err(|_| CoreError::refused("the signature doesn't verify under this phone's key"))?;
     Ok(out)
 }
 
@@ -133,7 +143,13 @@ pub struct PhoneCode {
 impl From<CorePhoneCode> for PhoneCode {
     fn from(c: CorePhoneCode) -> Self {
         let fingerprint = c.fingerprint();
-        PhoneCode { device_id: c.device_id.to_string(), public_key: c.public_key, label: c.label, signature: c.signature.to_vec(), fingerprint }
+        PhoneCode {
+            device_id: c.device_id.to_string(),
+            public_key: c.public_key,
+            label: c.label,
+            signature: c.signature.to_vec(),
+            fingerprint,
+        }
     }
 }
 
@@ -149,10 +165,18 @@ pub fn clamp_label(label: String) -> String {
 /// ‖ key(65) ‖ label`. The label is clamped first; `device_id` must be the
 /// one the key derives.
 #[uniffi::export]
-pub fn phone_code_preimage(device_id: String, public_key: Vec<u8>, label: String) -> CoreResult<Vec<u8>> {
+pub fn phone_code_preimage(
+    device_id: String,
+    public_key: Vec<u8>,
+    label: String,
+) -> CoreResult<Vec<u8>> {
     let id = uuid_arg("device id", &device_id)?;
     phone_enroll::check_device_id(id, &public_key).map_err(CoreError::refused)?;
-    Ok(phone_enroll::preimage(id, &public_key, &phone_enroll::clamp_label(&label)))
+    Ok(phone_enroll::preimage(
+        id,
+        &public_key,
+        &phone_enroll::clamp_label(&label),
+    ))
 }
 
 /// The `ligusphone1:` text of a code signed with `signature` (64 bytes low S
@@ -160,10 +184,20 @@ pub fn phone_code_preimage(device_id: String, public_key: Vec<u8>, label: String
 /// again before it is returned, so a code this returns is one the desktop
 /// accepts.
 #[uniffi::export]
-pub fn phone_code_encode(device_id: String, public_key: Vec<u8>, label: String, signature: Vec<u8>) -> CoreResult<String> {
+pub fn phone_code_encode(
+    device_id: String,
+    public_key: Vec<u8>,
+    label: String,
+    signature: Vec<u8>,
+) -> CoreResult<String> {
     let id = uuid_arg("device id", &device_id)?;
     let signature: [u8; 64] = crate::fixed("signature", &signature)?;
-    let code = CorePhoneCode { device_id: id, public_key, label: phone_enroll::clamp_label(&label), signature };
+    let code = CorePhoneCode {
+        device_id: id,
+        public_key,
+        label: phone_enroll::clamp_label(&label),
+        signature,
+    };
     let text = code.encode();
     CorePhoneCode::decode(&text).map_err(|e| CoreError::refused(e.to_string()))?;
     Ok(text)
@@ -172,13 +206,19 @@ pub fn phone_code_encode(device_id: String, public_key: Vec<u8>, label: String, 
 /// Read and verify a phone code (whitespace and line breaks ignored).
 #[uniffi::export]
 pub fn phone_code_decode(text: String) -> CoreResult<PhoneCode> {
-    CorePhoneCode::decode(&text).map(Into::into).map_err(|e| CoreError::refused(e.to_string()))
+    CorePhoneCode::decode(&text)
+        .map(Into::into)
+        .map_err(|e| CoreError::refused(e.to_string()))
 }
 
 /// The phone's enrollment statement (signed once, with its device key):
 /// `ligus_core::crypto::phone_consent_preimage(workspace, account, device)`.
 #[uniffi::export]
-pub fn phone_consent_preimage(workspace_id: String, account_id: String, device_id: String) -> CoreResult<Vec<u8>> {
+pub fn phone_consent_preimage(
+    workspace_id: String,
+    account_id: String,
+    device_id: String,
+) -> CoreResult<Vec<u8>> {
     Ok(ligus_core::crypto::phone_consent_preimage(
         uuid_arg("workspace id", &workspace_id)?,
         uuid_arg("account id", &account_id)?,

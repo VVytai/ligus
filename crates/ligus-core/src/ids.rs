@@ -163,14 +163,29 @@ mod tests {
     #[test]
     fn each_serializes_as_the_value_it_wraps() {
         let id = Uuid::from_u128(7);
-        assert_eq!(serde_json::to_value(WorkspaceId(id)).unwrap(), serde_json::to_value(id).unwrap());
-        assert_eq!(serde_json::to_value(TurnId(id)).unwrap(), serde_json::to_value(id).unwrap());
-        assert_eq!(serde_json::to_value(RoomName::new("r1")).unwrap(), serde_json::json!("r1"));
-        assert_eq!(serde_json::from_value::<RoomName>(serde_json::json!("r1")).unwrap(), RoomName::new("r1"));
+        assert_eq!(
+            serde_json::to_value(WorkspaceId(id)).unwrap(),
+            serde_json::to_value(id).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_value(TurnId(id)).unwrap(),
+            serde_json::to_value(id).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_value(RoomName::new("r1")).unwrap(),
+            serde_json::json!("r1")
+        );
+        assert_eq!(
+            serde_json::from_value::<RoomName>(serde_json::json!("r1")).unwrap(),
+            RoomName::new("r1")
+        );
     }
 
     #[test]
     fn a_rooms_workspace_is_the_derived_id() {
-        assert_eq!(RoomName::new(" r1 ").workspace_id().uuid(), crate::room_workspace_id("r1"));
+        assert_eq!(
+            RoomName::new(" r1 ").workspace_id().uuid(),
+            crate::room_workspace_id("r1")
+        );
     }
 }

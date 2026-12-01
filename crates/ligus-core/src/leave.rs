@@ -31,7 +31,8 @@ pub struct Left {
 
 /// The refusal when the leaver is the last Owner (or would be, after an
 /// earlier leave).
-pub const LAST_OWNER: &str = "Couldn't leave: you're the last Owner. Make someone else an Owner first";
+pub const LAST_OWNER: &str =
+    "Couldn't leave: you're the last Owner. Make someone else an Owner first";
 
 /// The refusal for the founder.
 pub const FOUNDER: &str = "Couldn't leave: the founder stays in the workspace";

@@ -103,11 +103,10 @@
 //! Secrets: the offer's secret, `k_req` and `k_ans` are wiped on drop, and
 //! no `Debug` or error message here prints them or the offer text.
 
-
+use crate::crypto::SigningKeypair;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use hmac::{KeyInit, Mac};
-use crate::crypto::SigningKeypair;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use zeroize::{Zeroize, Zeroizing};
@@ -594,7 +593,10 @@ pub struct RequestExt {
 impl RequestExt {
     /// Extensions naming the phone's previous device id.
     pub fn previous(device: Uuid) -> Self {
-        Self { previous_device_id: Some(device), wire: Vec::new() }
+        Self {
+            previous_device_id: Some(device),
+            wire: Vec::new(),
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -623,7 +625,10 @@ impl RequestExt {
         let mut seen = [false; 256];
         let mut i = 0;
         while i < ext.len() {
-            let (ty, len) = (ext[i], *ext.get(i + 1).ok_or(EnrollError::Malformed)? as usize);
+            let (ty, len) = (
+                ext[i],
+                *ext.get(i + 1).ok_or(EnrollError::Malformed)? as usize,
+            );
             let value = ext.get(i + 2..i + 2 + len).ok_or(EnrollError::Malformed)?;
             if std::mem::replace(&mut seen[ty as usize], true) {
                 return Err(EnrollError::Malformed);
@@ -659,7 +664,10 @@ struct RawRequest {
 
 impl RawRequest {
     fn parse(text: &str) -> Result<Self, EnrollError> {
-        let (body, v2) = match (text.strip_prefix(REQUEST_PREFIX), text.strip_prefix(REQUEST_V2_PREFIX)) {
+        let (body, v2) = match (
+            text.strip_prefix(REQUEST_PREFIX),
+            text.strip_prefix(REQUEST_V2_PREFIX),
+        ) {
             (Some(b), _) => (b, false),
             (None, Some(b)) => (b, true),
             (None, None) => return Err(EnrollError::NotARequest),
@@ -670,7 +678,10 @@ impl RawRequest {
             if n == 0 || n > MAX_EXT {
                 return Err(EnrollError::Malformed);
             }
-            let ext = b.get(REQUEST_FIXED + 1..REQUEST_FIXED + 1 + n).ok_or(EnrollError::Malformed)?.to_vec();
+            let ext = b
+                .get(REQUEST_FIXED + 1..REQUEST_FIXED + 1 + n)
+                .ok_or(EnrollError::Malformed)?
+                .to_vec();
             RequestExt::decode(&ext)?;
             (Some(ext), REQUEST_FIXED + 1 + n)
         } else {
@@ -697,8 +708,21 @@ impl RawRequest {
     fn signed(&self) -> Vec<u8> {
         let f = &self.fields;
         match &self.ext {
-            None => request_signed_preimage(f.rid, f.workspace_id, f.desktop_device_id, f.exp, &self.code_body),
-            Some(ext) => request_signed_preimage_v2(f.rid, f.workspace_id, f.desktop_device_id, f.exp, ext, &self.code_body),
+            None => request_signed_preimage(
+                f.rid,
+                f.workspace_id,
+                f.desktop_device_id,
+                f.exp,
+                &self.code_body,
+            ),
+            Some(ext) => request_signed_preimage_v2(
+                f.rid,
+                f.workspace_id,
+                f.desktop_device_id,
+                f.exp,
+                ext,
+                &self.code_body,
+            ),
         }
     }
 
@@ -738,12 +762,27 @@ impl EnrollRequest {
 
     /// [`EnrollRequest::build`] with extensions (a v2 request when `ext`
     /// says anything; a previous device id equal to this phone's is dropped).
-    pub fn build_with(offer: &Offer, code: &PhoneCode, mut ext: RequestExt, sign: impl FnOnce(&[u8]) -> [u8; 64]) -> Self {
-        if ext.previous_device_id.is_some_and(|d| d == code.device_id || d.is_nil()) {
+    pub fn build_with(
+        offer: &Offer,
+        code: &PhoneCode,
+        mut ext: RequestExt,
+        sign: impl FnOnce(&[u8]) -> [u8; 64],
+    ) -> Self {
+        if ext
+            .previous_device_id
+            .is_some_and(|d| d == code.device_id || d.is_nil())
+        {
             ext = RequestExt::default();
         }
         let keys = offer.keys();
-        let signed = Self::preimage(keys.rid, offer.workspace_id, offer.desktop_device_id, offer.exp, &ext, &code.body());
+        let signed = Self::preimage(
+            keys.rid,
+            offer.workspace_id,
+            offer.desktop_device_id,
+            offer.exp,
+            &ext,
+            &code.body(),
+        );
         let phone_sig = sign(&signed);
         let mac = keys.request_mac(&signed, &phone_sig);
         Self {
@@ -758,7 +797,14 @@ impl EnrollRequest {
         }
     }
 
-    fn preimage(rid: Rid, ws: Uuid, desktop: Uuid, exp: u64, ext: &RequestExt, code_body: &[u8]) -> Vec<u8> {
+    fn preimage(
+        rid: Rid,
+        ws: Uuid,
+        desktop: Uuid,
+        exp: u64,
+        ext: &RequestExt,
+        code_body: &[u8],
+    ) -> Vec<u8> {
         if ext.is_empty() {
             request_signed_preimage(rid, ws, desktop, exp, code_body)
         } else {
@@ -768,7 +814,14 @@ impl EnrollRequest {
 
     /// What the phone signed.
     pub fn signed(&self) -> Vec<u8> {
-        Self::preimage(self.rid, self.workspace_id, self.desktop_device_id, self.exp, &self.ext, &self.code.body())
+        Self::preimage(
+            self.rid,
+            self.workspace_id,
+            self.desktop_device_id,
+            self.exp,
+            &self.ext,
+            &self.code.body(),
+        )
     }
 
     /// The phone's device id before a key reset, when the request says so
@@ -1366,7 +1419,12 @@ impl PhoneOffer {
 
     /// [`PhoneOffer::build_request`] with v2 extensions (a key reset names
     /// the previous device).
-    pub fn build_request_with(&self, code: &PhoneCode, ext: RequestExt, sign: impl FnOnce(&[u8]) -> [u8; 64]) -> EnrollRequest {
+    pub fn build_request_with(
+        &self,
+        code: &PhoneCode,
+        ext: RequestExt,
+        sign: impl FnOnce(&[u8]) -> [u8; 64],
+    ) -> EnrollRequest {
         EnrollRequest::build_with(&self.offer, code, ext, sign)
     }
 

@@ -30,10 +30,34 @@ struct Present {
 }
 
 fn present() -> impl Strategy<Value = Present> {
-    let status = prop_oneof![Just(None), Just(Some(ReplyStatus::Ok)), Just(Some(ReplyStatus::Failed)), Just(Some(ReplyStatus::Canceled))];
-    (any::<bool>(), any::<bool>(), any::<bool>(), any::<bool>(), any::<bool>(), status, any::<bool>(), any::<bool>()).prop_map(
-        |(claim, reply, ask, close_ask, complete, status, swept, remove)| Present { claim, reply, ask, close_ask, complete, status, swept, remove },
+    let status = prop_oneof![
+        Just(None),
+        Just(Some(ReplyStatus::Ok)),
+        Just(Some(ReplyStatus::Failed)),
+        Just(Some(ReplyStatus::Canceled))
+    ];
+    (
+        any::<bool>(),
+        any::<bool>(),
+        any::<bool>(),
+        any::<bool>(),
+        any::<bool>(),
+        status,
+        any::<bool>(),
+        any::<bool>(),
     )
+        .prop_map(
+            |(claim, reply, ask, close_ask, complete, status, swept, remove)| Present {
+                claim,
+                reply,
+                ask,
+                close_ask,
+                complete,
+                status,
+                swept,
+                remove,
+            },
+        )
 }
 
 struct Fixture {
@@ -42,7 +66,12 @@ struct Fixture {
     events: Vec<SessionEventEnvelope>,
 }
 
-fn env(base: &ChatSession, lamport: u64, signer: Option<Uuid>, payload: SessionEvent) -> SessionEventEnvelope {
+fn env(
+    base: &ChatSession,
+    lamport: u64,
+    signer: Option<Uuid>,
+    payload: SessionEvent,
+) -> SessionEventEnvelope {
     let mut e = SessionEventEnvelope::new(base.id, base.workspace_id, lamport as i64, payload);
     e.lamport = lamport;
     e.signer_device_id = signer;
@@ -58,36 +87,121 @@ fn fixture(p: Present) -> Fixture {
     placeholder.reply_to_message_id = Some(trigger);
     placeholder.origin_device_id = Some(DEVICE);
     let reply = placeholder.id;
-    let ask = HumanAsk { ask_id: Uuid::from_u128(0xa5), turn_id: reply, agent_key: "primary".into(), question: "which?".into(), ..Default::default() };
+    let ask = HumanAsk {
+        ask_id: Uuid::from_u128(0xa5),
+        turn_id: reply,
+        agent_key: "primary".into(),
+        question: "which?".into(),
+        ..Default::default()
+    };
     let mut events = vec![
-        env(&base, 1, None, SessionEvent::SessionSnapshot { session: Box::new(base.clone()) }),
-        env(&base, 2, None, SessionEvent::MessageAppended { message: trigger_msg }),
+        env(
+            &base,
+            1,
+            None,
+            SessionEvent::SessionSnapshot {
+                session: Box::new(base.clone()),
+            },
+        ),
+        env(
+            &base,
+            2,
+            None,
+            SessionEvent::MessageAppended {
+                message: trigger_msg,
+            },
+        ),
     ];
     if p.claim {
-        events.push(env(&base, 3, Some(DEVICE), SessionEvent::TurnClaimed { trigger_id: trigger, device_id: DEVICE, epoch: 0, supersedes: None, repo_id: None }));
+        events.push(env(
+            &base,
+            3,
+            Some(DEVICE),
+            SessionEvent::TurnClaimed {
+                trigger_id: trigger,
+                device_id: DEVICE,
+                epoch: 0,
+                supersedes: None,
+                repo_id: None,
+            },
+        ));
     }
     if p.reply {
-        events.push(env(&base, 4, Some(DEVICE), SessionEvent::MessageAppended { message: placeholder }));
+        events.push(env(
+            &base,
+            4,
+            Some(DEVICE),
+            SessionEvent::MessageAppended {
+                message: placeholder,
+            },
+        ));
     }
     if p.ask {
-        events.push(env(&base, 5, Some(DEVICE), SessionEvent::FlowRecorded { record: FlowRecord::HumanAsk(ask.clone()) }));
+        events.push(env(
+            &base,
+            5,
+            Some(DEVICE),
+            SessionEvent::FlowRecorded {
+                record: FlowRecord::HumanAsk(ask.clone()),
+            },
+        ));
         if p.close_ask {
-            let closed = HumanAsk { closed: true, ..ask };
-            events.push(env(&base, 6, Some(DEVICE), SessionEvent::FlowRecorded { record: FlowRecord::HumanAsk(closed) }));
+            let closed = HumanAsk {
+                closed: true,
+                ..ask
+            };
+            events.push(env(
+                &base,
+                6,
+                Some(DEVICE),
+                SessionEvent::FlowRecorded {
+                    record: FlowRecord::HumanAsk(closed),
+                },
+            ));
         }
     }
     if p.complete {
-        let outcome = p.status.map(|st| ReplyOutcome { model: "opus".into(), ..ReplyOutcome::status(st) });
-        events.push(env(&base, 7, Some(DEVICE), SessionEvent::MessageCompleted { message_id: reply, body: "done".into(), outcome }));
+        let outcome = p.status.map(|st| ReplyOutcome {
+            model: "opus".into(),
+            ..ReplyOutcome::status(st)
+        });
+        events.push(env(
+            &base,
+            7,
+            Some(DEVICE),
+            SessionEvent::MessageCompleted {
+                message_id: reply,
+                body: "done".into(),
+                outcome,
+            },
+        ));
     }
     if p.swept {
         let cancel = Some(ReplyOutcome::status(ReplyStatus::Canceled));
-        events.push(env(&base, 9, Some(SWEEPER), SessionEvent::MessageCompleted { message_id: reply, body: "partial".into(), outcome: cancel }));
+        events.push(env(
+            &base,
+            9,
+            Some(SWEEPER),
+            SessionEvent::MessageCompleted {
+                message_id: reply,
+                body: "partial".into(),
+                outcome: cancel,
+            },
+        ));
     }
     if p.remove {
-        events.push(env(&base, 8, None, SessionEvent::MessageRemoved { message_id: reply }));
+        events.push(env(
+            &base,
+            8,
+            None,
+            SessionEvent::MessageRemoved { message_id: reply },
+        ));
     }
-    Fixture { trigger, reply, events }
+    Fixture {
+        trigger,
+        reply,
+        events,
+    }
 }
 
 fn fold(events: &[SessionEventEnvelope]) -> ChatSession {
@@ -153,9 +267,25 @@ proptest! {
 
 #[test]
 fn a_removed_trigger_has_no_turn() {
-    let p = Present { claim: true, reply: true, ask: false, close_ask: false, complete: true, status: None, swept: false, remove: false };
+    let p = Present {
+        claim: true,
+        reply: true,
+        ask: false,
+        close_ask: false,
+        complete: true,
+        status: None,
+        swept: false,
+        remove: false,
+    };
     let mut f = fixture(p);
     let base = fold(&f.events[..1]);
-    f.events.push(env(&base, 9, None, SessionEvent::MessageRemoved { message_id: f.trigger }));
+    f.events.push(env(
+        &base,
+        9,
+        None,
+        SessionEvent::MessageRemoved {
+            message_id: f.trigger,
+        },
+    ));
     assert!(fold(&f.events).turn(f.trigger, None).is_none());
 }

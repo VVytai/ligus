@@ -49,7 +49,10 @@ fn as_read_by_v04(a: &WorkspaceAgent) -> AgentV04 {
 /// The upsert a 0.4 build writes after editing `a` as it read it.
 fn v04_upsert(a: &AgentV04) -> SessionEvent {
     let agent: WorkspaceAgent = serde_json::from_value(serde_json::to_value(a).unwrap()).unwrap();
-    assert!(agent.run.is_none() && agent.placement.is_none(), "a 0.4 record has no sticky fields");
+    assert!(
+        agent.run.is_none() && agent.placement.is_none(),
+        "a 0.4 record has no sticky fields"
+    );
     SessionEvent::AgentUpserted { agent }
 }
 
@@ -60,7 +63,13 @@ fn world() -> SignedWorld {
     w.admit("ana", "ben", WorkspaceRole::Admin);
     w.admit("ana", "cy", WorkspaceRole::Contributor);
     w.admit("ana", "dee", WorkspaceRole::Contributor);
-    w.push("ana", SessionEvent::WorkspaceRulesSet { version: 3, presence: None });
+    w.push(
+        "ana",
+        SessionEvent::WorkspaceRulesSet {
+            version: 3,
+            presence: None,
+        },
+    );
     for who in ["cy", "dee"] {
         let mut host = WorkspaceHost::new(host_of(&w, who), HostKind::Device, format!("{who}-mbp"));
         host.owner_actor_id = who.into();
@@ -83,7 +92,10 @@ fn cy_agent(w: &SignedWorld) -> WorkspaceAgent {
     a.owner_actor_id = "cy".into();
     a.created_at = Timestamp::from_unix_seconds(0);
     a.host_id = host_of(w, "cy");
-    a.for_write(Some(ResolvedRun { harness: "claudeCode".into(), model: "opus".into() }))
+    a.for_write(Some(ResolvedRun {
+        harness: "claudeCode".into(),
+        model: "opus".into(),
+    }))
 }
 
 fn up(a: &WorkspaceAgent) -> SessionEvent {
@@ -91,7 +103,11 @@ fn up(a: &WorkspaceAgent) -> SessionEvent {
 }
 
 fn folded(w: &SignedWorld) -> WorkspaceAgent {
-    w.config().workspace_agents.into_iter().find(|a| a.id == Uuid::from_u128(AGENT)).expect("agent folded")
+    w.config()
+        .workspace_agents
+        .into_iter()
+        .find(|a| a.id == Uuid::from_u128(AGENT))
+        .expect("agent folded")
 }
 
 /// A world with Cy's agent in it (an Admin creates it: a new agent with a
@@ -102,7 +118,12 @@ fn with_agent() -> (SignedWorld, WorkspaceAgent) {
     let id = w.push("ben", up(&a));
     assert_eq!(w.verdict(id), Verdict::Allowed);
     let a = folded(&w);
-    assert_eq!(a.placement, Some(Placement::Host { host_id: host_of(&w, "cy") }));
+    assert_eq!(
+        a.placement,
+        Some(Placement::Host {
+            host_id: host_of(&w, "cy")
+        })
+    );
     (w, a)
 }
 
@@ -112,19 +133,39 @@ fn with_agent() -> (SignedWorld, WorkspaceAgent) {
 fn an_older_rename_keeps_the_sticky_fields_and_an_older_move_wins() {
     let (mut w, a) = with_agent();
     let mut old = as_read_by_v04(&a);
-    assert_eq!((old.runtime_id.as_str(), old.host_id.as_str()), ("ws-claude", host_of(&w, "cy").as_str()), "0.4 reads the same routing");
+    assert_eq!(
+        (old.runtime_id.as_str(), old.host_id.as_str()),
+        ("ws-claude", host_of(&w, "cy").as_str()),
+        "0.4 reads the same routing"
+    );
     old.name = "scout-2".into();
     let id = w.push_bare("cy", v04_upsert(&old));
-    assert_eq!(w.verdict(id), Verdict::Allowed, "the owner renames without presence");
+    assert_eq!(
+        w.verdict(id),
+        Verdict::Allowed,
+        "the owner renames without presence"
+    );
     let after = folded(&w);
     assert_eq!(after.name, "scout-2");
-    assert_eq!((after.run.clone(), after.placement.clone()), (a.run.clone(), a.placement.clone()), "kept");
+    assert_eq!(
+        (after.run.clone(), after.placement.clone()),
+        (a.run.clone(), a.placement.clone()),
+        "kept"
+    );
 
     old.host_id = String::new();
     let id = w.push("ben", v04_upsert(&old));
-    assert_eq!(w.verdict(id), Verdict::Allowed, "an Admin moves it with presence");
+    assert_eq!(
+        w.verdict(id),
+        Verdict::Allowed,
+        "an Admin moves it with presence"
+    );
     let moved = folded(&w);
-    assert_eq!(moved.placement, Some(Placement::OwnerDevices), "legacy wins");
+    assert_eq!(
+        moved.placement,
+        Some(Placement::OwnerDevices),
+        "legacy wins"
+    );
     assert_eq!(moved.host_id, "");
 }
 
@@ -139,17 +180,39 @@ fn an_old_shaped_upsert_cant_escalate() {
     old.host_id = host_of(&w, "dee");
     for proof in [Proof::None, Proof::Recovery] {
         let id = w.write("cy", None, v04_upsert(&old), None, proof);
-        assert_eq!(w.verdict(id), Verdict::Denied, "a Contributor moves an agent onto Dee's computer");
+        assert_eq!(
+            w.verdict(id),
+            Verdict::Denied,
+            "a Contributor moves an agent onto Dee's computer"
+        );
     }
     assert_eq!(folded(&w).host_id, host_of(&w, "cy"));
 
     let mut sneaky = a.clone();
-    sneaky.placement = Some(Placement::Host { host_id: host_of(&w, "dee") });
-    sneaky.run = Some(AgentRun { harness: "codex".into(), source: "codex".into(), model: "gpt-5.3-codex".into(), resolved: None });
+    sneaky.placement = Some(Placement::Host {
+        host_id: host_of(&w, "dee"),
+    });
+    sneaky.run = Some(AgentRun {
+        harness: "codex".into(),
+        source: "codex".into(),
+        model: "gpt-5.3-codex".into(),
+        resolved: None,
+    });
     let id = w.push_bare("cy", up(&sneaky));
     let after = folded(&w);
-    assert_eq!(after.effective_placement(), Placement::Host { host_id: host_of(&w, "cy") }, "{:?}", w.verdict(id));
-    assert_eq!(after.effective_run().runtime_ref(), Some("ws-claude"), "rules 3: a run spec is inert");
+    assert_eq!(
+        after.effective_placement(),
+        Placement::Host {
+            host_id: host_of(&w, "cy")
+        },
+        "{:?}",
+        w.verdict(id)
+    );
+    assert_eq!(
+        after.effective_run().runtime_ref(),
+        Some("ws-claude"),
+        "rules 3: a run spec is inert"
+    );
 }
 
 /// H15: on rules 3 the M13 write (run and placement mirrored, `runtime_id`
@@ -165,13 +228,25 @@ fn the_m13_write_needs_no_admin_or_presence() {
     let id = w.push("cy", v04_upsert(&old));
     assert_eq!(w.verdict(id), Verdict::Allowed);
     assert!(folded(&w).run.is_none());
-    let m13 = folded(&w).for_write(Some(ResolvedRun { harness: "claudeCode".into(), model: "opus".into() }));
+    let m13 = folded(&w).for_write(Some(ResolvedRun {
+        harness: "claudeCode".into(),
+        model: "opus".into(),
+    }));
     let id = w.push_bare("cy", up(&m13));
     assert_eq!(w.verdict(id), Verdict::Allowed);
     let f = folded(&w);
     assert_eq!(f.runtime_id, "ws-claude", "never rewritten");
-    assert_eq!(f.run.as_ref().and_then(|r| r.runtime_ref()), Some("ws-claude"));
-    assert_eq!(f.run.as_ref().and_then(|r| r.resolved.clone()).map(|r| r.model), Some("opus".into()));
+    assert_eq!(
+        f.run.as_ref().and_then(|r| r.runtime_ref()),
+        Some("ws-claude")
+    );
+    assert_eq!(
+        f.run
+            .as_ref()
+            .and_then(|r| r.resolved.clone())
+            .map(|r| r.model),
+        Some("opus".into())
+    );
     assert_eq!(f.placement, Some(Placement::OwnerDevices));
 }
 
@@ -189,15 +264,36 @@ fn a_former_members_host_leaves_its_agents_host_gone() {
     assert_eq!(w.verdict(id), Verdict::Allowed);
     // An honest removal: Dee's chain so far stands (her host record too).
     let dee = std::collections::BTreeSet::from([w.people["dee"].device_id]);
-    let watermark = ligus_core::watermark::heads_of(&w.cfg, ligus_core::workspace_config_session_id(w.wid), &dee);
-    w.push("ana", SessionEvent::MemberRemoved { member_id: "dee".into(), watermark });
+    let watermark = ligus_core::watermark::heads_of(
+        &w.cfg,
+        ligus_core::workspace_config_session_id(w.wid),
+        &dee,
+    );
+    w.push(
+        "ana",
+        SessionEvent::MemberRemoved {
+            member_id: "dee".into(),
+            watermark,
+        },
+    );
     let gone_fold = w.config();
     let gone = folded(&w);
     assert!(gone.host_gone && gone.is_host_gone());
     assert_eq!(gone.host_id, "", "older readers: unbound, as today");
-    assert_eq!(gone.effective_placement(), Placement::Host { host_id: host_of(&w, "dee") });
+    assert_eq!(
+        gone.effective_placement(),
+        Placement::Host {
+            host_id: host_of(&w, "dee")
+        }
+    );
     assert_eq!(as_read_by_v04(&gone).host_id, "");
-    assert!(serde_json::to_value(&gone).unwrap().get("hostGone").is_none(), "fold-only, never written");
+    assert!(
+        serde_json::to_value(&gone)
+            .unwrap()
+            .get("hostGone")
+            .is_none(),
+        "fold-only, never written"
+    );
 
     let mut renamed = gone.clone();
     renamed.name = "boxed-2".into();
@@ -207,14 +303,23 @@ fn a_former_members_host_leaves_its_agents_host_gone() {
     let roster = w.roster();
     let judge_here = |w: &mut SignedWorld, a: &WorkspaceAgent| {
         let env = w.draft("cy", None, up(a), None);
-        let ctx = ligus_core::authz::Ctx { fold: &gone_fold, running: &roster, workspace: None, trusted: false, checked: false };
+        let ctx = ligus_core::authz::Ctx {
+            fold: &gone_fold,
+            running: &roster,
+            workspace: None,
+            trusted: false,
+            checked: false,
+        };
         ligus_core::authz::authorize(&env, &ctx) == ligus_core::authz::Decision::Allow
     };
     let mut as_04 = renamed.clone();
     as_04.run = None;
     as_04.placement = None;
     assert!(judge_here(&mut w, &renamed.for_write(None)));
-    assert!(!judge_here(&mut w, &as_04), "host_id \"\" from the finished fold is a move");
+    assert!(
+        !judge_here(&mut w, &as_04),
+        "host_id \"\" from the finished fold is a move"
+    );
     let id = w.push_bare("cy", up(&renamed.for_write(None)));
     assert_eq!(w.verdict(id), Verdict::Allowed, "a rename isn't a move");
     let f = folded(&w);
@@ -245,7 +350,12 @@ fn arb_run() -> impl Strategy<Value = Option<AgentRun>> {
         Just(None),
         Just(Some(AgentRun::mirror("ws-claude", None))),
         Just(Some(AgentRun::mirror("rt-2", None))),
-        Just(Some(AgentRun { harness: "codex".into(), source: "codex".into(), model: "gpt-5.3-codex".into(), resolved: None })),
+        Just(Some(AgentRun {
+            harness: "codex".into(),
+            source: "codex".into(),
+            model: "gpt-5.3-codex".into(),
+            resolved: None
+        })),
     ]
 }
 

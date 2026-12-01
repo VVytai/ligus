@@ -82,16 +82,29 @@ impl Turn {
             }
         }
         let slot = session.turn_dispatch.get(&key);
-        let claim = session.turn_claims.get(&key).map(|d| (*d, slot.map(|s| s.epoch).unwrap_or(0)));
-        let reply = slot.and_then(|s| s.answer).and_then(|a| session.messages.iter().find(|m| m.id == a));
+        let claim = session
+            .turn_claims
+            .get(&key)
+            .map(|d| (*d, slot.map(|s| s.epoch).unwrap_or(0)));
+        let reply = slot
+            .and_then(|s| s.answer)
+            .and_then(|a| session.messages.iter().find(|m| m.id == a));
         let id = reply.map(|m| TurnId(m.id));
         let asks: Vec<Uuid> = match id {
-            Some(t) => session.flow.asks.values().filter(|a| a.ask.turn_id == t.0).map(|a| a.ask.ask_id).collect(),
+            Some(t) => session
+                .flow
+                .asks
+                .values()
+                .filter(|a| a.ask.turn_id == t.0)
+                .map(|a| a.ask.ask_id)
+                .collect(),
             None => Vec::new(),
         };
         let state = match reply {
             Some(m) if m.is_streaming => {
-                let waiting = asks.iter().any(|a| session.flow.asks.get(a).is_some_and(|s| s.is_open()));
+                let waiting = asks
+                    .iter()
+                    .any(|a| session.flow.asks.get(a).is_some_and(|s| s.is_open()));
                 if waiting {
                     TurnState::WaitingOnAsk
                 } else {
@@ -106,8 +119,19 @@ impl Turn {
             None if claim.is_some() => TurnState::Claimed,
             None => TurnState::Queued,
         };
-        let outcome = reply.filter(|m| !m.is_streaming).and_then(|m| m.outcome.clone());
-        Some(Turn { key, trigger, agent, id, claim, state, asks, outcome })
+        let outcome = reply
+            .filter(|m| !m.is_streaming)
+            .and_then(|m| m.outcome.clone());
+        Some(Turn {
+            key,
+            trigger,
+            agent,
+            id,
+            claim,
+            state,
+            asks,
+            outcome,
+        })
     }
 }
 
@@ -122,7 +146,10 @@ impl ChatSession {
     /// message it answers; anything else its own time.
     pub fn display_at(&self, m: &ChatMessage) -> Timestamp {
         let at = m.posted_at();
-        let trigger = m.reply_to_message_id.and_then(|t| self.messages.iter().find(|x| x.id == t)).map(ChatMessage::posted_at);
+        let trigger = m
+            .reply_to_message_id
+            .and_then(|t| self.messages.iter().find(|x| x.id == t))
+            .map(ChatMessage::posted_at);
         match trigger {
             Some(t) if t > at => t,
             _ => at,

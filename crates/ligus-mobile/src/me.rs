@@ -49,7 +49,10 @@ pub enum MeRefusal {
     OtherDevice { device_id: String },
     /// The box's fingerprint for this phone's key isn't this phone's.
     #[error("The box's key fingerprint for this phone ({box_fingerprint}) isn't this phone's ({phone_fingerprint}). Don't sign anything on this box until you've checked My devices on your desktop.")]
-    FingerprintMismatch { box_fingerprint: String, phone_fingerprint: String },
+    FingerprintMismatch {
+        box_fingerprint: String,
+        phone_fingerprint: String,
+    },
     #[error("The box's answer about this phone can't be used: {why}.")]
     Malformed { why: String },
     /// The box now names another workspace, account, member or passkey
@@ -84,17 +87,25 @@ struct Me {
 
 /// `Uuid::parse_str`'s spellings, written back canonically.
 fn uuid(s: &str, what: &str) -> Result<String, MeRefusal> {
-    Uuid::parse_str(s).map(|u| u.to_string()).map_err(|_| malformed(what))
+    Uuid::parse_str(s)
+        .map(|u| u.to_string())
+        .map_err(|_| malformed(what))
 }
 
 fn clean(s: Option<&str>) -> Option<String> {
-    s.map(ligus_proto::names::clean_display_name).filter(|c| !c.is_empty())
+    s.map(ligus_proto::names::clean_display_name)
+        .filter(|c| !c.is_empty())
 }
 
 /// `XXXX-XXXX-XXXX-XXXX-XXXX`, upper-case hex.
 fn is_fingerprint(s: &str) -> bool {
     let g: Vec<&str> = s.split('-').collect();
-    g.len() == 5 && g.iter().all(|p| p.len() == 4 && p.bytes().all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(&b)))
+    g.len() == 5
+        && g.iter().all(|p| {
+            p.len() == 4
+                && p.bytes()
+                    .all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(&b))
+        })
 }
 
 /// A WebAuthn RP id: a lower-case host name (no scheme, port or path).
@@ -104,7 +115,8 @@ fn is_rp_id(s: &str) -> bool {
         && !s.starts_with('.')
         && !s.ends_with('.')
         && !s.contains("..")
-        && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.')
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.')
 }
 
 /// `https://<rp or a subdomain>[:port]` (plain http only for localhost), or
@@ -121,7 +133,11 @@ fn is_origin(s: &str, rp: &str) -> bool {
         return false;
     }
     let host = match rest.rsplit_once(':') {
-        Some((h, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) && port.len() <= 5 => h,
+        Some((h, port))
+            if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) && port.len() <= 5 =>
+        {
+            h
+        }
         Some(_) => return false,
         None => rest,
     };
@@ -139,7 +155,12 @@ fn is_origin(s: &str, rp: &str) -> bool {
 /// sane passkey relying party. A 403 `device_not_certified` is its own
 /// refusal. Names are cleaned for display.
 #[uniffi::export]
-pub fn me_binding(status: u16, body: Vec<u8>, device_id: String, public_key: Vec<u8>) -> Result<PhoneBinding, MeRefusal> {
+pub fn me_binding(
+    status: u16,
+    body: Vec<u8>,
+    device_id: String,
+    public_key: Vec<u8>,
+) -> Result<PhoneBinding, MeRefusal> {
     if status == 403 {
         let v: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
         if v.get("error").and_then(Value::as_str) == Some("device_not_certified") {
@@ -157,7 +178,10 @@ pub fn me_binding(status: u16, body: Vec<u8>, device_id: String, public_key: Vec
     let s = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
 
     let mine = uuid(&device_id, "this phone's device id")?;
-    let theirs = uuid(&s(&me.device, "id").ok_or_else(|| malformed("device id"))?, "device id")?;
+    let theirs = uuid(
+        &s(&me.device, "id").ok_or_else(|| malformed("device id"))?,
+        "device id",
+    )?;
     if theirs != mine {
         return Err(MeRefusal::OtherDevice { device_id: theirs });
     }
@@ -169,14 +193,29 @@ pub fn me_binding(status: u16, body: Vec<u8>, device_id: String, public_key: Vec
     let my_fp = ligus_core::phone_enroll::fingerprint(&public_key);
     if let Some(fp) = s(&me.device, "fingerprint").filter(|f| !f.is_empty()) {
         if fp.to_ascii_uppercase() != my_fp {
-            let shown = if is_fingerprint(&fp.to_ascii_uppercase()) { fp.to_ascii_uppercase() } else { "not a fingerprint".into() };
-            return Err(MeRefusal::FingerprintMismatch { box_fingerprint: shown, phone_fingerprint: my_fp });
+            let shown = if is_fingerprint(&fp.to_ascii_uppercase()) {
+                fp.to_ascii_uppercase()
+            } else {
+                "not a fingerprint".into()
+            };
+            return Err(MeRefusal::FingerprintMismatch {
+                box_fingerprint: shown,
+                phone_fingerprint: my_fp,
+            });
         }
     }
     let workspace = uuid(&me.workspace_id, "workspace id")?;
-    let account = uuid(&s(&me.account, "id").ok_or_else(|| malformed("account id"))?, "account id")?;
-    let member = uuid(&s(&me.account, "memberId").ok_or_else(|| malformed("member id"))?, "member id")?;
-    let cfg = ligus_core::workspace_config_session_id(Uuid::parse_str(&workspace).expect("canonical")).to_string();
+    let account = uuid(
+        &s(&me.account, "id").ok_or_else(|| malformed("account id"))?,
+        "account id",
+    )?;
+    let member = uuid(
+        &s(&me.account, "memberId").ok_or_else(|| malformed("member id"))?,
+        "member id",
+    )?;
+    let cfg =
+        ligus_core::workspace_config_session_id(Uuid::parse_str(&workspace).expect("canonical"))
+            .to_string();
     if let Some(c) = &me.config_log_id {
         if Uuid::parse_str(c).map(|u| u.to_string()).ok().as_deref() != Some(cfg.as_str()) {
             return Err(malformed("config log id"));
@@ -187,16 +226,26 @@ pub fn me_binding(status: u16, body: Vec<u8>, device_id: String, public_key: Vec
             if !is_rp_id(&r) {
                 return Err(malformed("passkey relying party"));
             }
-            let o: Vec<String> = me.origins.unwrap_or_default().into_iter().filter(|o| !o.is_empty()).collect();
+            let o: Vec<String> = me
+                .origins
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|o| !o.is_empty())
+                .collect();
             if !o.iter().all(|x| is_origin(x, &r)) {
                 return Err(malformed("passkey origins"));
             }
-            let o = if o.is_empty() { vec![format!("https://{r}")] } else { o };
+            let o = if o.is_empty() {
+                vec![format!("https://{r}")]
+            } else {
+                o
+            };
             (Some(r), Some(o))
         }
         None => (None, None),
     };
-    let role = s(&me.account, "role").filter(|r| ["owner", "admin", "contributor", "viewer"].contains(&r.as_str()));
+    let role = s(&me.account, "role")
+        .filter(|r| ["owner", "admin", "contributor", "viewer"].contains(&r.as_str()));
     let caps = me.capabilities.unwrap_or(Value::Null);
     Ok(PhoneBinding {
         workspace_id: workspace,
@@ -211,7 +260,11 @@ pub fn me_binding(status: u16, body: Vec<u8>, device_id: String, public_key: Vec
         rp_id,
         origins,
         device_label: clean(me.device.get("label").and_then(Value::as_str)),
-        consented: me.account.get("consented").and_then(Value::as_bool).unwrap_or(false),
+        consented: me
+            .account
+            .get("consented")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
         accepts_phone_consent: caps.get("phoneConsent").and_then(Value::as_i64) == Some(1),
         offers_phone_label: caps.get("phoneLabel").and_then(Value::as_i64) == Some(1),
     })
@@ -269,8 +322,18 @@ mod tests {
         assert_eq!(b.room.as_deref(), Some("Comb Council"), "names are cleaned");
         assert_eq!(b.device_label.as_deref(), Some("Ana's Pixel"));
         assert!(b.consented && b.accepts_phone_consent && !b.offers_phone_label);
-        assert_eq!(b.config_log_id, ligus_core::workspace_config_session_id(Uuid::parse_str(&b.workspace_id).unwrap()).to_string());
-        let b2 = me_binding(200, body(&id, "", r#","rpId":"ligus.ai""#), id.clone(), key.clone()).unwrap();
+        assert_eq!(
+            b.config_log_id,
+            ligus_core::workspace_config_session_id(Uuid::parse_str(&b.workspace_id).unwrap())
+                .to_string()
+        );
+        let b2 = me_binding(
+            200,
+            body(&id, "", r#","rpId":"ligus.ai""#),
+            id.clone(),
+            key.clone(),
+        )
+        .unwrap();
         assert_eq!(b2.origins, Some(vec!["https://ligus.ai".to_string()]));
     }
 
@@ -278,25 +341,61 @@ mod tests {
     fn anything_else_is_refused() {
         let (id, key) = phone();
         let (other, _) = phone();
-        assert!(matches!(me_binding(200, body(&other, "", ""), id.clone(), key.clone()), Err(MeRefusal::OtherDevice { .. })));
         assert!(matches!(
-            me_binding(200, body(&id, "0000-0000-0000-0000-0000", ""), id.clone(), key.clone()),
+            me_binding(200, body(&other, "", ""), id.clone(), key.clone()),
+            Err(MeRefusal::OtherDevice { .. })
+        ));
+        assert!(matches!(
+            me_binding(
+                200,
+                body(&id, "0000-0000-0000-0000-0000", ""),
+                id.clone(),
+                key.clone()
+            ),
             Err(MeRefusal::FingerprintMismatch { .. })
         ));
         for (extra, why) in [
             (r#","rpId":"Ligus.AI""#, "passkey relying party"),
-            (r#","rpId":"ligus.ai","origins":["https://evil.example"]"#, "passkey origins"),
-            (r#","rpId":"ligus.ai","origins":["http://ligus.ai"]"#, "passkey origins"),
-            (r#","rpId":"ligus.ai","origins":["android:apk-key-hash:short"]"#, "passkey origins"),
-            (r#","configLogId":"55550000-0000-4000-8000-000000000001""#, "config log id"),
+            (
+                r#","rpId":"ligus.ai","origins":["https://evil.example"]"#,
+                "passkey origins",
+            ),
+            (
+                r#","rpId":"ligus.ai","origins":["http://ligus.ai"]"#,
+                "passkey origins",
+            ),
+            (
+                r#","rpId":"ligus.ai","origins":["android:apk-key-hash:short"]"#,
+                "passkey origins",
+            ),
+            (
+                r#","configLogId":"55550000-0000-4000-8000-000000000001""#,
+                "config log id",
+            ),
         ] {
-            assert_eq!(me_binding(200, body(&id, "", extra), id.clone(), key.clone()), Err(malformed(why)), "{extra}");
+            assert_eq!(
+                me_binding(200, body(&id, "", extra), id.clone(), key.clone()),
+                Err(malformed(why)),
+                "{extra}"
+            );
         }
-        let tier = String::from_utf8(body(&id, "", "")).unwrap().replace(r#""tier":"phone""#, r#""tier":"desktop""#);
-        assert!(matches!(me_binding(200, tier.into_bytes(), id.clone(), key.clone()), Err(MeRefusal::Malformed { .. })));
+        let tier = String::from_utf8(body(&id, "", ""))
+            .unwrap()
+            .replace(r#""tier":"phone""#, r#""tier":"desktop""#);
+        assert!(matches!(
+            me_binding(200, tier.into_bytes(), id.clone(), key.clone()),
+            Err(MeRefusal::Malformed { .. })
+        ));
         assert_eq!(
-            me_binding(403, br#"{"error":"device_not_certified","message":"sync\u202e first"}"#.to_vec(), id.clone(), key.clone()),
-            Err(MeRefusal::NotCertified { detail: "sync first".into() })
+            me_binding(
+                403,
+                br#"{"error":"device_not_certified","message":"sync\u202e first"}"#.to_vec(),
+                id.clone(),
+                key.clone()
+            ),
+            Err(MeRefusal::NotCertified {
+                detail: "sync first".into()
+            })
         );
         assert!(me_binding(500, vec![], id, key).is_err());
     }
@@ -304,12 +403,23 @@ mod tests {
     #[test]
     fn a_kept_binding_stands() {
         let (id, key) = phone();
-        let kept = me_binding(200, body(&id, "", r#","rpId":"ligus.ai""#), id.clone(), key.clone()).unwrap();
+        let kept = me_binding(
+            200,
+            body(&id, "", r#","rpId":"ligus.ai""#),
+            id.clone(),
+            key.clone(),
+        )
+        .unwrap();
         let mut renamed = kept.clone();
         renamed.role = Some("admin".into());
         renamed.workspace_name = Some("New name".into());
         assert_eq!(check_kept_binding(kept.clone(), renamed), Ok(()));
-        for (field, what) in [("workspace", "workspace"), ("account", "account"), ("member", "member"), ("rp", "passkey relying party")] {
+        for (field, what) in [
+            ("workspace", "workspace"),
+            ("account", "account"),
+            ("member", "member"),
+            ("rp", "passkey relying party"),
+        ] {
             let mut moved = kept.clone();
             match field {
                 "workspace" => moved.workspace_id = Uuid::new_v4().to_string(),
@@ -317,7 +427,10 @@ mod tests {
                 "member" => moved.member_id = Uuid::new_v4().to_string(),
                 _ => moved.rp_id = Some("evil.example".into()),
             }
-            assert_eq!(check_kept_binding(kept.clone(), moved), Err(MeRefusal::Changed { what: what.into() }));
+            assert_eq!(
+                check_kept_binding(kept.clone(), moved),
+                Err(MeRefusal::Changed { what: what.into() })
+            );
         }
     }
 }

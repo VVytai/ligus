@@ -18,6 +18,7 @@
 
 uniffi::setup_scaffolding!();
 
+pub mod admission;
 pub mod checks;
 pub mod enroll_qr;
 pub mod identity;
@@ -50,7 +51,9 @@ pub enum CoreError {
 
 impl CoreError {
     pub(crate) fn refused(reason: impl Into<String>) -> Self {
-        CoreError::Refused { reason: reason.into() }
+        CoreError::Refused {
+            reason: reason.into(),
+        }
     }
     pub(crate) fn invalid(what: impl Into<String>) -> Self {
         CoreError::Invalid { what: what.into() }

@@ -6,7 +6,9 @@
 
 use std::net::{Ipv4Addr, Ipv6Addr};
 
-use ligus_core::tunnel::{b64u, b64u_decode, b64u_fixed, is_id22, pairing::PairingSecret, SKEW_SECS};
+use ligus_core::tunnel::{
+    b64u, b64u_decode, b64u_fixed, is_id22, pairing::PairingSecret, SKEW_SECS,
+};
 
 use crate::CoreResult;
 
@@ -60,7 +62,9 @@ pub enum AddressError {
     InvalidIpv4 { host: String },
     #[error("“{host}” isn't a valid IPv6 address.")]
     InvalidIpv6 { host: String },
-    #[error("Leave the user name and password out of the address; the token goes in its own field.")]
+    #[error(
+        "Leave the user name and password out of the address; the token goes in its own field."
+    )]
     Credentials,
     #[error("The address can't contain “?” or “#”.")]
     QueryOrFragment,
@@ -75,11 +79,18 @@ fn is_valid_host_name(name: &str) -> bool {
     }
     let labels: Vec<&str> = name.split('.').collect();
     for l in &labels {
-        if l.is_empty() || l.len() > 63 || !l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') || l.starts_with('-') || l.ends_with('-') {
+        if l.is_empty()
+            || l.len() > 63
+            || !l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            || l.starts_with('-')
+            || l.ends_with('-')
+        {
             return false;
         }
     }
-    !labels.last().is_some_and(|l| l.bytes().all(|b| b.is_ascii_digit()))
+    !labels
+        .last()
+        .is_some_and(|l| l.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// Whether plain HTTP is allowed to `host` (see [`ServerAddress::plain_http_allowed`]).
@@ -90,7 +101,9 @@ pub fn plain_http_allowed(host: &str, kind: HostKind) -> bool {
             if !h.contains('.') || h == "local" || h.ends_with(".local") {
                 return true;
             }
-            ["ts.net", "home.arpa", "internal", "lan"].iter().any(|s| h == *s || h.ends_with(&format!(".{s}")))
+            ["ts.net", "home.arpa", "internal", "lan"]
+                .iter()
+                .any(|s| h == *s || h.ends_with(&format!(".{s}")))
         }
         HostKind::Ipv4 => host.parse::<Ipv4Addr>().is_ok_and(|a| {
             let b = a.octets();
@@ -114,7 +127,10 @@ pub fn plain_http_allowed(host: &str, kind: HostKind) -> bool {
 /// optional path prefix. With no scheme and no port, `default_port` is
 /// added.
 #[uniffi::export]
-pub fn parse_server_address(raw: String, default_port: Option<u16>) -> Result<ServerAddress, AddressError> {
+pub fn parse_server_address(
+    raw: String,
+    default_port: Option<u16>,
+) -> Result<ServerAddress, AddressError> {
     let text = raw.trim();
     if text.is_empty() {
         return Err(AddressError::Empty);
@@ -140,7 +156,9 @@ pub fn parse_server_address(raw: String, default_port: Option<u16>) -> Result<Se
         }
     }
     if rest.chars().any(char::is_whitespace) {
-        return Err(AddressError::InvalidHost { host: rest.to_string() });
+        return Err(AddressError::InvalidHost {
+            host: rest.to_string(),
+        });
     }
     if rest.contains('?') || rest.contains('#') {
         return Err(AddressError::QueryOrFragment);
@@ -153,7 +171,9 @@ pub fn parse_server_address(raw: String, default_port: Option<u16>) -> Result<Se
         path.pop();
     }
     if path.chars().any(|c| c.is_control() || c == '\\') {
-        return Err(AddressError::InvalidHost { host: rest.to_string() });
+        return Err(AddressError::InvalidHost {
+            host: rest.to_string(),
+        });
     }
     if authority.contains('@') {
         return Err(AddressError::Credentials);
@@ -163,18 +183,31 @@ pub fn parse_server_address(raw: String, default_port: Option<u16>) -> Result<Se
     }
 
     let (host_part, port_text, bracketed) = if let Some(inner) = authority.strip_prefix('[') {
-        let close = inner.find(']').ok_or_else(|| AddressError::InvalidIpv6 { host: authority.to_string() })?;
+        let close = inner.find(']').ok_or_else(|| AddressError::InvalidIpv6 {
+            host: authority.to_string(),
+        })?;
         let after = &inner[close + 1..];
         let port = if after.is_empty() {
             None
         } else {
-            Some(after.strip_prefix(':').ok_or_else(|| AddressError::InvalidIpv6 { host: authority.to_string() })?.to_string())
+            Some(
+                after
+                    .strip_prefix(':')
+                    .ok_or_else(|| AddressError::InvalidIpv6 {
+                        host: authority.to_string(),
+                    })?
+                    .to_string(),
+            )
         };
         (inner[..close].to_string(), port, true)
     } else if authority.matches(':').count() >= 2 {
         (authority.to_string(), None, true)
     } else if let Some(c) = authority.find(':') {
-        (authority[..c].to_string(), Some(authority[c + 1..].to_string()), false)
+        (
+            authority[..c].to_string(),
+            Some(authority[c + 1..].to_string()),
+            false,
+        )
     } else {
         (authority.to_string(), None, false)
     };
@@ -204,21 +237,30 @@ pub fn parse_server_address(raw: String, default_port: Option<u16>) -> Result<Se
                     z.drain(..2);
                 }
                 if z.is_empty() || !z.chars().all(|c| c.is_ascii_alphanumeric()) {
-                    return Err(AddressError::InvalidIpv6 { host: host_part.clone() });
+                    return Err(AddressError::InvalidIpv6 {
+                        host: host_part.clone(),
+                    });
                 }
                 (host_part[..i].to_string(), Some(z))
             }
             None => (host_part.clone(), None),
         };
         if addr.parse::<Ipv6Addr>().is_err() {
-            return Err(AddressError::InvalidIpv6 { host: host_part.clone() });
+            return Err(AddressError::InvalidIpv6 {
+                host: host_part.clone(),
+            });
         }
         let host = addr.to_ascii_lowercase();
-        let url_host = format!("[{host}{}]", zone.map(|z| format!("%25{z}")).unwrap_or_default());
+        let url_host = format!(
+            "[{host}{}]",
+            zone.map(|z| format!("%25{z}")).unwrap_or_default()
+        );
         (HostKind::Ipv6, host, url_host)
     } else if host_part.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
         if host_part.parse::<Ipv4Addr>().is_err() {
-            return Err(AddressError::InvalidIpv4 { host: host_part.clone() });
+            return Err(AddressError::InvalidIpv4 {
+                host: host_part.clone(),
+            });
         }
         (HostKind::Ipv4, host_part.clone(), host_part.clone())
     } else {
@@ -227,7 +269,9 @@ pub fn parse_server_address(raw: String, default_port: Option<u16>) -> Result<Se
             name.pop();
         }
         if !is_valid_host_name(&name) {
-            return Err(AddressError::InvalidHost { host: host_part.clone() });
+            return Err(AddressError::InvalidHost {
+                host: host_part.clone(),
+            });
         }
         (HostKind::Name, name.clone(), name)
     };
@@ -238,7 +282,14 @@ pub fn parse_server_address(raw: String, default_port: Option<u16>) -> Result<Se
     }
     url.push_str(&path);
     let plain_http_allowed = scheme == "https" || plain_http_allowed(&host, kind);
-    Ok(ServerAddress { url, scheme, host, kind, port, plain_http_allowed })
+    Ok(ServerAddress {
+        url,
+        scheme,
+        host,
+        kind,
+        port,
+        plain_http_allowed,
+    })
 }
 
 // ── Pairing links (relay-tunnel.md §4) ──────────────────────────────────────
@@ -341,12 +392,19 @@ fn raw_link(text: &str) -> Option<RawLink> {
         let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
         items.push((percent_decode(k)?, percent_decode(v)?));
     }
-    Some(RawLink { host: host.to_ascii_lowercase(), path: path.to_string(), query: items })
+    Some(RawLink {
+        host: host.to_ascii_lowercase(),
+        path: path.to_string(),
+        query: items,
+    })
 }
 
 impl RawLink {
     fn value(&self, name: &str) -> Option<&str> {
-        self.query.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+        self.query
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
     }
 }
 
@@ -359,7 +417,9 @@ fn is_loopback_host(host: &str) -> bool {
 /// query, fragment, credentials or trailing `/`); `http://` only for
 /// loopback, or anywhere when `allow_insecure` (debug builds).
 fn relay_url(raw: &str, allow_insecure: bool) -> Result<String, PairingLinkError> {
-    let invalid = || PairingLinkError::Invalid { param: "relay".into() };
+    let invalid = || PairingLinkError::Invalid {
+        param: "relay".into(),
+    };
     if raw.ends_with('/') || raw.contains('?') || raw.contains('#') || raw.contains('@') {
         return Err(invalid());
     }
@@ -375,40 +435,70 @@ fn relay_url(raw: &str, allow_insecure: bool) -> Result<String, PairingLinkError
     Ok(a.url)
 }
 
-fn pairing_offer(link: &RawLink, allow_insecure_relay: bool) -> Result<PairingOffer, PairingLinkError> {
+fn pairing_offer(
+    link: &RawLink,
+    allow_insecure_relay: bool,
+) -> Result<PairingOffer, PairingLinkError> {
     use PairingLinkError::*;
     let missing = |p: &str| Missing { param: p.into() };
     let invalid = |p: &str| Invalid { param: p.into() };
     let mut direct = None;
     if let Some(encoded) = link.value("url") {
-        let token = link.value("token").filter(|t| !t.is_empty()).ok_or_else(|| missing("token"))?;
+        let token = link
+            .value("token")
+            .filter(|t| !t.is_empty())
+            .ok_or_else(|| missing("token"))?;
         if token.len() > 512 || !token.bytes().all(|b| b.is_ascii_graphic()) {
             return Err(invalid("token"));
         }
         let decoded = lenient_b64u_text(encoded).ok_or_else(|| invalid("url"))?;
         let server = parse_server_address(decoded, None).map_err(|_| invalid("url"))?;
-        direct = Some(DirectServer { base_url: server.url, token: token.to_string(), plain_http_allowed: server.plain_http_allowed });
+        direct = Some(DirectServer {
+            base_url: server.url,
+            token: token.to_string(),
+            plain_http_allowed: server.plain_http_allowed,
+        });
     }
     let Some(v) = link.value("v") else {
-        return direct.map(|d| PairingOffer { direct: Some(d), tunnel: None }).ok_or_else(|| missing("url"));
+        return direct
+            .map(|d| PairingOffer {
+                direct: Some(d),
+                tunnel: None,
+            })
+            .ok_or_else(|| missing("url"));
     };
     if v != "2" {
-        return Err(UnsupportedVersion { version: v.chars().take(16).collect() });
+        return Err(UnsupportedVersion {
+            version: v.chars().take(16).collect(),
+        });
     }
     let hid = link.value("hid").ok_or_else(|| missing("hid"))?;
     if !is_id22(hid) {
         return Err(invalid("hid"));
     }
-    let hs: [u8; 32] = b64u_fixed(link.value("hs").ok_or_else(|| missing("hs"))?).map_err(|_| invalid("hs"))?;
-    let relay_raw = b64u_decode(link.value("relay").ok_or_else(|| missing("relay"))?).map_err(|_| invalid("relay"))?;
+    let hs: [u8; 32] =
+        b64u_fixed(link.value("hs").ok_or_else(|| missing("hs"))?).map_err(|_| invalid("hs"))?;
+    let relay_raw = b64u_decode(link.value("relay").ok_or_else(|| missing("relay"))?)
+        .map_err(|_| invalid("relay"))?;
     let relay_raw = String::from_utf8(relay_raw).map_err(|_| invalid("relay"))?;
     let relay = relay_url(&relay_raw, allow_insecure_relay)?;
-    let ps: [u8; 32] = b64u_fixed(link.value("ps").ok_or_else(|| missing("ps"))?).map_err(|_| invalid("ps"))?;
+    let ps: [u8; 32] =
+        b64u_fixed(link.value("ps").ok_or_else(|| missing("ps"))?).map_err(|_| invalid("ps"))?;
     let exp_text = link.value("exp").ok_or_else(|| missing("exp"))?;
-    let exp: i64 = exp_text.parse().ok().filter(|e| *e > 0 && exp_text.bytes().all(|b| b.is_ascii_digit())).ok_or_else(|| invalid("exp"))?;
+    let exp: i64 = exp_text
+        .parse()
+        .ok()
+        .filter(|e| *e > 0 && exp_text.bytes().all(|b| b.is_ascii_digit()))
+        .ok_or_else(|| invalid("exp"))?;
     Ok(PairingOffer {
         direct,
-        tunnel: Some(TunnelInvite { host_id: hid.to_string(), host_static: hs.to_vec(), relay_url: relay, pairing_secret: ps.to_vec(), expires: exp }),
+        tunnel: Some(TunnelInvite {
+            host_id: hid.to_string(),
+            host_static: hs.to_vec(),
+            relay_url: relay,
+            pairing_secret: ps.to_vec(),
+            expires: exp,
+        }),
     })
 }
 
@@ -424,8 +514,13 @@ fn lenient_b64u_text(s: &str) -> Option<String> {
 /// direct path; `v=2` adds the relay path, every field required. Expiry is
 /// checked separately ([`pairing_expired`]) so an expired link can say so.
 #[uniffi::export]
-pub fn parse_pairing_link(text: String, allow_insecure_relay: bool) -> Result<PairingOffer, PairingLinkError> {
-    let link = raw_link(&text).filter(|l| l.host == "pair").ok_or(PairingLinkError::NotAPairingLink)?;
+pub fn parse_pairing_link(
+    text: String,
+    allow_insecure_relay: bool,
+) -> Result<PairingOffer, PairingLinkError> {
+    let link = raw_link(&text)
+        .filter(|l| l.host == "pair")
+        .ok_or(PairingLinkError::NotAPairingLink)?;
     pairing_offer(&link, allow_insecure_relay)
 }
 
@@ -452,7 +547,12 @@ pub fn pairing_derive(pairing_secret: Vec<u8>) -> CoreResult<PairingKeys> {
     let ps = crate::identity::secret(pairing_secret);
     let ps: [u8; 32] = crate::fixed("pairing secret", &ps)?;
     let s = PairingSecret::from_bytes(ps);
-    Ok(PairingKeys { eid: s.eid.clone(), tag: b64u(s.tag), tag_hash: s.tag_hash(), psk: s.psk.to_vec() })
+    Ok(PairingKeys {
+        eid: s.eid.clone(),
+        tag: b64u(s.tag),
+        tag_hash: s.tag_hash(),
+        psk: s.psk.to_vec(),
+    })
 }
 
 // ── Deep links ───────────────────────────────────────────────────────────────
@@ -460,11 +560,19 @@ pub fn pairing_derive(pairing_secret: Vec<u8>) -> CoreResult<PairingKeys> {
 /// A `ligus://` link the app opens.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum DeepLink {
-    Pair { offer: PairingOffer },
-    Chat { id: String },
-    Proposal { id: String },
+    Pair {
+        offer: PairingOffer,
+    },
+    Chat {
+        id: String,
+    },
+    Proposal {
+        id: String,
+    },
     /// A join request waiting for number matching.
-    Approval { rid: String },
+    Approval {
+        rid: String,
+    },
 }
 
 /// Whether `id` is safe as one API path segment: 1–128 characters, not `.`
@@ -472,7 +580,11 @@ pub enum DeepLink {
 /// notification names is checked with this before it is used.
 #[uniffi::export]
 pub fn is_safe_id(id: String) -> bool {
-    !id.is_empty() && id.chars().count() <= 128 && id != "." && id != ".." && !id.chars().any(|c| "/?#\\".contains(c) || c.is_control())
+    !id.is_empty()
+        && id.chars().count() <= 128
+        && id != "."
+        && id != ".."
+        && !id.chars().any(|c| "/?#\\".contains(c) || c.is_control())
 }
 
 fn segment_id(path: &str) -> Option<String> {
@@ -490,7 +602,9 @@ fn segment_id(path: &str) -> Option<String> {
 pub fn parse_deep_link(text: String, allow_insecure_relay: bool) -> Option<DeepLink> {
     let link = raw_link(&text)?;
     match link.host.as_str() {
-        "pair" => pairing_offer(&link, allow_insecure_relay).ok().map(|offer| DeepLink::Pair { offer }),
+        "pair" => pairing_offer(&link, allow_insecure_relay)
+            .ok()
+            .map(|offer| DeepLink::Pair { offer }),
         "chat" => segment_id(&link.path).map(|id| DeepLink::Chat { id }),
         "proposal" => segment_id(&link.path).map(|id| DeepLink::Proposal { id }),
         "approval" => segment_id(&link.path).map(|rid| DeepLink::Approval { rid }),
@@ -507,29 +621,88 @@ mod tests {
         let a = parse_server_address("my-mac.local".into(), Some(DEFAULT_PORT)).unwrap();
         assert_eq!(a.url, "http://my-mac.local:8787");
         assert!(a.plain_http_allowed);
-        let a = parse_server_address("https://ligus.example.com/prefix/".into(), Some(DEFAULT_PORT)).unwrap();
-        assert_eq!((a.url.as_str(), a.port), ("https://ligus.example.com/prefix", None));
+        let a = parse_server_address(
+            "https://ligus.example.com/prefix/".into(),
+            Some(DEFAULT_PORT),
+        )
+        .unwrap();
+        assert_eq!(
+            (a.url.as_str(), a.port),
+            ("https://ligus.example.com/prefix", None)
+        );
         let a = parse_server_address("[fd7a:115c:a1e0::1]:8787".into(), None).unwrap();
-        assert_eq!((a.kind, a.url.as_str(), a.plain_http_allowed), (HostKind::Ipv6, "http://[fd7a:115c:a1e0::1]:8787", true));
+        assert_eq!(
+            (a.kind, a.url.as_str(), a.plain_http_allowed),
+            (HostKind::Ipv6, "http://[fd7a:115c:a1e0::1]:8787", true)
+        );
         let a = parse_server_address("fe80::1%en0".into(), None).unwrap();
         assert_eq!(a.url, "http://[fe80::1%25en0]");
         let a = parse_server_address("http://8.8.8.8:8787".into(), None).unwrap();
-        assert!(!a.plain_http_allowed, "a public address isn't allowed plain HTTP");
-        assert!(parse_server_address("100.101.102.103".into(), None).unwrap().plain_http_allowed);
-        assert_eq!(parse_server_address("ftp://x".into(), None), Err(AddressError::UnsupportedScheme { scheme: "ftp".into() }));
-        assert_eq!(parse_server_address("u:p@host".into(), None), Err(AddressError::Credentials));
-        assert_eq!(parse_server_address("host?x".into(), None), Err(AddressError::QueryOrFragment));
-        assert_eq!(parse_server_address("host:0".into(), None), Err(AddressError::InvalidPort { port: "0".into() }));
-        assert_eq!(parse_server_address("256.1.1.1".into(), None), Err(AddressError::InvalidIpv4 { host: "256.1.1.1".into() }));
-        assert_eq!(parse_server_address("-bad".into(), None), Err(AddressError::InvalidHost { host: "-bad".into() }));
-        assert_eq!(parse_server_address("   ".into(), None), Err(AddressError::Empty));
+        assert!(
+            !a.plain_http_allowed,
+            "a public address isn't allowed plain HTTP"
+        );
+        assert!(
+            parse_server_address("100.101.102.103".into(), None)
+                .unwrap()
+                .plain_http_allowed
+        );
+        assert_eq!(
+            parse_server_address("ftp://x".into(), None),
+            Err(AddressError::UnsupportedScheme {
+                scheme: "ftp".into()
+            })
+        );
+        assert_eq!(
+            parse_server_address("u:p@host".into(), None),
+            Err(AddressError::Credentials)
+        );
+        assert_eq!(
+            parse_server_address("host?x".into(), None),
+            Err(AddressError::QueryOrFragment)
+        );
+        assert_eq!(
+            parse_server_address("host:0".into(), None),
+            Err(AddressError::InvalidPort { port: "0".into() })
+        );
+        assert_eq!(
+            parse_server_address("256.1.1.1".into(), None),
+            Err(AddressError::InvalidIpv4 {
+                host: "256.1.1.1".into()
+            })
+        );
+        assert_eq!(
+            parse_server_address("-bad".into(), None),
+            Err(AddressError::InvalidHost {
+                host: "-bad".into()
+            })
+        );
+        assert_eq!(
+            parse_server_address("   ".into(), None),
+            Err(AddressError::Empty)
+        );
     }
 
     #[test]
     fn deep_links_name_one_safe_id() {
-        assert_eq!(parse_deep_link("ligus://chat/abc".into(), false), Some(DeepLink::Chat { id: "abc".into() }));
-        assert_eq!(parse_deep_link("LIGUS://proposal/p1".into(), false), Some(DeepLink::Proposal { id: "p1".into() }));
-        for bad in ["ligus://chat/a/b", "ligus://chat/..", "ligus://chat/%2F", "ligus://chat/", "ligus://chat/a%00", "hive://chat/a", "https://chat/a", "ligus://other/a"] {
+        assert_eq!(
+            parse_deep_link("ligus://chat/abc".into(), false),
+            Some(DeepLink::Chat { id: "abc".into() })
+        );
+        assert_eq!(
+            parse_deep_link("LIGUS://proposal/p1".into(), false),
+            Some(DeepLink::Proposal { id: "p1".into() })
+        );
+        for bad in [
+            "ligus://chat/a/b",
+            "ligus://chat/..",
+            "ligus://chat/%2F",
+            "ligus://chat/",
+            "ligus://chat/a%00",
+            "hive://chat/a",
+            "https://chat/a",
+            "ligus://other/a",
+        ] {
             assert_eq!(parse_deep_link(bad.into(), false), None, "{bad}");
         }
         assert!(!is_safe_id("x".repeat(129)));
@@ -548,11 +721,26 @@ mod tests {
         };
         assert!(parse_pairing_link(link("https://relay.example.com"), false).is_ok());
         assert!(parse_pairing_link(link("https://relay.example.com/base"), false).is_ok());
-        assert_eq!(parse_pairing_link(link("http://relay.example.com"), false), Err(PairingLinkError::InsecureRelay));
+        assert_eq!(
+            parse_pairing_link(link("http://relay.example.com"), false),
+            Err(PairingLinkError::InsecureRelay)
+        );
         assert!(parse_pairing_link(link("http://relay.example.com"), true).is_ok());
         assert!(parse_pairing_link(link("http://127.0.0.1:8080"), false).is_ok());
-        for bad in ["https://relay.example.com/", "https://u@relay.example.com", "https://relay.example.com?x", "wss://relay.example.com", "relay.example.com"] {
-            assert_eq!(parse_pairing_link(link(bad), true), Err(PairingLinkError::Invalid { param: "relay".into() }), "{bad}");
+        for bad in [
+            "https://relay.example.com/",
+            "https://u@relay.example.com",
+            "https://relay.example.com?x",
+            "wss://relay.example.com",
+            "relay.example.com",
+        ] {
+            assert_eq!(
+                parse_pairing_link(link(bad), true),
+                Err(PairingLinkError::Invalid {
+                    param: "relay".into()
+                }),
+                "{bad}"
+            );
         }
     }
 

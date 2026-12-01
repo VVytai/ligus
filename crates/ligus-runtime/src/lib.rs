@@ -25,7 +25,8 @@ mod agent_access_tests;
 #[cfg(test)]
 mod dispatch_outcome_tests;
 pub mod author_gate;
-pub mod box_admission;
+/// Box admissions on the wire (`ligusjoin1:`, `ligusadmit1:`); in `ligus_core`.
+pub use ligus_core::box_admission;
 pub mod builtin_tools;
 pub mod chat_service;
 pub mod checks;

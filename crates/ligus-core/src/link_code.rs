@@ -69,7 +69,12 @@ impl ShortCode {
     pub fn parse(text: &str) -> Option<Self> {
         let mut out = String::with_capacity(LEN);
         for c in text.trim().chars() {
-            if c.is_whitespace() || c == '-' || c == '\u{2010}' || c == '\u{2011}' || c == '\u{2013}' {
+            if c.is_whitespace()
+                || c == '-'
+                || c == '\u{2010}'
+                || c == '\u{2011}'
+                || c == '\u{2013}'
+            {
                 continue;
             }
             let c = match c.to_ascii_uppercase() {
@@ -112,7 +117,9 @@ impl ShortCode {
         let mut salt = CTX.to_vec();
         salt.extend_from_slice(relay_salt(relay).as_bytes());
         let mut out = [0u8; 48];
-        argon.hash_password_into(self.0.as_bytes(), &salt, &mut out).expect("argon2 derive");
+        argon
+            .hash_password_into(self.0.as_bytes(), &salt, &mut out)
+            .expect("argon2 derive");
         let mut lookup = [0u8; 16];
         lookup.copy_from_slice(&out[..16]);
         let mut key = [0u8; 32];
@@ -131,7 +138,9 @@ pub struct Stretched {
 
 impl std::fmt::Debug for Stretched {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Stretched").field("lookup", &crate::match_code::hex(&self.lookup)).finish_non_exhaustive()
+        f.debug_struct("Stretched")
+            .field("lookup", &crate::match_code::hex(&self.lookup))
+            .finish_non_exhaustive()
     }
 }
 
@@ -160,7 +169,13 @@ impl Stretched {
         getrandom::fill(&mut nonce).expect("the OS random source");
         let cipher = ChaCha20Poly1305::new(&Key::from(self.key));
         let ct = cipher
-            .encrypt(&Nonce::from(nonce), Payload { msg: address.as_bytes(), aad: &aad(&self.lookup, mailbox) })
+            .encrypt(
+                &Nonce::from(nonce),
+                Payload {
+                    msg: address.as_bytes(),
+                    aad: &aad(&self.lookup, mailbox),
+                },
+            )
             .expect("chacha20poly1305 seal");
         let mut raw = nonce.to_vec();
         raw.extend_from_slice(&ct);
@@ -171,13 +186,23 @@ impl Stretched {
     /// open (another code, another relay, or tampered with).
     pub fn open(&self, mailbox: &[u8; 16], blob: &str) -> Option<String> {
         use base64::Engine as _;
-        let raw = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(blob.trim()).ok()?;
+        let raw = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(blob.trim())
+            .ok()?;
         if raw.len() < 12 + 16 {
             return None;
         }
         let cipher = ChaCha20Poly1305::new(&Key::from(self.key));
         let nonce: [u8; 12] = raw[..12].try_into().ok()?;
-        let pt = cipher.decrypt(&Nonce::from(nonce), Payload { msg: &raw[12..], aad: &aad(&self.lookup, mailbox) }).ok()?;
+        let pt = cipher
+            .decrypt(
+                &Nonce::from(nonce),
+                Payload {
+                    msg: &raw[12..],
+                    aad: &aad(&self.lookup, mailbox),
+                },
+            )
+            .ok()?;
         String::from_utf8(pt).ok()
     }
 }
@@ -195,7 +220,11 @@ pub fn relay_salt(relay: &str) -> String {
     match r.split_once("://") {
         Some((scheme, rest)) => {
             let (host, path) = rest.split_once('/').map_or((rest, ""), |(h, p)| (h, p));
-            let mut out = format!("{}://{}", scheme.to_ascii_lowercase(), host.to_ascii_lowercase());
+            let mut out = format!(
+                "{}://{}",
+                scheme.to_ascii_lowercase(),
+                host.to_ascii_lowercase()
+            );
             if !path.is_empty() {
                 out.push('/');
                 out.push_str(path);
@@ -217,7 +246,10 @@ mod tests {
             let c = ShortCode::generate();
             assert_eq!(c.as_str().len(), LEN);
             assert_eq!(ShortCode::parse(&c.shown()), Some(c.clone()));
-            assert_eq!(ShortCode::parse(&c.as_str().to_lowercase()), Some(c.clone()));
+            assert_eq!(
+                ShortCode::parse(&c.as_str().to_lowercase()),
+                Some(c.clone())
+            );
             seen.insert(c.0);
         }
         assert!(seen.len() > 190, "codes repeat: {}", seen.len());
@@ -230,7 +262,15 @@ mod tests {
             assert_eq!(ShortCode::parse(t), Some(want.clone()), "{t:?}");
         }
         assert_eq!(ShortCode::parse("O1L-I00").unwrap().as_str(), "011100");
-        for t in ["", "K7Q4M", "K7Q4MXX", "K7Q4MU", "K7Q4M!", "ligusaddr1:abc", "K7Q4MÉ"] {
+        for t in [
+            "",
+            "K7Q4M",
+            "K7Q4MXX",
+            "K7Q4MU",
+            "K7Q4M!",
+            "ligusaddr1:abc",
+            "K7Q4MÉ",
+        ] {
             assert_eq!(ShortCode::parse(t), None, "{t:?}");
         }
         assert_eq!(want.shown(), "K7Q-4MX");
@@ -240,8 +280,14 @@ mod tests {
 
     #[test]
     fn relay_salt_ignores_case_of_scheme_and_host_and_a_trailing_slash() {
-        assert_eq!(relay_salt(" HTTPS://Relay.Example.org/ "), "https://relay.example.org");
-        assert_eq!(relay_salt("https://r.example/Base/"), "https://r.example/Base");
+        assert_eq!(
+            relay_salt(" HTTPS://Relay.Example.org/ "),
+            "https://relay.example.org"
+        );
+        assert_eq!(
+            relay_salt("https://r.example/Base/"),
+            "https://r.example/Base"
+        );
         assert_eq!(relay_salt("http://127.0.0.1:8080"), "http://127.0.0.1:8080");
     }
 
@@ -249,17 +295,38 @@ mod tests {
     // derivation byte for byte.
     #[test]
     fn stretch_vector() {
-        let s = ShortCode::parse("K7Q4MX").unwrap().stretch("https://relay.langstroth.ai");
+        let s = ShortCode::parse("K7Q4MX")
+            .unwrap()
+            .stretch("https://relay.langstroth.ai");
         assert_eq!(s.lookup_hex(), STRETCH_VECTOR_LOOKUP);
         assert_eq!(crate::match_code::hex(&s.key), STRETCH_VECTOR_KEY);
         // The relay matters, its spelling doesn't.
-        assert_eq!(ShortCode::parse("k7q-4mx").unwrap().stretch("https://Relay.Langstroth.ai/").lookup, s.lookup);
-        assert_ne!(ShortCode::parse("K7Q4MX").unwrap().stretch("https://other.example").lookup, s.lookup);
-        assert_ne!(ShortCode::parse("K7Q4MY").unwrap().stretch("https://relay.langstroth.ai").lookup, s.lookup);
+        assert_eq!(
+            ShortCode::parse("k7q-4mx")
+                .unwrap()
+                .stretch("https://Relay.Langstroth.ai/")
+                .lookup,
+            s.lookup
+        );
+        assert_ne!(
+            ShortCode::parse("K7Q4MX")
+                .unwrap()
+                .stretch("https://other.example")
+                .lookup,
+            s.lookup
+        );
+        assert_ne!(
+            ShortCode::parse("K7Q4MY")
+                .unwrap()
+                .stretch("https://relay.langstroth.ai")
+                .lookup,
+            s.lookup
+        );
     }
     // Checked against an independent Argon2id (Go x/crypto/argon2.IDKey).
     const STRETCH_VECTOR_LOOKUP: &str = "6446ec733620d5bfbe4c83470ecb89ee";
-    const STRETCH_VECTOR_KEY: &str = "61225f5b5766d7472f70dfd0ac4fe93314a7c8bc13582a3cad5cae42169f8847";
+    const STRETCH_VECTOR_KEY: &str =
+        "61225f5b5766d7472f70dfd0ac4fe93314a7c8bc13582a3cad5cae42169f8847";
 
     #[test]
     fn seal_opens_only_with_its_code_lookup_and_mailbox() {
@@ -268,9 +335,20 @@ mod tests {
         let mb = [7u8; 16];
         let blob = s.seal(&mb, "ligusaddr1:hello");
         assert_eq!(s.open(&mb, &blob).as_deref(), Some("ligusaddr1:hello"));
-        assert_ne!(s.seal(&mb, "ligusaddr1:hello"), blob, "a fresh nonce each time");
+        assert_ne!(
+            s.seal(&mb, "ligusaddr1:hello"),
+            blob,
+            "a fresh nonce each time"
+        );
         assert_eq!(s.open(&[8u8; 16], &blob), None, "another mailbox");
-        assert_eq!(ShortCode::parse("ABC124").unwrap().stretch(relay).open(&mb, &blob), None, "another code");
+        assert_eq!(
+            ShortCode::parse("ABC124")
+                .unwrap()
+                .stretch(relay)
+                .open(&mb, &blob),
+            None,
+            "another code"
+        );
         let mut bad = blob.clone();
         bad.replace_range(20..21, if &blob[20..21] == "A" { "B" } else { "A" });
         assert_eq!(s.open(&mb, &bad), None, "tampered");

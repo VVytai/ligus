@@ -100,7 +100,9 @@ impl ChatState {
     ///   own older copy of a record keeps its place.
     pub fn view(self, config: Option<WorkspaceConfig>) -> ChatSession {
         let mut session = self.0;
-        let Some(WorkspaceConfig(cfg)) = config else { return session };
+        let Some(WorkspaceConfig(cfg)) = config else {
+            return session;
+        };
         session.guards.dearth = cfg.guards.dearth.clone();
         session.guards.proposal_archive = cfg.guards.proposal_archive;
         session.guards.chat_id = Some(session.id);
@@ -112,7 +114,9 @@ impl ChatState {
             .unwrap_or_default();
         if session.guards.dearth_on().is_some() {
             let creator = session.creator_actor_id.clone();
-            session.members.retain(|m| m.id == creator || cfg.members.iter().any(|c| c.id == m.id));
+            session
+                .members
+                .retain(|m| m.id == creator || cfg.members.iter().any(|c| c.id == m.id));
         }
         for m in cfg.members {
             if let Some(slot) = session.members.iter_mut().find(|x| x.id == m.id) {
@@ -139,7 +143,11 @@ impl ChatState {
             }
         }
         for v in cfg.vault_sources {
-            if !session.vault_sources.iter().any(|x| x.raw_url() == v.raw_url()) {
+            if !session
+                .vault_sources
+                .iter()
+                .any(|x| x.raw_url() == v.raw_url())
+            {
                 session.vault_sources.push(v);
             }
         }
@@ -183,13 +191,20 @@ mod tests {
             message_id: None,
             raise_event_id: None,
         };
-        cfg.guards.lockdowns.insert(chat.id, vec![lockdown(Uuid::new_v4())]);
-        cfg.guards.lockdowns.insert(other, vec![lockdown(Uuid::new_v4())]);
+        cfg.guards
+            .lockdowns
+            .insert(chat.id, vec![lockdown(Uuid::new_v4())]);
+        cfg.guards
+            .lockdowns
+            .insert(other, vec![lockdown(Uuid::new_v4())]);
         let agent = WorkspaceAgent::new("helper", "anthropic");
         cfg.workspace_agents.push(agent.clone());
         let view = ChatState::new(chat.clone()).view(Some(WorkspaceConfig::new(cfg)));
         assert_eq!(view.guards.chat_id, Some(chat.id));
-        assert_eq!(view.guards.lockdowns.keys().copied().collect::<Vec<_>>(), vec![chat.id]);
+        assert_eq!(
+            view.guards.lockdowns.keys().copied().collect::<Vec<_>>(),
+            vec![chat.id]
+        );
         assert!(view.workspace_agents.iter().any(|a| a.id == agent.id));
         // Before the config log syncs, the chat as it folded.
         assert_eq!(ChatState::new(chat.clone()).view(None), chat);
@@ -210,10 +225,30 @@ mod tests {
         cfg.workspace_agents.push(agent.clone());
         cfg.authz.rules = crate::authz::RULES_V3;
         let view = ChatState::new(chat.clone()).view(Some(WorkspaceConfig::new(cfg.clone())));
-        assert_eq!(view.workspace_agents.iter().find(|a| a.id == agent.id).unwrap().runtime_id, "old-runtime");
+        assert_eq!(
+            view.workspace_agents
+                .iter()
+                .find(|a| a.id == agent.id)
+                .unwrap()
+                .runtime_id,
+            "old-runtime"
+        );
         cfg.authz.rules = crate::authz::RULES_V4;
         let view = ChatState::new(chat).view(Some(WorkspaceConfig::new(cfg)));
-        assert_eq!(view.workspace_agents.iter().find(|a| a.id == agent.id).unwrap().runtime_id, "claude-code");
-        assert_eq!(view.workspace_agents.iter().filter(|a| a.id == agent.id).count(), 1);
+        assert_eq!(
+            view.workspace_agents
+                .iter()
+                .find(|a| a.id == agent.id)
+                .unwrap()
+                .runtime_id,
+            "claude-code"
+        );
+        assert_eq!(
+            view.workspace_agents
+                .iter()
+                .filter(|a| a.id == agent.id)
+                .count(),
+            1
+        );
     }
 }

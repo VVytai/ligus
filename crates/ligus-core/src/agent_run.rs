@@ -68,7 +68,12 @@ pub struct ResolvedRun {
 impl AgentRun {
     /// The run that mirrors runtime `id` (rules 3): `{source: "runtime:<id>"}`.
     pub fn mirror(runtime_id: &str, resolved: Option<ResolvedRun>) -> Self {
-        Self { harness: String::new(), source: format!("{RUNTIME_SOURCE_PREFIX}{runtime_id}"), model: String::new(), resolved }
+        Self {
+            harness: String::new(),
+            source: format!("{RUNTIME_SOURCE_PREFIX}{runtime_id}"),
+            model: String::new(),
+            resolved,
+        }
     }
 
     /// The runtime id a `runtime:<id>` source names.
@@ -85,7 +90,11 @@ impl AgentRun {
 
 /// Where an agent may run (5.3).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Placement {
     /// Any online device of the agent's owner (`host_id = ""`).
     OwnerDevices,
@@ -108,7 +117,9 @@ impl Placement {
         if host_id.is_empty() {
             Placement::OwnerDevices
         } else {
-            Placement::Host { host_id: host_id.to_string() }
+            Placement::Host {
+                host_id: host_id.to_string(),
+            }
         }
     }
 
@@ -147,8 +158,15 @@ pub fn legacy_id(run: &AgentRun) -> String {
     if let Some(id) = run.runtime_ref() {
         return id.to_string();
     }
-    let key = serde_json::to_vec(&SpecKey { s: run.source.clone(), m: run.model.clone() }).unwrap_or_default();
-    format!("{RUN_ID_PREFIX}{}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(key))
+    let key = serde_json::to_vec(&SpecKey {
+        s: run.source.clone(),
+        m: run.model.clone(),
+    })
+    .unwrap_or_default();
+    format!(
+        "{RUN_ID_PREFIX}{}",
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(key)
+    )
 }
 
 /// The run a legacy `runtime_id` means: a `run:` id that decodes to a
@@ -164,14 +182,21 @@ pub fn from_legacy_id(id: &str) -> AgentRun {
 
 fn decode_spec(id: &str) -> Option<AgentRun> {
     let b64 = id.strip_prefix(RUN_ID_PREFIX)?;
-    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(b64).ok()?;
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(b64)
+        .ok()?;
     let key: SpecKey = serde_json::from_slice(&bytes).ok()?;
     // A spec naming a runtime is written as that runtime's id, never as a
     // `run:` id.
     if key.s.starts_with(RUNTIME_SOURCE_PREFIX) {
         return None;
     }
-    let run = AgentRun { harness: String::new(), source: key.s, model: key.m, resolved: None };
+    let run = AgentRun {
+        harness: String::new(),
+        source: key.s,
+        model: key.m,
+        resolved: None,
+    };
     // Only the canonical encoding counts, so the map is exact both ways.
     (legacy_id(&run) == id).then_some(run)
 }
@@ -188,7 +213,9 @@ fn reconcile_run(run: AgentRun, runtime_id: &str, rules: RunRules) -> AgentRun {
         RunRules::Mirror => {
             // Only the mirror, whatever the writer sent; its display hint is
             // kept only when it was written for this runtime.
-            let hint = (run.runtime_ref() == Some(runtime_id)).then_some(run.resolved).flatten();
+            let hint = (run.runtime_ref() == Some(runtime_id))
+                .then_some(run.resolved)
+                .flatten();
             AgentRun::mirror(runtime_id, hint)
         }
         RunRules::Full => {
@@ -207,7 +234,13 @@ fn reconcile_run(run: AgentRun, runtime_id: &str, rules: RunRules) -> AgentRun {
 /// Whether `placement` agrees with the upsert's `host_id` (rule 2).
 /// `explicit`: the upsert itself carries the placement (else it is the
 /// previous record's); `prev_host`: the previous record's `host_id`.
-fn placement_agrees(placement: &Placement, host_id: &str, explicit: bool, prev_host: Option<&str>, rules: RunRules) -> bool {
+fn placement_agrees(
+    placement: &Placement,
+    host_id: &str,
+    explicit: bool,
+    prev_host: Option<&str>,
+    rules: RunRules,
+) -> bool {
     match (placement, rules) {
         (Placement::OwnerDevices, _) => host_id.is_empty(),
         (Placement::Host { host_id: h }, _) => h == host_id && !h.is_empty(),
@@ -224,20 +257,35 @@ fn placement_agrees(placement: &Placement, host_id: &str, explicit: bool, prev_h
 /// of 5.6). Its `runtime_id` and `host_id` are always the upsert's (older
 /// builds read only those), and its `run` and `placement` always agree with
 /// them. `host_gone` is the fold's, never the writer's, and starts clear.
-pub fn merge_upsert(prev: Option<&WorkspaceAgent>, new: &WorkspaceAgent, rules: RunRules) -> WorkspaceAgent {
+pub fn merge_upsert(
+    prev: Option<&WorkspaceAgent>,
+    new: &WorkspaceAgent,
+    rules: RunRules,
+) -> WorkspaceAgent {
     let mut out = new.clone();
     out.host_gone = false;
     let run = new.run.clone().or_else(|| prev.and_then(|p| p.run.clone()));
     out.run = match run {
         Some(r) => Some(reconcile_run(r, &new.runtime_id, rules)),
         // Rules 4: a full-spec id with no run is that spec.
-        None if rules == RunRules::Full && is_full_spec_id(&new.runtime_id) => Some(from_legacy_id(&new.runtime_id)),
+        None if rules == RunRules::Full && is_full_spec_id(&new.runtime_id) => {
+            Some(from_legacy_id(&new.runtime_id))
+        }
         None => None,
     };
     let explicit = new.placement.is_some();
-    let placement = new.placement.clone().or_else(|| prev.and_then(|p| p.placement.clone()));
+    let placement = new
+        .placement
+        .clone()
+        .or_else(|| prev.and_then(|p| p.placement.clone()));
     out.placement = placement.map(|p| {
-        if placement_agrees(&p, &new.host_id, explicit, prev.map(|p| p.host_id.as_str()), rules) {
+        if placement_agrees(
+            &p,
+            &new.host_id,
+            explicit,
+            prev.map(|p| p.host_id.as_str()),
+            rules,
+        ) {
             p
         } else {
             Placement::mirror(&new.host_id)
@@ -269,14 +317,18 @@ pub(crate) fn de_run<'de, D: Deserializer<'de>>(d: D) -> Result<Option<AgentRun>
 impl WorkspaceAgent {
     /// What this agent runs: its `run`, else what its `runtime_id` means.
     pub fn effective_run(&self) -> AgentRun {
-        self.run.clone().unwrap_or_else(|| AgentRun::mirror(&self.runtime_id, None))
+        self.run
+            .clone()
+            .unwrap_or_else(|| AgentRun::mirror(&self.runtime_id, None))
     }
 
     /// Where this agent may run: its `placement`, else what `host_id` means.
     /// For an agent whose host is gone this still names that host (see
     /// [`WorkspaceAgent::host_gone`]).
     pub fn effective_placement(&self) -> Placement {
-        self.placement.clone().unwrap_or_else(|| Placement::mirror(&self.host_id))
+        self.placement
+            .clone()
+            .unwrap_or_else(|| Placement::mirror(&self.host_id))
     }
 
     /// Whether the agent is placed on a host that is gone (removed, or its
@@ -285,7 +337,12 @@ impl WorkspaceAgent {
     /// The fold's state; also true for a placement whose host the legacy
     /// `host_id` no longer names (a seed taken after the fold cleared it).
     pub fn is_host_gone(&self) -> bool {
-        self.host_gone || self.placement.as_ref().and_then(Placement::host).is_some_and(|h| h != self.host_id)
+        self.host_gone
+            || self
+                .placement
+                .as_ref()
+                .and_then(Placement::host)
+                .is_some_and(|h| h != self.host_id)
     }
 
     /// Whether `self` moves the agent compared with `old`: any change of
@@ -315,7 +372,12 @@ impl WorkspaceAgent {
         }
         a.host_gone = false;
         a.placement = Some(Placement::mirror(&a.host_id));
-        let hint = resolved.or_else(|| a.run.as_ref().filter(|r| r.runtime_ref() == Some(a.runtime_id.as_str())).and_then(|r| r.resolved.clone()));
+        let hint = resolved.or_else(|| {
+            a.run
+                .as_ref()
+                .filter(|r| r.runtime_ref() == Some(a.runtime_id.as_str()))
+                .and_then(|r| r.resolved.clone())
+        });
         a.run = Some(AgentRun::mirror(&a.runtime_id, hint));
         a
     }
@@ -326,8 +388,14 @@ impl WorkspaceAgent {
     /// and `host_id` the one its placement implies (a pool keeps its first
     /// host); everything else mirrors its legacy fields as on rules 3.
     pub fn for_write_at(&self, resolved: Option<ResolvedRun>, rules: RunRules) -> WorkspaceAgent {
-        let full_run = self.run.as_ref().filter(|r| r.runtime_ref().is_none() && !r.source.is_empty());
-        let full_place = matches!(self.placement, Some(Placement::Pool | Placement::ChatCreator));
+        let full_run = self
+            .run
+            .as_ref()
+            .filter(|r| r.runtime_ref().is_none() && !r.source.is_empty());
+        let full_place = matches!(
+            self.placement,
+            Some(Placement::Pool | Placement::ChatCreator)
+        );
         if rules != RunRules::Full || (full_run.is_none() && !full_place) {
             return self.for_write(resolved);
         }
@@ -399,24 +467,45 @@ mod tests {
         let rt = AgentRun::mirror("ws-claude", None);
         assert_eq!(legacy_id(&rt), "ws-claude");
         assert_eq!(from_legacy_id("ws-claude"), rt);
-        let spec = AgentRun { harness: "ollama".into(), source: "ollama".into(), model: "llama3:8b".into(), resolved: None };
+        let spec = AgentRun {
+            harness: "ollama".into(),
+            source: "ollama".into(),
+            model: "llama3:8b".into(),
+            resolved: None,
+        };
         let id = legacy_id(&spec);
         assert!(id.starts_with(RUN_ID_PREFIX) && !id.contains('='), "{id}");
         let back = from_legacy_id(&id);
-        assert_eq!((back.source.as_str(), back.model.as_str()), ("ollama", "llama3:8b"));
+        assert_eq!(
+            (back.source.as_str(), back.model.as_str()),
+            ("ollama", "llama3:8b")
+        );
         // A `run:` id that isn't a canonical spec is a runtime id like any.
-        assert_eq!(from_legacy_id("run:nope"), AgentRun::mirror("run:nope", None));
+        assert_eq!(
+            from_legacy_id("run:nope"),
+            AgentRun::mirror("run:nope", None)
+        );
         assert_eq!(legacy_id(&from_legacy_id("run:nope")), "run:nope");
     }
 
     #[test]
     fn placement_wire_shape() {
-        let p = Placement::Host { host_id: "dev-1".into() };
-        assert_eq!(serde_json::to_value(&p).unwrap(), serde_json::json!({"kind": "host", "hostId": "dev-1"}));
-        assert_eq!(serde_json::to_value(Placement::OwnerDevices).unwrap(), serde_json::json!({"kind": "ownerDevices"}));
-        let later: Placement = serde_json::from_value(serde_json::json!({"kind": "region", "region": "eu"})).unwrap();
+        let p = Placement::Host {
+            host_id: "dev-1".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(&p).unwrap(),
+            serde_json::json!({"kind": "host", "hostId": "dev-1"})
+        );
+        assert_eq!(
+            serde_json::to_value(Placement::OwnerDevices).unwrap(),
+            serde_json::json!({"kind": "ownerDevices"})
+        );
+        let later: Placement =
+            serde_json::from_value(serde_json::json!({"kind": "region", "region": "eu"})).unwrap();
         assert_eq!(later, Placement::Unknown);
-        let pool: Placement = serde_json::from_value(serde_json::json!({"kind": "pool", "extra": 1})).unwrap();
+        let pool: Placement =
+            serde_json::from_value(serde_json::json!({"kind": "pool", "extra": 1})).unwrap();
         assert_eq!(pool, Placement::Pool);
     }
 
@@ -434,11 +523,16 @@ mod tests {
     #[test]
     fn host_gone_survives_a_write_back_and_place_clears_it() {
         let mut a = agent("rt", "");
-        a.placement = Some(Placement::Host { host_id: "box-1".into() });
+        a.placement = Some(Placement::Host {
+            host_id: "box-1".into(),
+        });
         a.host_gone = true;
         assert!(a.is_host_gone());
         let w = a.for_write(None);
-        assert_eq!(w.host_id, "box-1", "a rename names the gone host, not the owner's devices");
+        assert_eq!(
+            w.host_id, "box-1",
+            "a rename names the gone host, not the owner's devices"
+        );
         assert!(!w.host_gone);
         a.place("");
         assert!(!a.is_host_gone() && a.effective_placement() == Placement::OwnerDevices);
@@ -456,7 +550,13 @@ mod tests {
     }
 
     fn arb_source() -> impl Strategy<Value = String> {
-        prop_oneof![Just("codex".to_string()), Just("gw-home".to_string()), Just("ollama".to_string()), "[a-z0-9-]{1,12}", "\\PC{0,12}"]
+        prop_oneof![
+            Just("codex".to_string()),
+            Just("gw-home".to_string()),
+            Just("ollama".to_string()),
+            "[a-z0-9-]{1,12}",
+            "\\PC{0,12}"
+        ]
     }
 
     fn arb_runtime_id() -> impl Strategy<Value = String> {
@@ -465,12 +565,20 @@ mod tests {
             Just("ws-claude".to_string()),
             Just("rt-2".to_string()),
             Just("run:nope".to_string()),
-            (arb_source(), arb_model()).prop_map(|(s, m)| legacy_id(&AgentRun { source: s, model: m, ..Default::default() })),
+            (arb_source(), arb_model()).prop_map(|(s, m)| legacy_id(&AgentRun {
+                source: s,
+                model: m,
+                ..Default::default()
+            })),
         ]
     }
 
     fn arb_host() -> impl Strategy<Value = String> {
-        prop_oneof![Just(String::new()), Just("dev-a".to_string()), Just("box-1".to_string())]
+        prop_oneof![
+            Just(String::new()),
+            Just("dev-a".to_string()),
+            Just("box-1".to_string())
+        ]
     }
 
     fn arb_placement() -> impl Strategy<Value = Option<Placement>> {
@@ -487,9 +595,24 @@ mod tests {
     fn arb_run() -> impl Strategy<Value = Option<AgentRun>> {
         prop_oneof![
             Just(None),
-            arb_runtime_id().prop_map(|id| Some(AgentRun::mirror(&id, Some(ResolvedRun { harness: "claudeCode".into(), model: "opus".into() })))),
-            (arb_source(), arb_model(), prop_oneof![Just(String::new()), Just("codex".to_string())])
-                .prop_map(|(s, m, h)| Some(AgentRun { harness: h, source: s, model: m, resolved: None })),
+            arb_runtime_id().prop_map(|id| Some(AgentRun::mirror(
+                &id,
+                Some(ResolvedRun {
+                    harness: "claudeCode".into(),
+                    model: "opus".into()
+                })
+            ))),
+            (
+                arb_source(),
+                arb_model(),
+                prop_oneof![Just(String::new()), Just("codex".to_string())]
+            )
+                .prop_map(|(s, m, h)| Some(AgentRun {
+                    harness: h,
+                    source: s,
+                    model: m,
+                    resolved: None
+                })),
         ]
     }
 
@@ -512,17 +635,29 @@ mod tests {
         if let Some(r) = &a.run {
             assert_eq!(legacy_id(r), a.runtime_id, "run agrees with runtime_id");
             if rules == RunRules::Mirror {
-                assert_eq!(r.runtime_ref(), Some(a.runtime_id.as_str()), "rules 3: run only mirrors");
+                assert_eq!(
+                    r.runtime_ref(),
+                    Some(a.runtime_id.as_str()),
+                    "rules 3: run only mirrors"
+                );
                 assert!(r.harness.is_empty() && r.model.is_empty());
             }
         }
         match (&a.placement, rules) {
             (None, _) => {}
-            (Some(p), RunRules::Mirror) => assert_eq!(p, &Placement::mirror(&a.host_id), "rules 3: placement only mirrors"),
-            (Some(Placement::OwnerDevices | Placement::ChatCreator), RunRules::Full) => assert!(a.host_id.is_empty()),
+            (Some(p), RunRules::Mirror) => assert_eq!(
+                p,
+                &Placement::mirror(&a.host_id),
+                "rules 3: placement only mirrors"
+            ),
+            (Some(Placement::OwnerDevices | Placement::ChatCreator), RunRules::Full) => {
+                assert!(a.host_id.is_empty())
+            }
             (Some(Placement::Host { host_id }), RunRules::Full) => assert_eq!(host_id, &a.host_id),
             (Some(Placement::Pool), RunRules::Full) => {}
-            (Some(Placement::Unknown), _) => panic!("an unknown placement never survives the merge"),
+            (Some(Placement::Unknown), _) => {
+                panic!("an unknown placement never survives the merge")
+            }
         }
     }
 

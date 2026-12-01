@@ -48,14 +48,17 @@ pub fn b64u_decode(s: &str) -> Result<Vec<u8>, B64Error> {
     if s.contains('=') {
         return Err(B64Error::Padded);
     }
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(s).map_err(|_| B64Error::Alphabet)
+    base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(s)
+        .map_err(|_| B64Error::Alphabet)
 }
 
 /// Decode a base64url value that must be exactly `N` bytes.
 pub fn b64u_fixed<const N: usize>(s: &str) -> Result<[u8; N], B64Error> {
     let v = b64u_decode(s)?;
     let got = v.len();
-    v.try_into().map_err(|_| B64Error::Length { expected: N, got })
+    v.try_into()
+        .map_err(|_| B64Error::Length { expected: N, got })
 }
 
 /// `ctx(label, p1, p2, …)` = `"hive-tunnel/1 " + label ‖ 0x00 ‖ p1 ‖ p2 ‖ …`.
@@ -125,7 +128,13 @@ mod tests {
         // A trailing character with bits set past the last byte is refused.
         assert_eq!(b64u_decode("AB"), Err(B64Error::Alphabet));
         assert_eq!(b64u_decode("AA").unwrap(), vec![0]);
-        assert_eq!(b64u_fixed::<2>("AA"), Err(B64Error::Length { expected: 2, got: 1 }));
+        assert_eq!(
+            b64u_fixed::<2>("AA"),
+            Err(B64Error::Length {
+                expected: 2,
+                got: 1
+            })
+        );
     }
 
     #[test]

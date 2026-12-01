@@ -63,7 +63,12 @@ pub struct PhoneOffer {
 }
 
 impl PhoneOffer {
-    fn request(&self, code: &CorePhoneCode, previous: Option<uuid::Uuid>, sig: [u8; 64]) -> qr::EnrollRequest {
+    fn request(
+        &self,
+        code: &CorePhoneCode,
+        previous: Option<uuid::Uuid>,
+        sig: [u8; 64],
+    ) -> qr::EnrollRequest {
         let ext = previous.map(RequestExt::previous).unwrap_or_default();
         self.inner.build_request_with(code, ext, |_| sig)
     }
@@ -79,12 +84,19 @@ impl PhoneOffer {
     /// (Unix milliseconds).
     #[uniffi::constructor]
     pub fn scan(text: String, now_ms: i64) -> CoreResult<Arc<Self>> {
-        Ok(Arc::new(Self { inner: qr::PhoneOffer::scan(&text, now_ms).map_err(refused)? }))
+        Ok(Arc::new(Self {
+            inner: qr::PhoneOffer::scan(&text, now_ms).map_err(refused)?,
+        }))
     }
 
     pub fn fields(&self) -> OfferFields {
         let f = self.inner.fields();
-        OfferFields { workspace_id: f.workspace_id.to_string(), desktop_device_id: f.desktop_device_id.to_string(), rid: f.rid.to_b64u(), exp: f.exp }
+        OfferFields {
+            workspace_id: f.workspace_id.to_string(),
+            desktop_device_id: f.desktop_device_id.to_string(),
+            rid: f.rid.to_b64u(),
+            exp: f.exp,
+        }
     }
 
     /// Past the phone's tolerance: show "Show a new code".
@@ -95,9 +107,16 @@ impl PhoneOffer {
     /// The bytes the phone's device key signs for a request carrying its
     /// code (`code_text`, the phone's own `ligusphone1:` code).
     /// `previous_device_id` names the device a key reset replaces.
-    pub fn request_to_sign(&self, code_text: String, previous_device_id: Option<String>) -> CoreResult<Vec<u8>> {
+    pub fn request_to_sign(
+        &self,
+        code_text: String,
+        previous_device_id: Option<String>,
+    ) -> CoreResult<Vec<u8>> {
         let code = code_of(&code_text)?;
-        let previous = previous_device_id.as_deref().map(|d| uuid_arg("previous device id", d)).transpose()?;
+        let previous = previous_device_id
+            .as_deref()
+            .map(|d| uuid_arg("previous device id", d))
+            .transpose()?;
         Ok(self.request(&code, previous, [0u8; 64]).signed())
     }
 
@@ -105,13 +124,22 @@ impl PhoneOffer {
     /// (64 bytes `r ‖ s`, low S) over [`PhoneOffer::request_to_sign`] of the
     /// same arguments. Refused unless the signature verifies under the
     /// code's key.
-    pub fn encode_request(&self, code_text: String, previous_device_id: Option<String>, signature: Vec<u8>) -> CoreResult<String> {
+    pub fn encode_request(
+        &self,
+        code_text: String,
+        previous_device_id: Option<String>,
+        signature: Vec<u8>,
+    ) -> CoreResult<String> {
         let code = code_of(&code_text)?;
-        let previous = previous_device_id.as_deref().map(|d| uuid_arg("previous device id", d)).transpose()?;
+        let previous = previous_device_id
+            .as_deref()
+            .map(|d| uuid_arg("previous device id", d))
+            .transpose()?;
         let sig: [u8; 64] = fixed("signature", &signature)?;
         let req = self.request(&code, previous, sig);
-        ligus_core::crypto::verify_p256(&code.public_key, &req.signed(), &sig)
-            .map_err(|_| CoreError::refused("the signature doesn't verify under this phone's key"))?;
+        ligus_core::crypto::verify_p256(&code.public_key, &req.signed(), &sig).map_err(|_| {
+            CoreError::refused("the signature doesn't verify under this phone's key")
+        })?;
         Ok(req.encode())
     }
 

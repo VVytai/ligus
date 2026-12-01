@@ -124,7 +124,13 @@ fn split(token: &str) -> Result<(&str, Signature, NoDupObject), CredError> {
 /// Step 4 of §5: the claims are present and well-formed.
 fn claims_of(obj: &NoDupObject) -> Result<Claims, CredError> {
     use CredError::Unauthorized;
-    let s = |k: &str| obj.0.get(k).and_then(Value::as_str).map(str::to_string).ok_or(Unauthorized);
+    let s = |k: &str| {
+        obj.0
+            .get(k)
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .ok_or(Unauthorized)
+    };
     let n = |k: &str| obj.0.get(k).and_then(Value::as_u64).ok_or(Unauthorized);
     let hid = s("hid")?;
     let pid = s("pid")?;
@@ -132,28 +138,46 @@ fn claims_of(obj: &NoDupObject) -> Result<Claims, CredError> {
         return Err(Unauthorized);
     }
     let pk: [u8; 32] = b64u_fixed(&s("pk")?).map_err(|_| Unauthorized)?;
-    Ok(Claims { hid, pid, pk, iat: n("iat")?, exp: n("exp")? })
+    Ok(Claims {
+        hid,
+        pid,
+        pk,
+        iat: n("iat")?,
+        exp: n("exp")?,
+    })
 }
 
 /// Verify `token` for `host` (the `host` query parameter) against the host
 /// signing key, in the order of §5. `None` = host not registered.
-pub fn verify(token: &str, host: &str, host_key: Option<(&str, &VerifyingKey)>, now: u64) -> Result<Claims, CredError> {
+pub fn verify(
+    token: &str,
+    host: &str,
+    host_key: Option<(&str, &VerifyingKey)>,
+    now: u64,
+) -> Result<Claims, CredError> {
     use CredError::*;
     // 1. Shape.
     let (claims_b64, sig, obj) = split(token)?;
     // 2. hid == host, and the host is registered. The hid is read before the
     //    signature check only to route the lookup; nothing else is trusted yet.
-    let hid = obj.0.get("hid").and_then(Value::as_str).ok_or(Unauthorized)?;
+    let hid = obj
+        .0
+        .get("hid")
+        .and_then(Value::as_str)
+        .ok_or(Unauthorized)?;
     if hid != host {
         return Err(Unauthorized);
     }
-    let Some((registered_hid, key)) = host_key else { return Err(HostUnknown) };
+    let Some((registered_hid, key)) = host_key else {
+        return Err(HostUnknown);
+    };
     if registered_hid != host {
         return Err(HostUnknown);
     }
     // 3. Signature over the exact transmitted bytes.
     let signed = format!("hpc1.{claims_b64}");
-    key.verify_strict(signed.as_bytes(), &sig).map_err(|_| Unauthorized)?;
+    key.verify_strict(signed.as_bytes(), &sig)
+        .map_err(|_| Unauthorized)?;
     // 4. Claims well-formed.
     let claims = claims_of(&obj)?;
     // 5. Times.
@@ -175,7 +199,12 @@ pub fn verify(token: &str, host: &str, host_key: Option<(&str, &VerifyingKey)>, 
 /// (the phone doesn't hold the host's signing key). It must be for `host`,
 /// for the phone's own auth key `pk`, and, when `pid` is given, for that
 /// `pid`. The phone uses `iat`/`exp` to decide when to renew (§13.1).
-pub fn read_own(token: &str, host: &str, pk: &[u8; 32], pid: Option<&str>) -> Result<Claims, CredError> {
+pub fn read_own(
+    token: &str,
+    host: &str,
+    pk: &[u8; 32],
+    pid: Option<&str>,
+) -> Result<Claims, CredError> {
     let (_, _, obj) = split(token)?;
     let claims = claims_of(&obj)?;
     if claims.hid != host || &claims.pk != pk || pid.is_some_and(|p| p != claims.pid) {

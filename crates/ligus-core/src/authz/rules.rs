@@ -10,7 +10,12 @@ use super::RosterState;
 
 /// Whether `event`, authored by `author`, needs presence under rules v2,
 /// judged against the roster at its position and its log's fold so far.
-pub fn requires_presence(event: &SessionEvent, author: &str, roster: &RosterState, fold: &ChatSession) -> bool {
+pub fn requires_presence(
+    event: &SessionEvent,
+    author: &str,
+    roster: &RosterState,
+    fold: &ChatSession,
+) -> bool {
     match event {
         // Membership and roles. Adding yourself (the founder's own seed
         // member, or redeeming an Admin's invite) is the bootstrap exception.
@@ -180,15 +185,22 @@ pub fn requires_presence(event: &SessionEvent, author: &str, roster: &RosterStat
 /// Whether host `id` exists in the fold and someone other than `author` owns
 /// it (re-owning it under the same id touches it).
 fn foreign_host(fold: &ChatSession, id: &str, author: &str) -> bool {
-    fold.workspace_hosts.iter().any(|h| h.id == id && h.owner_actor_id != author)
+    fold.workspace_hosts
+        .iter()
+        .any(|h| h.id == id && h.owner_actor_id != author)
 }
 
 /// Judged on the record the upsert leaves (workspace model v3, 5.6 rule
 /// 5), not on its payload alone: any change of the effective host,
 /// placement, runtime or run source is a move.
 fn agent_rebinds(agent: &crate::agent::WorkspaceAgent, fold: &ChatSession) -> bool {
-    let old = fold.workspace_agents.iter().find(|a| a.id == agent.id).map(|a| a.as_judged());
-    let merged = crate::agent_run::merge_upsert(old.as_deref(), agent, crate::agent_run::RunRules::Mirror);
+    let old = fold
+        .workspace_agents
+        .iter()
+        .find(|a| a.id == agent.id)
+        .map(|a| a.as_judged());
+    let merged =
+        crate::agent_run::merge_upsert(old.as_deref(), agent, crate::agent_run::RunRules::Mirror);
     match old {
         None => !merged.host_id.is_empty() || !merged.runtime_id.is_empty(),
         Some(old) => merged.moves_from(&old),
@@ -215,6 +227,8 @@ pub fn human_gated(fold: &ChatSession, p: &crate::ActionProposal) -> bool {
         return true;
     }
     fold.guards.dearth_on().is_some_and(|d| {
-        crate::guard::touched_paths(p).iter().any(|t| crate::guard::touches_any(&d.brood_paths, std::slice::from_ref(t)))
+        crate::guard::touched_paths(p)
+            .iter()
+            .any(|t| crate::guard::touches_any(&d.brood_paths, std::slice::from_ref(t)))
     })
 }

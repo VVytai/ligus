@@ -16,7 +16,14 @@ use super::{RosterState, RULES_V3};
 /// never the founder, and never the last Owner counting the Owners who
 /// already asked to leave. The passkey, when the account holds one, is the
 /// presence table's (`authz::rules`).
-pub fn leave_ok(env: &SessionEventEnvelope, member_id: &str, account_id: Option<uuid::Uuid>, on_config: bool, roster: &RosterState, fold: &ChatSession) -> Result<(), String> {
+pub fn leave_ok(
+    env: &SessionEventEnvelope,
+    member_id: &str,
+    account_id: Option<uuid::Uuid>,
+    on_config: bool,
+    roster: &RosterState,
+    fold: &ChatSession,
+) -> Result<(), String> {
     if !on_config {
         return Err("a member leaves on the workspace config log".into());
     }
@@ -32,8 +39,14 @@ pub fn leave_ok(env: &SessionEventEnvelope, member_id: &str, account_id: Option<
     }
     // An accountless member (still admitted under rules 3) can't leave this
     // way: nothing would tie the signing device to them.
-    let Some(a) = account_id else { return Err("a leave names the leaver's account".into()) };
-    let member = fold.members.iter().find(|m| m.id == member_id).ok_or("not a member here")?;
+    let Some(a) = account_id else {
+        return Err("a leave names the leaver's account".into());
+    };
+    let member = fold
+        .members
+        .iter()
+        .find(|m| m.id == member_id)
+        .ok_or("not a member here")?;
     if member.actor.account_id != account_id || stamp.actor.account_id != account_id {
         return Err("a leave names the leaver's own account".into());
     }
@@ -57,7 +70,15 @@ pub fn leave_ok(env: &SessionEventEnvelope, member_id: &str, account_id: Option<
         return Err(crate::leave::FOUNDER.into());
     }
     if member.role == WorkspaceRole::Owner {
-        let staying = fold.members.iter().filter(|m| m.role == WorkspaceRole::Owner && m.id != member_id && !fold.left.contains_key(&m.id)).count();
+        let staying = fold
+            .members
+            .iter()
+            .filter(|m| {
+                m.role == WorkspaceRole::Owner
+                    && m.id != member_id
+                    && !fold.left.contains_key(&m.id)
+            })
+            .count();
         if staying == 0 {
             return Err(crate::leave::LAST_OWNER.into());
         }

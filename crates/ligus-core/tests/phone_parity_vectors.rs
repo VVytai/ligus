@@ -29,7 +29,10 @@ const PARITY: &str = include_str!("golden/rust_parity_v1.jsonl");
 const CLAMP: &str = include_str!("golden/phone_label_clamp_v1.jsonl");
 
 fn unhex(s: &str) -> Vec<u8> {
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+        .collect()
 }
 
 fn hex(b: &[u8]) -> String {
@@ -46,19 +49,45 @@ fn answer(v: &Value) -> String {
             (if ok { "ok" } else { "refuse" }).into()
         }
         "action" => {
-            let Ok(action) = serde_json::from_value::<PhoneAction>(v["action"].clone()) else { return "badaction".into() };
-            let challenge: Option<[u8; 32]> = v["challenge"].as_str().map(|c| unb64url(c).unwrap().try_into().unwrap());
-            let assertion: Option<PresenceAssertion> = v.get("assertion").filter(|a| !a.is_null()).map(|a| serde_json::from_value(a.clone()).unwrap());
-            let confirmed = challenge.as_ref().map(|c| Confirmed { challenge: c, assertion: assertion.as_ref() });
-            match check_phone_action_preimage(&unb64url(s("preimage")).unwrap(), confirmed, uuid("workspaceId"), uuid("phoneDeviceId"), uuid("accountId"), &action) {
+            let Ok(action) = serde_json::from_value::<PhoneAction>(v["action"].clone()) else {
+                return "badaction".into();
+            };
+            let challenge: Option<[u8; 32]> = v["challenge"]
+                .as_str()
+                .map(|c| unb64url(c).unwrap().try_into().unwrap());
+            let assertion: Option<PresenceAssertion> = v
+                .get("assertion")
+                .filter(|a| !a.is_null())
+                .map(|a| serde_json::from_value(a.clone()).unwrap());
+            let confirmed = challenge.as_ref().map(|c| Confirmed {
+                challenge: c,
+                assertion: assertion.as_ref(),
+            });
+            match check_phone_action_preimage(
+                &unb64url(s("preimage")).unwrap(),
+                confirmed,
+                uuid("workspaceId"),
+                uuid("phoneDeviceId"),
+                uuid("accountId"),
+                &action,
+            ) {
                 Ok(c) => format!("ok {} {}", c.event_id, c.actor_id),
                 Err(why) => format!("refuse {why}"),
             }
         }
         _ => {
             let challenge: [u8; 32] = unb64url(s("challenge")).unwrap().try_into().unwrap();
-            let key = v.get("deviceKey").and_then(Value::as_str).map(|k| unb64url(k).unwrap());
-            match ligus_core::admission::check_phone_admission_preimage(&unb64url(s("preimage")).unwrap(), &challenge, uuid("workspaceId"), uuid("phoneDeviceId"), key.as_deref()) {
+            let key = v
+                .get("deviceKey")
+                .and_then(Value::as_str)
+                .map(|k| unb64url(k).unwrap());
+            match ligus_core::admission::check_phone_admission_preimage(
+                &unb64url(s("preimage")).unwrap(),
+                &challenge,
+                uuid("workspaceId"),
+                uuid("phoneDeviceId"),
+                key.as_deref(),
+            ) {
                 Ok((invite, _)) => format!("ok {invite}"),
                 Err(why) => format!("refuse {why}"),
             }
@@ -68,14 +97,21 @@ fn answer(v: &Value) -> String {
 
 fn regenerate(name: &str, rows: &[Value]) {
     if let Ok(dir) = std::env::var("LIGUS_GOLDEN_OUT") {
-        let text: String = rows.iter().map(|r| format!("{}\n", serde_json::to_string(r).unwrap())).collect();
+        let text: String = rows
+            .iter()
+            .map(|r| format!("{}\n", serde_json::to_string(r).unwrap()))
+            .collect();
         std::fs::write(format!("{dir}/{name}"), text).unwrap();
     }
 }
 
 #[test]
 fn parity_corpus_holds_the_cores_answers() {
-    let mut rows: Vec<Value> = PARITY.lines().filter(|l| !l.trim().is_empty()).map(|l| serde_json::from_str(l).unwrap()).collect();
+    let mut rows: Vec<Value> = PARITY
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
     assert!(rows.len() >= 240);
     let mut modes = std::collections::BTreeMap::<String, usize>::new();
     let mut moved = vec![];
@@ -84,23 +120,40 @@ fn parity_corpus_holds_the_cores_answers() {
         if v["rust"].as_str() != Some(got.as_str()) {
             moved.push(format!("case {}: {} -> {got}", v["id"], v["rust"]));
         }
-        *modes.entry(v["mode"].as_str().unwrap().to_string()).or_default() += 1;
+        *modes
+            .entry(v["mode"].as_str().unwrap().to_string())
+            .or_default() += 1;
         v["rust"] = Value::String(got);
     }
     regenerate("rust_parity_v1.jsonl", &rows);
-    assert!(moved.is_empty(), "the core's answer moved:\n{}", moved.join("\n"));
-    assert!(modes["json"] >= 100 && modes["action"] >= 50 && modes["admission"] >= 30, "{modes:?}");
+    assert!(
+        moved.is_empty(),
+        "the core's answer moved:\n{}",
+        moved.join("\n")
+    );
+    assert!(
+        modes["json"] >= 100 && modes["action"] >= 50 && modes["admission"] >= 30,
+        "{modes:?}"
+    );
 }
 
 #[test]
 fn label_clamp_corpus_holds_the_cores_clamp() {
-    let mut rows: Vec<Value> = CLAMP.lines().filter(|l| !l.trim().is_empty()).map(|l| serde_json::from_str(l).unwrap()).collect();
+    let mut rows: Vec<Value> = CLAMP
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
     assert!(rows.len() >= 600);
     let mut moved = 0;
     for v in rows.iter_mut() {
         let input = String::from_utf8(unhex(v["in"].as_str().unwrap())).unwrap();
         let got = ligus_core::phone_enroll::clamp_label(&input);
-        assert_eq!(ligus_core::phone_enroll::clamp_label(&got), got, "{input:?}: a clamp is a fixed point");
+        assert_eq!(
+            ligus_core::phone_enroll::clamp_label(&got),
+            got,
+            "{input:?}: a clamp is a fixed point"
+        );
         if v["rust"].as_str() != Some(hex(got.as_bytes()).as_str()) {
             moved += 1;
         }

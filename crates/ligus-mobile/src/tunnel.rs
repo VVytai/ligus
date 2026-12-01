@@ -52,7 +52,10 @@ pub fn generate_tunnel_keys() -> CoreResult<TunnelKeys> {
     let static_priv = random32()?;
     Ok(TunnelKeys {
         auth_seed: seed.to_vec(),
-        auth_public: SigningKey::from_bytes(&seed).verifying_key().to_bytes().to_vec(),
+        auth_public: SigningKey::from_bytes(&seed)
+            .verifying_key()
+            .to_bytes()
+            .to_vec(),
         static_private: static_priv.to_vec(),
         static_public: wire::x25519_pub(&static_priv).to_vec(),
     })
@@ -67,7 +70,10 @@ pub fn tunnel_public_keys(auth_seed: Vec<u8>, static_private: Vec<u8>) -> CoreRe
     let sp: Zeroizing<[u8; 32]> = Zeroizing::new(fixed("static private key", &sp)?);
     Ok(TunnelKeys {
         auth_seed: Vec::new(),
-        auth_public: SigningKey::from_bytes(&seed).verifying_key().to_bytes().to_vec(),
+        auth_public: SigningKey::from_bytes(&seed)
+            .verifying_key()
+            .to_bytes()
+            .to_vec(),
         static_private: Vec::new(),
         static_public: wire::x25519_pub(&sp).to_vec(),
     })
@@ -80,7 +86,10 @@ pub fn device_bind_preimage(host_id: String, phone_static_public: Vec<u8>) -> Co
     if !is_id22(&host_id) {
         return Err(CoreError::invalid("host id"));
     }
-    Ok(wire::device_bind_input(&host_id, &fixed("phone static key", &phone_static_public)?))
+    Ok(wire::device_bind_input(
+        &host_id,
+        &fixed("phone static key", &phone_static_public)?,
+    ))
 }
 
 // ── Relay layer (§6) ─────────────────────────────────────────────────────────
@@ -100,7 +109,10 @@ pub fn tunnel_connect_url(relay_url: String, host_id: String) -> CoreResult<Stri
     } else {
         return Err(CoreError::invalid("relay URL"));
     };
-    Ok(format!("{}/v1/tunnel/connect?host={host_id}", base.trim_end_matches('/')))
+    Ok(format!(
+        "{}/v1/tunnel/connect?host={host_id}",
+        base.trim_end_matches('/')
+    ))
 }
 
 /// A message the relay sent on the phone's connection (text frames only).
@@ -124,17 +136,25 @@ pub fn parse_relay_message(text: String) -> CoreResult<RelayMessage> {
         return Err(CoreError::invalid("relay message (too long)"));
     }
     let v: Value = serde_json::from_str(&text).map_err(|_| CoreError::invalid("relay message"))?;
-    let t = v.get("t").and_then(Value::as_str).ok_or_else(|| CoreError::invalid("relay message"))?;
+    let t = v
+        .get("t")
+        .and_then(Value::as_str)
+        .ok_or_else(|| CoreError::invalid("relay message"))?;
     let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
     Ok(match t {
         "challenge" => {
             if v.get("v").and_then(Value::as_u64) != Some(1) {
                 return Err(CoreError::invalid("relay challenge version"));
             }
-            let nonce: [u8; 32] = b64u_fixed(&s("nonce").unwrap_or_default()).map_err(|_| CoreError::invalid("relay challenge"))?;
-            RelayMessage::Challenge { nonce: nonce.to_vec() }
+            let nonce: [u8; 32] = b64u_fixed(&s("nonce").unwrap_or_default())
+                .map_err(|_| CoreError::invalid("relay challenge"))?;
+            RelayMessage::Challenge {
+                nonce: nonce.to_vec(),
+            }
         }
-        "ready" => RelayMessage::Ready { sid: s("sid").unwrap_or_default() },
+        "ready" => RelayMessage::Ready {
+            sid: s("sid").unwrap_or_default(),
+        },
         "error" => RelayMessage::Error {
             code: s("code").unwrap_or_default().chars().take(64).collect(),
             message: s("message").unwrap_or_default().chars().take(512).collect(),
@@ -160,7 +180,13 @@ pub enum PushRegistration {
 /// signature over `ctx("phone-auth", host_id, nonce)`, and the push
 /// registration.
 #[uniffi::export]
-pub fn relay_auth_message(credential: String, auth_seed: Vec<u8>, host_id: String, nonce: Vec<u8>, push: PushRegistration) -> CoreResult<String> {
+pub fn relay_auth_message(
+    credential: String,
+    auth_seed: Vec<u8>,
+    host_id: String,
+    nonce: Vec<u8>,
+    push: PushRegistration,
+) -> CoreResult<String> {
     let seed = secret(auth_seed);
     let seed: Zeroizing<[u8; 32]> = Zeroizing::new(fixed("auth seed", &seed)?);
     let nonce: [u8; 32] = fixed("nonce", &nonce)?;
@@ -182,9 +208,16 @@ pub fn relay_auth_message(credential: String, auth_seed: Vec<u8>, host_id: Strin
                 !a.is_empty()
                     && a.len() <= 255
                     && a.split('.').count() >= 2
-                    && a.split('.').all(|p| p.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+                    && a.split('.').all(|p| {
+                        p.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+                            && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    })
             };
-            if token.is_empty() || token.len() > 4096 || !token.bytes().all(|b| b.is_ascii_graphic()) || !package(&app) {
+            if token.is_empty()
+                || token.len() > 4096
+                || !token.bytes().all(|b| b.is_ascii_graphic())
+                || !package(&app)
+            {
                 return Err(CoreError::invalid("push registration"));
             }
             m["push"] = json!({ "provider": "fcm", "token": token, "app": app });
@@ -266,7 +299,10 @@ impl TunnelClose {
     /// Whether the phone reconnects by itself (with backoff).
     fn retries(self) -> bool {
         use TunnelClose::*;
-        matches!(self, Normal | Protocol | HostOffline | Retry | RateLimited | ProvisionalBusy)
+        matches!(
+            self,
+            Normal | Protocol | HostOffline | Retry | RateLimited | ProvisionalBusy
+        )
     }
 }
 
@@ -280,7 +316,10 @@ pub struct CloseMeaning {
 #[uniffi::export]
 pub fn tunnel_close_meaning(code: u16, enrolling: bool) -> CloseMeaning {
     let close = TunnelClose::of(code, enrolling);
-    CloseMeaning { close, retry: close.retries() }
+    CloseMeaning {
+        close,
+        retry: close.retries(),
+    }
 }
 
 // ── Noise (§7) ───────────────────────────────────────────────────────────────
@@ -288,7 +327,10 @@ pub fn tunnel_close_meaning(code: u16, enrolling: bool) -> CloseMeaning {
 enum Hs {
     Fresh(Box<snow::HandshakeState>),
     Sent(Box<snow::HandshakeState>),
-    Done { transport: Box<snow::TransportState>, hash: Vec<u8> },
+    Done {
+        transport: Box<snow::TransportState>,
+        hash: Vec<u8>,
+    },
     Spent,
 }
 
@@ -306,7 +348,13 @@ fn noise_err(_: snow::Error) -> CoreError {
 }
 
 impl NoiseHandshake {
-    fn build(static_private: Vec<u8>, host_static: Vec<u8>, host_id: &str, psk: Option<Vec<u8>>, ephemeral: Option<Vec<u8>>) -> CoreResult<Arc<Self>> {
+    fn build(
+        static_private: Vec<u8>,
+        host_static: Vec<u8>,
+        host_id: &str,
+        psk: Option<Vec<u8>>,
+        ephemeral: Option<Vec<u8>>,
+    ) -> CoreResult<Arc<Self>> {
         if !is_id22(host_id) {
             return Err(CoreError::invalid("host id"));
         }
@@ -314,11 +362,20 @@ impl NoiseHandshake {
         let sp: Zeroizing<[u8; 32]> = Zeroizing::new(fixed("static private key", &sp)?);
         let hs: [u8; 32] = fixed("host static key", &host_static)?;
         let psk = psk.map(secret);
-        let psk: Option<Zeroizing<[u8; 32]>> = psk.as_deref().map(|p| fixed("psk", p).map(Zeroizing::new)).transpose()?;
+        let psk: Option<Zeroizing<[u8; 32]>> = psk
+            .as_deref()
+            .map(|p| fixed("psk", p).map(Zeroizing::new))
+            .transpose()?;
         let e = ephemeral.map(secret);
-        let e: Option<Zeroizing<[u8; 32]>> = e.as_deref().map(|p| fixed("ephemeral", p).map(Zeroizing::new)).transpose()?;
-        let st = noise::initiator(&sp, &hs, host_id, psk.as_deref(), e.as_deref()).map_err(noise_err)?;
-        Ok(Arc::new(Self { state: Mutex::new(Hs::Fresh(Box::new(st))) }))
+        let e: Option<Zeroizing<[u8; 32]>> = e
+            .as_deref()
+            .map(|p| fixed("ephemeral", p).map(Zeroizing::new))
+            .transpose()?;
+        let st =
+            noise::initiator(&sp, &hs, host_id, psk.as_deref(), e.as_deref()).map_err(noise_err)?;
+        Ok(Arc::new(Self {
+            state: Mutex::new(Hs::Fresh(Box::new(st))),
+        }))
     }
 }
 
@@ -327,23 +384,37 @@ impl NoiseHandshake {
     /// A session handshake (`mode:"session"`) with the host whose static key
     /// the pairing link pinned.
     #[uniffi::constructor]
-    pub fn session(static_private: Vec<u8>, host_static: Vec<u8>, host_id: String) -> CoreResult<Arc<Self>> {
+    pub fn session(
+        static_private: Vec<u8>,
+        host_static: Vec<u8>,
+        host_id: String,
+    ) -> CoreResult<Arc<Self>> {
         Self::build(static_private, host_static, &host_id, None, None)
     }
 
     /// An enrollment handshake (`mode:"enroll"`), keyed with the pairing
     /// secret's psk ([`crate::pairing_derive`]).
     #[uniffi::constructor]
-    pub fn enroll(static_private: Vec<u8>, host_static: Vec<u8>, host_id: String, psk: Vec<u8>) -> CoreResult<Arc<Self>> {
+    pub fn enroll(
+        static_private: Vec<u8>,
+        host_static: Vec<u8>,
+        host_id: String,
+        psk: Vec<u8>,
+    ) -> CoreResult<Arc<Self>> {
         Self::build(static_private, host_static, &host_id, Some(psk), None)
     }
 
     /// Message 1 with `payload` (`{"v":1}` for a session, the enrollment
     /// payload otherwise). Once.
     pub fn write_message1(&self, payload: Vec<u8>) -> CoreResult<Vec<u8>> {
-        let mut g = self.state.lock().map_err(|_| CoreError::invalid("handshake state"))?;
+        let mut g = self
+            .state
+            .lock()
+            .map_err(|_| CoreError::invalid("handshake state"))?;
         let Hs::Fresh(mut st) = std::mem::replace(&mut *g, Hs::Spent) else {
-            return Err(CoreError::invalid("handshake step (message 1 already written)"));
+            return Err(CoreError::invalid(
+                "handshake step (message 1 already written)",
+            ));
         };
         let mut out = vec![0u8; noise::MAX_MSG];
         let n = st.write_message(&payload, &mut out).map_err(noise_err)?;
@@ -355,9 +426,14 @@ impl NoiseHandshake {
     /// Read the host's message 2 and return its payload. A failure (another
     /// host, a tampered message, an all-zero DH) spends the handshake.
     pub fn read_message2(&self, message: Vec<u8>) -> CoreResult<Vec<u8>> {
-        let mut g = self.state.lock().map_err(|_| CoreError::invalid("handshake state"))?;
+        let mut g = self
+            .state
+            .lock()
+            .map_err(|_| CoreError::invalid("handshake state"))?;
         let Hs::Sent(mut st) = std::mem::replace(&mut *g, Hs::Spent) else {
-            return Err(CoreError::invalid("handshake step (message 2 before message 1)"));
+            return Err(CoreError::invalid(
+                "handshake step (message 2 before message 1)",
+            ));
         };
         if message.len() > noise::MAX_MSG {
             return Err(CoreError::refused("noise handshake failed"));
@@ -370,13 +446,20 @@ impl NoiseHandshake {
         }
         let hash = st.get_handshake_hash().to_vec();
         let transport = st.into_transport_mode().map_err(noise_err)?;
-        *g = Hs::Done { transport: Box::new(transport), hash };
+        *g = Hs::Done {
+            transport: Box::new(transport),
+            hash,
+        };
         Ok(out)
     }
 
     /// The final handshake hash (after message 2).
     pub fn handshake_hash(&self) -> CoreResult<Vec<u8>> {
-        match &*self.state.lock().map_err(|_| CoreError::invalid("handshake state"))? {
+        match &*self
+            .state
+            .lock()
+            .map_err(|_| CoreError::invalid("handshake state"))?
+        {
             Hs::Done { hash, .. } => Ok(hash.clone()),
             _ => Err(CoreError::invalid("handshake step (not finished)")),
         }
@@ -389,12 +472,25 @@ impl NoiseHandshake {
 
     /// The transport (once, after message 2).
     pub fn transport(&self) -> CoreResult<Arc<NoiseTransport>> {
-        let mut g = self.state.lock().map_err(|_| CoreError::invalid("handshake state"))?;
-        let Hs::Done { transport, mut hash } = std::mem::replace(&mut *g, Hs::Spent) else {
+        let mut g = self
+            .state
+            .lock()
+            .map_err(|_| CoreError::invalid("handshake state"))?;
+        let Hs::Done {
+            transport,
+            mut hash,
+        } = std::mem::replace(&mut *g, Hs::Spent)
+        else {
             return Err(CoreError::invalid("handshake step (not finished)"));
         };
         hash.zeroize();
-        Ok(Arc::new(NoiseTransport { state: Mutex::new(Transport { st: Some(transport), sent: 0, received: 0 }) }))
+        Ok(Arc::new(NoiseTransport {
+            state: Mutex::new(Transport {
+                st: Some(transport),
+                sent: 0,
+                received: 0,
+            }),
+        }))
     }
 }
 
@@ -436,7 +532,10 @@ pub struct NoiseTransport {
 impl NoiseTransport {
     /// Encrypt one mux frame for the host.
     pub fn encrypt(&self, plaintext: Vec<u8>) -> CoreResult<Vec<u8>> {
-        let mut g = self.state.lock().map_err(|_| CoreError::invalid("transport state"))?;
+        let mut g = self
+            .state
+            .lock()
+            .map_err(|_| CoreError::invalid("transport state"))?;
         if plaintext.len() > MAX_TRANSPORT_PLAINTEXT {
             return Err(CoreError::invalid("frame (too large)"));
         }
@@ -444,9 +543,13 @@ impl NoiseTransport {
             g.st = None;
             return Err(CoreError::refused("session lifetime reached"));
         }
-        let st = g.st.as_mut().ok_or_else(|| CoreError::refused("session ended"))?;
+        let st =
+            g.st.as_mut()
+                .ok_or_else(|| CoreError::refused("session ended"))?;
         let mut out = vec![0u8; plaintext.len() + 16];
-        let n = st.write_message(&plaintext, &mut out).map_err(|_| CoreError::refused("session ended"))?;
+        let n = st
+            .write_message(&plaintext, &mut out)
+            .map_err(|_| CoreError::refused("session ended"))?;
         out.truncate(n);
         g.sent += 1;
         Ok(out)
@@ -454,12 +557,17 @@ impl NoiseTransport {
 
     /// Decrypt one message from the host. A failure ends the session.
     pub fn decrypt(&self, message: Vec<u8>) -> CoreResult<Vec<u8>> {
-        let mut g = self.state.lock().map_err(|_| CoreError::invalid("transport state"))?;
+        let mut g = self
+            .state
+            .lock()
+            .map_err(|_| CoreError::invalid("transport state"))?;
         if g.received >= MAX_TRANSPORT_MESSAGES {
             g.st = None;
             return Err(CoreError::refused("session lifetime reached"));
         }
-        let Some(st) = g.st.as_mut() else { return Err(CoreError::refused("session ended")) };
+        let Some(st) = g.st.as_mut() else {
+            return Err(CoreError::refused("session ended"));
+        };
         if message.len() > noise::MAX_MSG || message.len() < 16 {
             g.st = None;
             return Err(CoreError::refused("session ended"));
@@ -503,7 +611,8 @@ pub fn session_message1_payload() -> Vec<u8> {
 /// Read message 2's payload in session mode: `{"v":1}` (unknown members ignored).
 #[uniffi::export]
 pub fn check_session_message2(payload: Vec<u8>) -> CoreResult<()> {
-    let v: Value = serde_json::from_slice(&payload).map_err(|_| CoreError::refused("not a session answer"))?;
+    let v: Value =
+        serde_json::from_slice(&payload).map_err(|_| CoreError::refused("not a session answer"))?;
     if v.get("v").and_then(Value::as_u64) != Some(1) {
         return Err(CoreError::refused("unsupported session version"));
     }
@@ -515,7 +624,13 @@ pub fn check_session_message2(payload: Vec<u8>) -> CoreResult<()> {
 /// device key's 64-byte signature over [`device_bind_preimage`]) and, for a
 /// phone the box may not know yet (E3b), its 65-byte device key.
 #[uniffi::export]
-pub fn enroll_message1_payload(name: String, auth_public: Vec<u8>, device_id: String, device_signature: Vec<u8>, enroll_key: Option<Vec<u8>>) -> CoreResult<Vec<u8>> {
+pub fn enroll_message1_payload(
+    name: String,
+    auth_public: Vec<u8>,
+    device_id: String,
+    device_signature: Vec<u8>,
+    enroll_key: Option<Vec<u8>>,
+) -> CoreResult<Vec<u8>> {
     let pk: [u8; 32] = fixed("auth public key", &auth_public)?;
     let id = crate::uuid_arg("device id", &device_id)?;
     let sig: [u8; 64] = fixed("device signature", &device_signature)?;
@@ -528,7 +643,9 @@ pub fn enroll_message1_payload(name: String, auth_public: Vec<u8>, device_id: St
     if let Some(k) = enroll_key {
         let derived = crate::identity::device_id_for_p256(k.clone())?;
         if derived != id.to_string() {
-            return Err(CoreError::invalid("enroll key (doesn't derive the device id)"));
+            return Err(CoreError::invalid(
+                "enroll key (doesn't derive the device id)",
+            ));
         }
         m["enrollKey"] = json!(b64u(k));
     }
@@ -548,22 +665,37 @@ pub struct CredentialClaims {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum EnrollReply {
     /// Paired: keep `pid` and `credential`, then send a PING frame first.
-    Enrolled { pid: String, credential: String, claims: CredentialClaims },
+    Enrolled {
+        pid: String,
+        credential: String,
+        claims: CredentialClaims,
+    },
     /// E3b: a provisional connection to the add-a-phone routes only.
     Provisional,
 }
 
 fn claims(c: cred::Claims) -> CredentialClaims {
-    CredentialClaims { host_id: c.hid, pid: c.pid, iat: c.iat, exp: c.exp }
+    CredentialClaims {
+        host_id: c.hid,
+        pid: c.pid,
+        iat: c.iat,
+        exp: c.exp,
+    }
 }
 
 /// Read message 2's payload in enrollment mode: `{"v":1,"pid","cred"}` with
 /// a credential for this host and this phone's auth key, or
 /// `{"v":1,"provisional":true}` (only when the phone sent an enroll key).
 #[uniffi::export]
-pub fn parse_enroll_message2(payload: Vec<u8>, host_id: String, auth_public: Vec<u8>, sent_enroll_key: bool) -> CoreResult<EnrollReply> {
+pub fn parse_enroll_message2(
+    payload: Vec<u8>,
+    host_id: String,
+    auth_public: Vec<u8>,
+    sent_enroll_key: bool,
+) -> CoreResult<EnrollReply> {
     let pk: [u8; 32] = fixed("auth public key", &auth_public)?;
-    let v: Value = serde_json::from_slice(&payload).map_err(|_| CoreError::refused("not an enrollment answer"))?;
+    let v: Value = serde_json::from_slice(&payload)
+        .map_err(|_| CoreError::refused("not an enrollment answer"))?;
     if v.get("v").and_then(Value::as_u64) != Some(1) {
         return Err(CoreError::refused("unsupported enrollment version"));
     }
@@ -573,10 +705,21 @@ pub fn parse_enroll_message2(payload: Vec<u8>, host_id: String, auth_public: Vec
         }
         return Ok(EnrollReply::Provisional);
     }
-    let pid = v.get("pid").and_then(Value::as_str).ok_or_else(|| CoreError::refused("not an enrollment answer"))?;
-    let token = v.get("cred").and_then(Value::as_str).ok_or_else(|| CoreError::refused("not an enrollment answer"))?;
-    let c = cred::read_own(token, &host_id, &pk, Some(pid)).map_err(|e| CoreError::refused(e.code()))?;
-    Ok(EnrollReply::Enrolled { pid: pid.to_string(), credential: token.to_string(), claims: claims(c) })
+    let pid = v
+        .get("pid")
+        .and_then(Value::as_str)
+        .ok_or_else(|| CoreError::refused("not an enrollment answer"))?;
+    let token = v
+        .get("cred")
+        .and_then(Value::as_str)
+        .ok_or_else(|| CoreError::refused("not an enrollment answer"))?;
+    let c = cred::read_own(token, &host_id, &pk, Some(pid))
+        .map_err(|e| CoreError::refused(e.code()))?;
+    Ok(EnrollReply::Enrolled {
+        pid: pid.to_string(),
+        credential: token.to_string(),
+        claims: claims(c),
+    })
 }
 
 /// Read a credential the host issued this phone (an enrollment, or
@@ -584,9 +727,16 @@ pub fn parse_enroll_message2(payload: Vec<u8>, host_id: String, auth_public: Vec
 /// given, this `pid`. The phone keeps a renewed one only if this passes and
 /// its `exp` is later than the stored one's.
 #[uniffi::export]
-pub fn read_credential(token: String, host_id: String, auth_public: Vec<u8>, pid: Option<String>) -> CoreResult<CredentialClaims> {
+pub fn read_credential(
+    token: String,
+    host_id: String,
+    auth_public: Vec<u8>,
+    pid: Option<String>,
+) -> CoreResult<CredentialClaims> {
     let pk: [u8; 32] = fixed("auth public key", &auth_public)?;
-    cred::read_own(&token, &host_id, &pk, pid.as_deref()).map(claims).map_err(|e| CoreError::refused(e.code()))
+    cred::read_own(&token, &host_id, &pk, pid.as_deref())
+        .map(claims)
+        .map_err(|e| CoreError::refused(e.code()))
 }
 
 /// Whether to renew a credential (§13.1): its `iat` is more than 24 h old.
@@ -665,9 +815,20 @@ fn safe(id: Option<String>) -> Option<String> {
 /// `|ts − now| ≤ 3600` and `seq > last_seq`. On `Ok`, store `seq` as the new
 /// high-water mark before showing it; on any error, show the generic text.
 #[uniffi::export]
-pub fn push_open(push_key: Vec<u8>, host_id: String, pid: String, ct: String, now: u64, last_seq: Option<u64>) -> Result<PushMessage, PushOpenError> {
+pub fn push_open(
+    push_key: Vec<u8>,
+    host_id: String,
+    pid: String,
+    ct: String,
+    now: u64,
+    last_seq: Option<u64>,
+) -> Result<PushMessage, PushOpenError> {
     let key = secret(push_key);
-    let key: Zeroizing<[u8; 32]> = Zeroizing::new(key.as_slice().try_into().map_err(|_| PushOpenError::Malformed)?);
+    let key: Zeroizing<[u8; 32]> = Zeroizing::new(
+        key.as_slice()
+            .try_into()
+            .map_err(|_| PushOpenError::Malformed)?,
+    );
     let p = push::push_open(&key, &host_id, &pid, &ct, now, last_seq)?;
     Ok(PushMessage {
         seq: p.seq,
@@ -698,7 +859,10 @@ mod tests {
         serde_json::from_str(include_str!("../../../docs/relay-tunnel/vectors.json")).unwrap()
     }
     fn unhex(s: &str) -> Vec<u8> {
-        (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
     }
     fn hex(b: &[u8]) -> String {
         b.iter().map(|x| format!("{x:02x}")).collect()
@@ -715,15 +879,35 @@ mod tests {
     fn v_keys_and_the_auth_message() {
         let t = vectors();
         let k = &t["keys"];
-        let pubs = tunnel_public_keys(unhex(s(k, "phoneAuthSeedHex")), unhex(s(k, "phoneStaticPrivHex"))).unwrap();
+        let pubs = tunnel_public_keys(
+            unhex(s(k, "phoneAuthSeedHex")),
+            unhex(s(k, "phoneStaticPrivHex")),
+        )
+        .unwrap();
         assert_eq!(pubs.auth_public, b64(s(k, "phoneAuthPub")));
         assert_eq!(pubs.static_public, b64(s(k, "phoneStaticPub")));
-        assert_eq!(wire::host_id_for(&b64(s(k, "hostSignPub")).try_into().unwrap()), s(&t, "hostId"));
+        assert_eq!(
+            wire::host_id_for(&b64(s(k, "hostSignPub")).try_into().unwrap()),
+            s(&t, "hostId")
+        );
         let ch = &t["challenge"];
         let nonce = b64(s(ch, "nonce"));
-        assert_eq!(hex(&wire::phone_auth_input(s(&t, "hostId"), &nonce.clone().try_into().unwrap())), s(ch, "phoneAuthInputHex"));
+        assert_eq!(
+            hex(&wire::phone_auth_input(
+                s(&t, "hostId"),
+                &nonce.clone().try_into().unwrap()
+            )),
+            s(ch, "phoneAuthInputHex")
+        );
         let m: Value = serde_json::from_str(
-            &relay_auth_message(s(&t["credential"], "token").into(), unhex(s(k, "phoneAuthSeedHex")), s(&t, "hostId").into(), nonce.clone(), PushRegistration::Keep).unwrap(),
+            &relay_auth_message(
+                s(&t["credential"], "token").into(),
+                unhex(s(k, "phoneAuthSeedHex")),
+                s(&t, "hostId").into(),
+                nonce.clone(),
+                PushRegistration::Keep,
+            )
+            .unwrap(),
         )
         .unwrap();
         // Ed25519 is deterministic: byte for byte the vector's signature.
@@ -731,7 +915,14 @@ mod tests {
         assert_eq!(s(&m, "t"), "auth");
         assert!(m.get("push").is_none());
         let m: Value = serde_json::from_str(
-            &relay_auth_message(s(&t["credential"], "token").into(), unhex(s(k, "phoneAuthSeedHex")), s(&t, "hostId").into(), nonce.clone(), PushRegistration::Clear).unwrap(),
+            &relay_auth_message(
+                s(&t["credential"], "token").into(),
+                unhex(s(k, "phoneAuthSeedHex")),
+                s(&t, "hostId").into(),
+                nonce.clone(),
+                PushRegistration::Clear,
+            )
+            .unwrap(),
         )
         .unwrap();
         assert!(m["push"].is_null() && m.get("push").is_some());
@@ -741,25 +932,63 @@ mod tests {
                 unhex(s(k, "phoneAuthSeedHex")),
                 s(&t, "hostId").into(),
                 nonce,
-                PushRegistration::Fcm { token: "tok".into(), app: "ai.ligus.android".into() },
+                PushRegistration::Fcm {
+                    token: "tok".into(),
+                    app: "ai.ligus.android".into(),
+                },
             )
             .unwrap(),
         )
         .unwrap();
-        assert_eq!(m["push"], json!({ "provider": "fcm", "token": "tok", "app": "ai.ligus.android" }));
-        for (token, app) in [("a b", "ai.ligus.android"), ("", "ai.ligus.android"), ("tok", "android"), ("tok", "ai.ligus.1x"), ("t\u{7f}", "ai.ligus.android")] {
-            let push = PushRegistration::Fcm { token: token.into(), app: app.into() };
-            assert!(relay_auth_message(s(&t["credential"], "token").into(), unhex(s(k, "phoneAuthSeedHex")), s(&t, "hostId").into(), vec![1u8; 32], push).is_err(), "{token:?} {app:?}");
+        assert_eq!(
+            m["push"],
+            json!({ "provider": "fcm", "token": "tok", "app": "ai.ligus.android" })
+        );
+        for (token, app) in [
+            ("a b", "ai.ligus.android"),
+            ("", "ai.ligus.android"),
+            ("tok", "android"),
+            ("tok", "ai.ligus.1x"),
+            ("t\u{7f}", "ai.ligus.android"),
+        ] {
+            let push = PushRegistration::Fcm {
+                token: token.into(),
+                app: app.into(),
+            };
+            assert!(
+                relay_auth_message(
+                    s(&t["credential"], "token").into(),
+                    unhex(s(k, "phoneAuthSeedHex")),
+                    s(&t, "hostId").into(),
+                    vec![1u8; 32],
+                    push
+                )
+                .is_err(),
+                "{token:?} {app:?}"
+            );
         }
-        let e: Value = serde_json::from_str(&relay_enroll_message(b64(s(&t["pairing"], "pairingSecret"))).unwrap()).unwrap();
-        assert_eq!((s(&e, "eid"), s(&e, "tag")), (s(&t["pairing"], "eid"), s(&t["pairing"], "tag")));
+        let e: Value = serde_json::from_str(
+            &relay_enroll_message(b64(s(&t["pairing"], "pairingSecret"))).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            (s(&e, "eid"), s(&e, "tag")),
+            (s(&t["pairing"], "eid"), s(&t["pairing"], "tag"))
+        );
     }
 
     fn handshake(t: &Value, mode: &str) -> Arc<NoiseHandshake> {
         let v = &t[mode];
         let k = &t["keys"];
         let psk = (mode == "enrollment").then(|| unhex(s(v, "pskHex")));
-        NoiseHandshake::build(unhex(s(k, "phoneStaticPrivHex")), b64(s(k, "hostStaticPub")), s(&t, "hostId"), psk, Some(unhex(s(v, "phoneEphemeralPrivHex")))).unwrap()
+        NoiseHandshake::build(
+            unhex(s(k, "phoneStaticPrivHex")),
+            b64(s(k, "hostStaticPub")),
+            s(&t, "hostId"),
+            psk,
+            Some(unhex(s(v, "phoneEphemeralPrivHex"))),
+        )
+        .unwrap()
     }
 
     /// V-noise as the initiator, both modes: every message and transport
@@ -770,9 +999,23 @@ mod tests {
         for mode in ["session", "enrollment"] {
             let v = &t[mode];
             let hs = handshake(&t, mode);
-            assert_eq!(hex(&hs.write_message1(s(v, "msg1Payload").as_bytes().to_vec()).unwrap()), s(v, "msg1Hex"), "{mode}");
-            assert_eq!(hs.read_message2(unhex(s(v, "msg2Hex"))).unwrap(), s(v, "msg2Payload").as_bytes(), "{mode}");
-            assert_eq!(hex(&hs.handshake_hash().unwrap()), s(v, "handshakeHashHex"), "{mode}");
+            assert_eq!(
+                hex(&hs
+                    .write_message1(s(v, "msg1Payload").as_bytes().to_vec())
+                    .unwrap()),
+                s(v, "msg1Hex"),
+                "{mode}"
+            );
+            assert_eq!(
+                hs.read_message2(unhex(s(v, "msg2Hex"))).unwrap(),
+                s(v, "msg2Payload").as_bytes(),
+                "{mode}"
+            );
+            assert_eq!(
+                hex(&hs.handshake_hash().unwrap()),
+                s(v, "handshakeHashHex"),
+                "{mode}"
+            );
             if mode == "enrollment" {
                 assert_eq!(hex(&hs.push_key().unwrap()), s(v, "pushKeyHex"));
             }
@@ -780,9 +1023,19 @@ mod tests {
             assert!(hs.transport().is_err(), "the transport is taken once");
             for m in v["transport"].as_array().unwrap() {
                 if s(m, "dir") == "phone->host" {
-                    assert_eq!(hex(&tr.encrypt(unhex(s(m, "plaintextHex"))).unwrap()), s(m, "wireHex"), "{mode}: {}", s(m, "note"));
+                    assert_eq!(
+                        hex(&tr.encrypt(unhex(s(m, "plaintextHex"))).unwrap()),
+                        s(m, "wireHex"),
+                        "{mode}: {}",
+                        s(m, "note")
+                    );
                 } else {
-                    assert_eq!(hex(&tr.decrypt(unhex(s(m, "wireHex"))).unwrap()), s(m, "plaintextHex"), "{mode}: {}", s(m, "note"));
+                    assert_eq!(
+                        hex(&tr.decrypt(unhex(s(m, "wireHex"))).unwrap()),
+                        s(m, "plaintextHex"),
+                        "{mode}: {}",
+                        s(m, "note")
+                    );
                 }
             }
         }
@@ -792,14 +1045,50 @@ mod tests {
     #[test]
     fn v_mux_builds_and_reads_the_health_exchange() {
         let t = vectors();
-        let frames: Vec<&Value> = t["session"]["transport"].as_array().unwrap().iter().collect();
+        let frames: Vec<&Value> = t["session"]["transport"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .collect();
         let m = MuxSession::new();
-        let o = m.open("GET".into(), "/v1/health".into(), vec![Header { name: "accept".into(), value: "application/json".into() }]).unwrap();
+        let o = m
+            .open(
+                "GET".into(),
+                "/v1/health".into(),
+                vec![Header {
+                    name: "accept".into(),
+                    value: "application/json".into(),
+                }],
+            )
+            .unwrap();
         assert_eq!(hex(&o.frame), s(frames[0], "plaintextHex"));
-        assert_eq!(hex(&m.fin(o.stream_id).unwrap()), s(frames[1], "plaintextHex"));
-        let events: Vec<MuxEvent> = frames[2..].iter().filter(|f| s(f, "dir") == "host->phone").map(|f| m.receive(unhex(s(f, "plaintextHex")))).collect();
-        assert!(matches!(&events[0], MuxEvent::Response { stream_id: 1, status: 200, .. }), "{events:?}");
-        assert_eq!(events[1], MuxEvent::Data { stream_id: 1, bytes: br#"{"ok":true,"version":"1.15.0"}"#.to_vec() });
+        assert_eq!(
+            hex(&m.fin(o.stream_id).unwrap()),
+            s(frames[1], "plaintextHex")
+        );
+        let events: Vec<MuxEvent> = frames[2..]
+            .iter()
+            .filter(|f| s(f, "dir") == "host->phone")
+            .map(|f| m.receive(unhex(s(f, "plaintextHex"))))
+            .collect();
+        assert!(
+            matches!(
+                &events[0],
+                MuxEvent::Response {
+                    stream_id: 1,
+                    status: 200,
+                    ..
+                }
+            ),
+            "{events:?}"
+        );
+        assert_eq!(
+            events[1],
+            MuxEvent::Data {
+                stream_id: 1,
+                bytes: br#"{"ok":true,"version":"1.15.0"}"#.to_vec()
+            }
+        );
         assert_eq!(events[2], MuxEvent::Fin { stream_id: 1 });
         assert!(m.open_streams().is_empty());
     }
@@ -812,27 +1101,49 @@ mod tests {
         let t = vectors();
         let v = &t["session"];
         let hs = handshake(&t, "session");
-        hs.write_message1(s(v, "msg1Payload").as_bytes().to_vec()).unwrap();
-        assert!(hs.read_message2(unhex(s(&t["negative"], "sessionMsg2TamperedHex"))).is_err());
+        hs.write_message1(s(v, "msg1Payload").as_bytes().to_vec())
+            .unwrap();
+        assert!(hs
+            .read_message2(unhex(s(&t["negative"], "sessionMsg2TamperedHex")))
+            .is_err());
         assert!(hs.transport().is_err(), "a failed handshake is spent");
         // The phone's own message 1 for this host isn't the other host's.
         let hs = handshake(&t, "session");
-        assert_ne!(hex(&hs.write_message1(s(v, "msg1Payload").as_bytes().to_vec()).unwrap()), s(&t["negative"], "sessionMsg1OtherHostPrologueHex"));
+        assert_ne!(
+            hex(&hs
+                .write_message1(s(v, "msg1Payload").as_bytes().to_vec())
+                .unwrap()),
+            s(&t["negative"], "sessionMsg1OtherHostPrologueHex")
+        );
         // A host static of all zeros: the DH output is zero, the handshake aborts.
         let k = &t["keys"];
-        let hs = NoiseHandshake::session(unhex(s(k, "phoneStaticPrivHex")), vec![0u8; 32], s(&t, "hostId").into()).unwrap();
+        let hs = NoiseHandshake::session(
+            unhex(s(k, "phoneStaticPrivHex")),
+            vec![0u8; 32],
+            s(&t, "hostId").into(),
+        )
+        .unwrap();
         assert!(hs.write_message1(b"{\"v\":1}".to_vec()).is_err());
         // A decrypt failure ends the session.
         let hs = handshake(&t, "session");
-        hs.write_message1(s(v, "msg1Payload").as_bytes().to_vec()).unwrap();
+        hs.write_message1(s(v, "msg1Payload").as_bytes().to_vec())
+            .unwrap();
         hs.read_message2(unhex(s(v, "msg2Hex"))).unwrap();
         let tr = hs.transport().unwrap();
-        let host_frames: Vec<&Value> = v["transport"].as_array().unwrap().iter().filter(|f| s(f, "dir") == "host->phone").collect();
+        let host_frames: Vec<&Value> = v["transport"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| s(f, "dir") == "host->phone")
+            .collect();
         let mut bad = unhex(s(host_frames[0], "wireHex"));
         bad[3] ^= 1;
         assert!(tr.decrypt(bad).is_err());
         assert!(!tr.is_open());
-        assert!(tr.decrypt(unhex(s(host_frames[0], "wireHex"))).is_err(), "no recovery after a failure");
+        assert!(
+            tr.decrypt(unhex(s(host_frames[0], "wireHex"))).is_err(),
+            "no recovery after a failure"
+        );
     }
 
     /// The whole phone side against the host's responder in process: an
@@ -847,12 +1158,30 @@ mod tests {
         let ps = b64(s(&t["pairing"], "pairingSecret"));
         let keys = crate::links::pairing_derive(ps).unwrap();
         let phone = generate_tunnel_keys().unwrap();
-        let mut host = noise::responder(&host_priv, &hid, Some(&keys.psk.clone().try_into().unwrap())).unwrap();
-        let hs = NoiseHandshake::enroll(phone.static_private.clone(), b64(s(k, "hostStaticPub")), hid.clone(), keys.psk.clone()).unwrap();
+        let mut host = noise::responder(
+            &host_priv,
+            &hid,
+            Some(&keys.psk.clone().try_into().unwrap()),
+        )
+        .unwrap();
+        let hs = NoiseHandshake::enroll(
+            phone.static_private.clone(),
+            b64(s(k, "hostStaticPub")),
+            hid.clone(),
+            keys.psk.clone(),
+        )
+        .unwrap();
         let device_key = ligus_core::testkit::Phone::new();
         let bind = device_bind_preimage(hid.clone(), phone.static_public.clone()).unwrap();
         let sig = ligus_core::crypto::sign_p256(&device_key.key, &bind);
-        let payload = enroll_message1_payload("  Ana's Pixel\u{202e}".into(), phone.auth_public.clone(), device_key.device_id.to_string(), sig.to_vec(), Some(device_key.public_key())).unwrap();
+        let payload = enroll_message1_payload(
+            "  Ana's Pixel\u{202e}".into(),
+            phone.auth_public.clone(),
+            device_key.device_id.to_string(),
+            sig.to_vec(),
+            Some(device_key.public_key()),
+        )
+        .unwrap();
         let m1 = hs.write_message1(payload).unwrap();
         let mut buf = vec![0u8; noise::MAX_MSG];
         let n = host.read_message(&m1, &mut buf).unwrap();
@@ -860,45 +1189,123 @@ mod tests {
         assert_eq!(s(&got, "name"), "Ana's Pixel");
         assert_eq!(b64(s(&got, "pk")), phone.auth_public);
         assert_eq!(s(&got["device"], "id"), device_key.device_id.to_string());
-        assert!(ligus_core::crypto::verify_p256(&device_key.public_key(), &bind, &b64(s(&got["device"], "sig"))).is_ok());
+        assert!(ligus_core::crypto::verify_p256(
+            &device_key.public_key(),
+            &bind,
+            &b64(s(&got["device"], "sig"))
+        )
+        .is_ok());
         assert_eq!(b64(s(&got, "enrollKey")), device_key.public_key());
         // The host issues a credential for this phone's auth key.
         let host_sign = SigningKey::from_bytes(&unhex(s(k, "hostSignSeedHex")).try_into().unwrap());
-        let claims = cred::Claims { hid: hid.clone(), pid: "lg7S2X1oS18S3AUMgTzRgQ".into(), pk: phone.auth_public.clone().try_into().unwrap(), iat: 1_793_000_000, exp: 1_800_776_000 };
+        let claims = cred::Claims {
+            hid: hid.clone(),
+            pid: "lg7S2X1oS18S3AUMgTzRgQ".into(),
+            pk: phone.auth_public.clone().try_into().unwrap(),
+            iat: 1_793_000_000,
+            exp: 1_800_776_000,
+        };
         let signed = claims.signed_part();
-        let token = format!("{signed}.{}", b64u(host_sign.sign(signed.as_bytes()).to_bytes()));
+        let token = format!(
+            "{signed}.{}",
+            b64u(host_sign.sign(signed.as_bytes()).to_bytes())
+        );
         let reply = json!({ "v": 1, "pid": claims.pid, "cred": token }).to_string();
         let n = host.write_message(reply.as_bytes(), &mut buf).unwrap();
         let p2 = hs.read_message2(buf[..n].to_vec()).unwrap();
         assert_eq!(hs.handshake_hash().unwrap(), host.get_handshake_hash());
-        match parse_enroll_message2(p2.clone(), hid.clone(), phone.auth_public.clone(), true).unwrap() {
-            EnrollReply::Enrolled { pid, credential, claims } => assert_eq!((pid.as_str(), credential.as_str(), claims.exp), ("lg7S2X1oS18S3AUMgTzRgQ", token.as_str(), 1_800_776_000)),
+        match parse_enroll_message2(p2.clone(), hid.clone(), phone.auth_public.clone(), true)
+            .unwrap()
+        {
+            EnrollReply::Enrolled {
+                pid,
+                credential,
+                claims,
+            } => assert_eq!(
+                (pid.as_str(), credential.as_str(), claims.exp),
+                ("lg7S2X1oS18S3AUMgTzRgQ", token.as_str(), 1_800_776_000)
+            ),
             r => panic!("{r:?}"),
         }
         // A credential for another phone's key is refused.
         assert!(parse_enroll_message2(p2, hid.clone(), vec![1u8; 32], true).is_err());
-        assert_eq!(parse_enroll_message2(br#"{"v":1,"provisional":true}"#.to_vec(), hid.clone(), phone.auth_public.clone(), true).unwrap(), EnrollReply::Provisional);
-        assert!(parse_enroll_message2(br#"{"v":1,"provisional":true}"#.to_vec(), hid, phone.auth_public, false).is_err(), "provisional only when the phone asked");
+        assert_eq!(
+            parse_enroll_message2(
+                br#"{"v":1,"provisional":true}"#.to_vec(),
+                hid.clone(),
+                phone.auth_public.clone(),
+                true
+            )
+            .unwrap(),
+            EnrollReply::Provisional
+        );
+        assert!(
+            parse_enroll_message2(
+                br#"{"v":1,"provisional":true}"#.to_vec(),
+                hid,
+                phone.auth_public,
+                false
+            )
+            .is_err(),
+            "provisional only when the phone asked"
+        );
         // An enroll key that doesn't derive the claimed id is never sent.
         let other = ligus_core::testkit::Phone::new();
-        assert!(enroll_message1_payload("x".into(), vec![0u8; 32], device_key.device_id.to_string(), sig.to_vec(), Some(other.public_key())).is_err());
+        assert!(enroll_message1_payload(
+            "x".into(),
+            vec![0u8; 32],
+            device_key.device_id.to_string(),
+            sig.to_vec(),
+            Some(other.public_key())
+        )
+        .is_err());
     }
 
     #[test]
     fn relay_messages_and_close_codes() {
         let nonce = b64u([7u8; 32]);
-        assert_eq!(parse_relay_message(format!(r#"{{"t":"challenge","v":1,"nonce":"{nonce}"}}"#)).unwrap(), RelayMessage::Challenge { nonce: vec![7u8; 32] });
+        assert_eq!(
+            parse_relay_message(format!(r#"{{"t":"challenge","v":1,"nonce":"{nonce}"}}"#)).unwrap(),
+            RelayMessage::Challenge {
+                nonce: vec![7u8; 32]
+            }
+        );
         assert!(parse_relay_message(r#"{"t":"challenge","v":2,"nonce":"x"}"#.into()).is_err());
-        assert_eq!(parse_relay_message(r#"{"t":"ready","sid":"abc"}"#.into()).unwrap(), RelayMessage::Ready { sid: "abc".into() });
-        assert_eq!(parse_relay_message(r#"{"t":"future"}"#.into()).unwrap(), RelayMessage::Ignored);
+        assert_eq!(
+            parse_relay_message(r#"{"t":"ready","sid":"abc"}"#.into()).unwrap(),
+            RelayMessage::Ready { sid: "abc".into() }
+        );
+        assert_eq!(
+            parse_relay_message(r#"{"t":"future"}"#.into()).unwrap(),
+            RelayMessage::Ignored
+        );
         assert!(parse_relay_message("not json".into()).is_err());
-        assert_eq!(tunnel_close_meaning(4001, true).close, TunnelClose::PairingCodeUsed);
-        assert_eq!(tunnel_close_meaning(4001, false), CloseMeaning { close: TunnelClose::Unauthorized, retry: false });
+        assert_eq!(
+            tunnel_close_meaning(4001, true).close,
+            TunnelClose::PairingCodeUsed
+        );
+        assert_eq!(
+            tunnel_close_meaning(4001, false),
+            CloseMeaning {
+                close: TunnelClose::Unauthorized,
+                retry: false
+            }
+        );
         assert!(tunnel_close_meaning(4008, false).retry);
         for code in [4001, 4002, 4003, 4004, 4006, 4026, 4040, 4041, 4042] {
-            assert!(!tunnel_close_meaning(code, false).retry, "{code} is terminal for the phone");
+            assert!(
+                !tunnel_close_meaning(code, false).retry,
+                "{code} is terminal for the phone"
+            );
         }
-        assert_eq!(tunnel_connect_url("https://relay.example.com/base".into(), "2LGZFj2lCKlo49_pwPzGjw".into()).unwrap(), "wss://relay.example.com/base/v1/tunnel/connect?host=2LGZFj2lCKlo49_pwPzGjw");
+        assert_eq!(
+            tunnel_connect_url(
+                "https://relay.example.com/base".into(),
+                "2LGZFj2lCKlo49_pwPzGjw".into()
+            )
+            .unwrap(),
+            "wss://relay.example.com/base/v1/tunnel/connect?host=2LGZFj2lCKlo49_pwPzGjw"
+        );
         assert!(tunnel_connect_url("ftp://x".into(), "2LGZFj2lCKlo49_pwPzGjw".into()).is_err());
     }
 }

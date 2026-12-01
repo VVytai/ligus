@@ -70,7 +70,11 @@ fn b64(s: &str) -> Vec<u8> {
 
 fn base_cases() -> Vec<BoundaryCase> {
     let mut out = Vec::new();
-    for line in PARITY.lines().chain(ACTIONS.lines()).filter(|l| !l.trim().is_empty()) {
+    for line in PARITY
+        .lines()
+        .chain(ACTIONS.lines())
+        .filter(|l| !l.trim().is_empty())
+    {
         let v: Value = serde_json::from_str(line).expect("corpus line");
         let mode = v["mode"].as_str().unwrap_or("action").to_string();
         if mode == "json" {
@@ -81,7 +85,10 @@ fn base_cases() -> Vec<BoundaryCase> {
             mode,
             preimage: b64(&s("preimage")),
             challenge: v["challenge"].as_str().map(b64),
-            assertion_json: v.get("assertion").filter(|a| !a.is_null()).map(|a| a.to_string()),
+            assertion_json: v
+                .get("assertion")
+                .filter(|a| !a.is_null())
+                .map(|a| a.to_string()),
             workspace_id: s("workspaceId"),
             phone_device_id: s("phoneDeviceId"),
             account_id: s("accountId"),
@@ -99,15 +106,37 @@ fn base_cases() -> Vec<BoundaryCase> {
 fn direct(c: &BoundaryCase) -> String {
     let uuid = |s: &str| Uuid::parse_str(s).ok();
     if c.mode == "admission" {
-        let (Some(ws), Some(phone)) = (uuid(&c.workspace_id), uuid(&c.phone_device_id)) else { return "invalid".into() };
-        let Some(ch) = c.challenge.as_deref().and_then(|ch| <[u8; 32]>::try_from(ch).ok()) else { return "invalid".into() };
-        return match ligus_core::admission::check_phone_admission_preimage(&c.preimage, &ch, ws, phone, c.device_key.as_deref()) {
+        let (Some(ws), Some(phone)) = (uuid(&c.workspace_id), uuid(&c.phone_device_id)) else {
+            return "invalid".into();
+        };
+        let Some(ch) = c
+            .challenge
+            .as_deref()
+            .and_then(|ch| <[u8; 32]>::try_from(ch).ok())
+        else {
+            return "invalid".into();
+        };
+        return match ligus_core::admission::check_phone_admission_preimage(
+            &c.preimage,
+            &ch,
+            ws,
+            phone,
+            c.device_key.as_deref(),
+        ) {
             Ok((invite, _)) => format!("ok {invite}"),
             Err(why) => format!("refuse {why}"),
         };
     }
-    let Ok(action) = serde_json::from_str::<PhoneAction>(&c.action_json) else { return "badaction".into() };
-    let (Some(ws), Some(phone), Some(account)) = (uuid(&c.workspace_id), uuid(&c.phone_device_id), uuid(&c.account_id)) else { return "invalid".into() };
+    let Ok(action) = serde_json::from_str::<PhoneAction>(&c.action_json) else {
+        return "badaction".into();
+    };
+    let (Some(ws), Some(phone), Some(account)) = (
+        uuid(&c.workspace_id),
+        uuid(&c.phone_device_id),
+        uuid(&c.account_id),
+    ) else {
+        return "invalid".into();
+    };
     let ch: Option<[u8; 32]> = match c.challenge.as_deref() {
         Some(ch) => match <[u8; 32]>::try_from(ch) {
             Ok(a) => Some(a),
@@ -122,7 +151,10 @@ fn direct(c: &BoundaryCase) -> String {
         },
         None => None,
     };
-    let conf = ch.as_ref().map(|c| Confirmed { challenge: c, assertion: assertion.as_ref() });
+    let conf = ch.as_ref().map(|c| Confirmed {
+        challenge: c,
+        assertion: assertion.as_ref(),
+    });
     match check_phone_action_preimage(&c.preimage, conf, ws, phone, account, &action) {
         Ok(r) => format!("ok {} {}", r.event_id, r.actor_id),
         Err(why) => format!("refuse {why}"),
@@ -244,7 +276,8 @@ impl SoftPasskey {
 
     /// A `get` assertion over `challenge`, as JSON (`PresenceAssertion`).
     pub fn assert(&self, challenge: Vec<u8>) -> CoreResult<String> {
-        serde_json::to_string(&self.inner.get(&challenge)).map_err(|_| CoreError::invalid("assertion"))
+        serde_json::to_string(&self.inner.get(&challenge))
+            .map_err(|_| CoreError::invalid("assertion"))
     }
 }
 
@@ -297,13 +330,25 @@ impl HostState {
         let tr = self.tr.as_mut().ok_or_else(|| host_err("no session"))?;
         let pt = f.encode();
         let mut out = vec![0u8; pt.len() + 16];
-        let n = tr.write_message(&pt, &mut out).map_err(|_| host_err("encrypt"))?;
+        let n = tr
+            .write_message(&pt, &mut out)
+            .map_err(|_| host_err("encrypt"))?;
         out.truncate(n);
         Ok(out)
     }
 
-    fn respond(&mut self, id: u32, status: u16, content_type: &str, body: Vec<u8>, keep_open: bool) -> CoreResult<Vec<Vec<u8>>> {
-        let head = ResponseHead { status, headers: vec![("content-type".into(), content_type.into())] };
+    fn respond(
+        &mut self,
+        id: u32,
+        status: u16,
+        content_type: &str,
+        body: Vec<u8>,
+        keep_open: bool,
+    ) -> CoreResult<Vec<Vec<u8>>> {
+        let head = ResponseHead {
+            status,
+            headers: vec![("content-type".into(), content_type.into())],
+        };
         let mut out = vec![self.seal(Frame::response(id, &head))?];
         if let Some(s) = self.streams.get_mut(&id) {
             s.pending.extend(body);
@@ -318,7 +363,11 @@ impl HostState {
         let mut done = false;
         if let Some(s) = self.streams.get_mut(&id) {
             while !s.pending.is_empty() && s.send_window > 0 {
-                let n = s.pending.len().min(frame::MAX_DATA).min(s.send_window as usize);
+                let n = s
+                    .pending
+                    .len()
+                    .min(frame::MAX_DATA)
+                    .min(s.send_window as usize);
                 let chunk: Vec<u8> = s.pending.drain(..n).collect();
                 s.send_window -= n as u64;
                 frames.push(Frame::data(id, &chunk));
@@ -341,16 +390,43 @@ impl HostState {
     fn route(&mut self, id: u32) -> CoreResult<Vec<Vec<u8>>> {
         let (method, path, body, last) = {
             let s = self.streams.get(&id).ok_or_else(|| host_err("no stream"))?;
-            let last = s.head.headers.iter().find(|(n, _)| n == "last-event-id").and_then(|(_, v)| v.parse::<u64>().ok());
-            (s.head.method.clone(), s.head.path.clone(), s.body.clone(), last)
+            let last = s
+                .head
+                .headers
+                .iter()
+                .find(|(n, _)| n == "last-event-id")
+                .and_then(|(_, v)| v.parse::<u64>().ok());
+            (
+                s.head.method.clone(),
+                s.head.path.clone(),
+                s.body.clone(),
+                last,
+            )
         };
         self.requests += 1;
         match (method.as_str(), path.split('?').next().unwrap_or_default()) {
-            ("GET", "/v1/health") => self.respond(id, 200, "application/json", br#"{"ok":true}"#.to_vec(), false),
+            ("GET", "/v1/health") => self.respond(
+                id,
+                200,
+                "application/json",
+                br#"{"ok":true}"#.to_vec(),
+                false,
+            ),
             ("POST", "/v1/echo") => self.respond(id, 200, "application/octet-stream", body, false),
             ("GET", "/v1/big") => {
-                let n: usize = path.split("n=").nth(1).and_then(|v| v.parse().ok()).unwrap_or(0).min(16 << 20);
-                self.respond(id, 200, "application/octet-stream", (0..n).map(|i| (i % 251) as u8).collect(), false)
+                let n: usize = path
+                    .split("n=")
+                    .nth(1)
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0)
+                    .min(16 << 20);
+                self.respond(
+                    id,
+                    200,
+                    "application/octet-stream",
+                    (0..n).map(|i| (i % 251) as u8).collect(),
+                    false,
+                )
             }
             ("GET", "/v1/events") => {
                 if let Some(s) = self.streams.get_mut(&id) {
@@ -360,7 +436,13 @@ impl HostState {
                 let backlog: Vec<u8> = (from..=self.events).flat_map(Self::sse_event).collect();
                 self.respond(id, 200, "text/event-stream", backlog, true)
             }
-            _ => self.respond(id, 404, "application/json", br#"{"error":"not_found"}"#.to_vec(), false),
+            _ => self.respond(
+                id,
+                404,
+                "application/json",
+                br#"{"error":"not_found"}"#.to_vec(),
+                false,
+            ),
         }
     }
 }
@@ -370,11 +452,22 @@ impl LoopbackHost {
     /// A host with this static key and id; `psk` for an enrollment
     /// handshake. It starts with two published events.
     #[uniffi::constructor]
-    pub fn new(host_static_private: Vec<u8>, host_id: String, psk: Option<Vec<u8>>) -> CoreResult<Arc<Self>> {
+    pub fn new(
+        host_static_private: Vec<u8>,
+        host_id: String,
+        psk: Option<Vec<u8>>,
+    ) -> CoreResult<Arc<Self>> {
         let sp: [u8; 32] = crate::fixed("host static key", &host_static_private)?;
         let psk: Option<[u8; 32]> = psk.as_deref().map(|p| crate::fixed("psk", p)).transpose()?;
-        let hs = noise::responder(&sp, &host_id, psk.as_ref()).map_err(|_| host_err("responder"))?;
-        Ok(Arc::new(Self { state: Mutex::new(HostState { hs: Some(hs), events: 2, ..Default::default() }) }))
+        let hs =
+            noise::responder(&sp, &host_id, psk.as_ref()).map_err(|_| host_err("responder"))?;
+        Ok(Arc::new(Self {
+            state: Mutex::new(HostState {
+                hs: Some(hs),
+                events: 2,
+                ..Default::default()
+            }),
+        }))
     }
 
     /// Read the phone's message 1; returns its payload.
@@ -382,7 +475,9 @@ impl LoopbackHost {
         let mut st = self.state.lock().map_err(|_| host_err("state"))?;
         let hs = st.hs.as_mut().ok_or_else(|| host_err("handshake"))?;
         let mut out = vec![0u8; noise::MAX_MSG];
-        let n = hs.read_message(&message, &mut out).map_err(|_| host_err("message 1"))?;
+        let n = hs
+            .read_message(&message, &mut out)
+            .map_err(|_| host_err("message 1"))?;
         out.truncate(n);
         Ok(out)
     }
@@ -392,9 +487,14 @@ impl LoopbackHost {
         let mut st = self.state.lock().map_err(|_| host_err("state"))?;
         let mut hs = st.hs.take().ok_or_else(|| host_err("handshake"))?;
         let mut out = vec![0u8; noise::MAX_MSG];
-        let n = hs.write_message(&payload, &mut out).map_err(|_| host_err("message 2"))?;
+        let n = hs
+            .write_message(&payload, &mut out)
+            .map_err(|_| host_err("message 2"))?;
         out.truncate(n);
-        st.tr = Some(hs.into_transport_mode().map_err(|_| host_err("transport"))?);
+        st.tr = Some(
+            hs.into_transport_mode()
+                .map_err(|_| host_err("transport"))?,
+        );
         Ok(out)
     }
 
@@ -403,15 +503,28 @@ impl LoopbackHost {
         let mut st = self.state.lock().map_err(|_| host_err("state"))?;
         let tr = st.tr.as_mut().ok_or_else(|| host_err("no session"))?;
         let mut pt = vec![0u8; message.len()];
-        let n = tr.read_message(&message, &mut pt).map_err(|_| host_err("decrypt"))?;
+        let n = tr
+            .read_message(&message, &mut pt)
+            .map_err(|_| host_err("decrypt"))?;
         pt.truncate(n);
         let f = Frame::decode(&pt).map_err(|_| host_err("short frame"))?;
         let id = f.stream;
         match f.ty {
             frame::PING => Ok(vec![st.seal(Frame::pong(&f.payload))?]),
             frame::OPEN => {
-                let head: RequestHead = serde_json::from_slice(&f.payload).map_err(|_| host_err("head"))?;
-                st.streams.insert(id, HostStream { head, body: Vec::new(), pending: Vec::new(), fin_after: false, send_window: frame::INITIAL_WINDOW as u64, sse: false });
+                let head: RequestHead =
+                    serde_json::from_slice(&f.payload).map_err(|_| host_err("head"))?;
+                st.streams.insert(
+                    id,
+                    HostStream {
+                        head,
+                        body: Vec::new(),
+                        pending: Vec::new(),
+                        fin_after: false,
+                        send_window: frame::INITIAL_WINDOW as u64,
+                        sse: false,
+                    },
+                );
                 Ok(vec![])
             }
             frame::DATA => {
@@ -441,7 +554,12 @@ impl LoopbackHost {
         let mut st = self.state.lock().map_err(|_| host_err("state"))?;
         st.events += 1;
         let ev = HostState::sse_event(st.events);
-        let ids: Vec<u32> = st.streams.iter().filter(|(_, s)| s.sse).map(|(id, _)| *id).collect();
+        let ids: Vec<u32> = st
+            .streams
+            .iter()
+            .filter(|(_, s)| s.sse)
+            .map(|(id, _)| *id)
+            .collect();
         let mut out = Vec::new();
         for id in ids {
             if let Some(s) = st.streams.get_mut(&id) {
@@ -463,7 +581,10 @@ impl LoopbackHost {
         self.state.lock().map(|s| s.requests).unwrap_or(0)
     }
     pub fn open_streams(&self) -> u32 {
-        self.state.lock().map(|s| s.streams.len() as u32).unwrap_or(0)
+        self.state
+            .lock()
+            .map(|s| s.streams.len() as u32)
+            .unwrap_or(0)
     }
 }
 
@@ -479,24 +600,45 @@ mod tests {
         let mut refusals = std::collections::BTreeSet::new();
         for c in &a {
             let got = if c.mode == "admission" {
-                match crate::check_admission(c.preimage.clone(), c.challenge.clone().unwrap_or_default(), c.workspace_id.clone(), c.phone_device_id.clone(), c.device_key.clone()) {
+                match crate::check_admission(
+                    c.preimage.clone(),
+                    c.challenge.clone().unwrap_or_default(),
+                    c.workspace_id.clone(),
+                    c.phone_device_id.clone(),
+                    c.device_key.clone(),
+                ) {
                     Ok(t) => format!("ok {}", t.invite_id),
                     Err(CoreError::Refused { reason }) => format!("refuse {reason}"),
                     Err(CoreError::Invalid { .. }) => "invalid".into(),
                 }
             } else {
-                let confirmed = c.challenge.clone().map(|ch| crate::PresenceConfirmation { challenge: ch, assertion_json: c.assertion_json.clone() });
-                match crate::check_phone_action(c.preimage.clone(), confirmed, c.workspace_id.clone(), c.phone_device_id.clone(), c.account_id.clone(), c.action_json.clone()) {
+                let confirmed = c.challenge.clone().map(|ch| crate::PresenceConfirmation {
+                    challenge: ch,
+                    assertion_json: c.assertion_json.clone(),
+                });
+                match crate::check_phone_action(
+                    c.preimage.clone(),
+                    confirmed,
+                    c.workspace_id.clone(),
+                    c.phone_device_id.clone(),
+                    c.account_id.clone(),
+                    c.action_json.clone(),
+                ) {
                     Ok(r) => format!("ok {} {}", r.event_id, r.actor_id),
                     Err(CoreError::Refused { reason }) => format!("refuse {reason}"),
-                    Err(CoreError::Invalid { what }) if what == "phone action" => "badaction".into(),
+                    Err(CoreError::Invalid { what }) if what == "phone action" => {
+                        "badaction".into()
+                    }
                     Err(CoreError::Invalid { .. }) => "invalid".into(),
                 }
             };
             assert_eq!(got, c.expect);
             refusals.insert(c.expect.split(' ').take(2).collect::<Vec<_>>().join(" "));
         }
-        assert!(refusals.len() > 10, "the mutations reach many refusals: {refusals:?}");
+        assert!(
+            refusals.len() > 10,
+            "the mutations reach many refusals: {refusals:?}"
+        );
     }
 
     #[test]
@@ -506,13 +648,28 @@ mod tests {
         let hid = "2LGZFj2lCKlo49_pwPzGjw".to_string();
         let host = LoopbackHost::new(host_priv.to_vec(), hid.clone(), None).unwrap();
         let keys = generate_tunnel_keys().unwrap();
-        let hs = NoiseHandshake::session(keys.static_private, ligus_core::tunnel::x25519_pub(&host_priv).to_vec(), hid).unwrap();
-        host.accept_message1(hs.write_message1(b"{\"v\":1}".to_vec()).unwrap()).unwrap();
-        hs.read_message2(host.reply_message2(b"{\"v\":1}".to_vec()).unwrap()).unwrap();
+        let hs = NoiseHandshake::session(
+            keys.static_private,
+            ligus_core::tunnel::x25519_pub(&host_priv).to_vec(),
+            hid,
+        )
+        .unwrap();
+        host.accept_message1(hs.write_message1(b"{\"v\":1}".to_vec()).unwrap())
+            .unwrap();
+        hs.read_message2(host.reply_message2(b"{\"v\":1}".to_vec()).unwrap())
+            .unwrap();
         let tr = hs.transport().unwrap();
         let mux = MuxSession::new();
-        let send = |f: Vec<u8>| -> Vec<MuxEvent> { host.handle(tr.encrypt(f).unwrap()).unwrap().into_iter().map(|w| mux.receive(tr.decrypt(w).unwrap())).collect() };
-        let o = mux.open("GET".into(), "/v1/big?n=600000".into(), vec![]).unwrap();
+        let send = |f: Vec<u8>| -> Vec<MuxEvent> {
+            host.handle(tr.encrypt(f).unwrap())
+                .unwrap()
+                .into_iter()
+                .map(|w| mux.receive(tr.decrypt(w).unwrap()))
+                .collect()
+        };
+        let o = mux
+            .open("GET".into(), "/v1/big?n=600000".into(), vec![])
+            .unwrap();
         assert!(send(o.frame).is_empty());
         let mut got = 0usize;
         let mut events = send(mux.fin(o.stream_id).unwrap());
@@ -545,7 +702,10 @@ mod tests {
         let a = p.assert(challenge.clone()).unwrap();
         crate::check_assertion_locally(
             a,
-            crate::PasskeyPublicKey { alg: p.alg(), public_key: p.public_key() },
+            crate::PasskeyPublicKey {
+                alg: p.alg(),
+                public_key: p.public_key(),
+            },
             challenge,
             "example.org".into(),
             vec!["android:apk-key-hash:test".into()],

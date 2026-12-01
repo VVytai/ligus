@@ -62,7 +62,10 @@ pub struct ReplyOutcome {
 impl ReplyOutcome {
     /// An outcome with only a status.
     pub fn status(status: ReplyStatus) -> Self {
-        Self { status, ..Default::default() }
+        Self {
+            status,
+            ..Default::default()
+        }
     }
 
     /// The same report with `status`.
@@ -82,7 +85,11 @@ impl ReplyOutcome {
     pub fn sanitized(mut self) -> Self {
         let clean = |s: &str| -> String {
             let t = s.trim();
-            if t.is_empty() || t.len() > MAX_OUTCOME_FIELD || t.chars().any(char::is_control) || crate::workspace_host::looks_sensitive(t) {
+            if t.is_empty()
+                || t.len() > MAX_OUTCOME_FIELD
+                || t.chars().any(char::is_control)
+                || crate::workspace_host::looks_sensitive(t)
+            {
                 String::new()
             } else {
                 t.to_string()
@@ -118,7 +125,11 @@ pub enum Why {
     HostGone { host: String, reason: GoneReason },
     /// The host doesn't have what the agent runs on; `detail` is the host's
     /// own words when it gave any.
-    SourceNotOffered { host: String, source: String, detail: String },
+    SourceNotOffered {
+        host: String,
+        source: String,
+        detail: String,
+    },
     /// The source's complete model list doesn't have the model.
     ModelNotOffered { host: String, model: String },
     /// The host runs only its own person's agents.
@@ -232,11 +243,20 @@ impl AgentRefusal {
     /// The reason a reader shows for an agent on `host` running `source`.
     pub fn as_why(&self, host: &str, source: &str) -> Why {
         match self.kind {
-            RefusalKind::NotAllowed => Why::NotAllowedOnHost { host: host.to_string(), detail: self.why.clone() },
-            RefusalKind::NoKey => Why::SourceNotOffered { host: host.to_string(), source: source.to_string(), detail: self.why.clone() },
-            RefusalKind::SourceNotOffered | RefusalKind::Other => {
-                Why::SourceNotOffered { host: host.to_string(), source: source.to_string(), detail: self.why.clone() }
-            }
+            RefusalKind::NotAllowed => Why::NotAllowedOnHost {
+                host: host.to_string(),
+                detail: self.why.clone(),
+            },
+            RefusalKind::NoKey => Why::SourceNotOffered {
+                host: host.to_string(),
+                source: source.to_string(),
+                detail: self.why.clone(),
+            },
+            RefusalKind::SourceNotOffered | RefusalKind::Other => Why::SourceNotOffered {
+                host: host.to_string(),
+                source: source.to_string(),
+                detail: self.why.clone(),
+            },
         }
     }
 }
@@ -250,7 +270,8 @@ mod tests {
         let o: ReplyOutcome = serde_json::from_str(r#"{"status":"failed"}"#).unwrap();
         assert_eq!(o.status, ReplyStatus::Failed);
         assert_eq!(serde_json::to_string(&o).unwrap(), r#"{"status":"failed"}"#);
-        let later: ReplyOutcome = serde_json::from_str(r#"{"status":"paused","model":"m","extra":1}"#).unwrap();
+        let later: ReplyOutcome =
+            serde_json::from_str(r#"{"status":"paused","model":"m","extra":1}"#).unwrap();
         assert_eq!(later.status, ReplyStatus::Unknown);
         assert_eq!(later.model, "m");
         let empty: ReplyOutcome = serde_json::from_str("{}").unwrap();
@@ -274,9 +295,16 @@ mod tests {
 
     #[test]
     fn a_refusal_reads_as_its_reason() {
-        let r = AgentRefusal { agent_id: uuid::Uuid::nil(), kind: RefusalKind::NotAllowed, why: "runs only Ana's agents".into() };
+        let r = AgentRefusal {
+            agent_id: uuid::Uuid::nil(),
+            kind: RefusalKind::NotAllowed,
+            why: "runs only Ana's agents".into(),
+        };
         assert_eq!(r.as_why("h", "s").code(), "notAllowedOnHost");
-        let unknown: AgentRefusal = serde_json::from_str(r#"{"agentId":"00000000-0000-0000-0000-000000000000","kind":"later"}"#).unwrap();
+        let unknown: AgentRefusal = serde_json::from_str(
+            r#"{"agentId":"00000000-0000-0000-0000-000000000000","kind":"later"}"#,
+        )
+        .unwrap();
         assert_eq!(unknown.kind, RefusalKind::Other);
     }
 }
