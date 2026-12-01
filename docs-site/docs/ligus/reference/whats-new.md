@@ -4,6 +4,20 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
+## Unreleased
+
+### Fixed
+
+- **Not me on a passkey hand-off no longer shows an error.** When your
+  desktop or phone declined a terminal's passkey request, the terminal could
+  read the answer and close the request before the decline finished, and
+  the desktop or phone then reported that the request was gone. The decline
+  now counts as done.
+- **The passkey sheet for leaving a workspace no longer says you'll be
+  listed as asked to leave.** On rules 4 leaving removes you; the sheet now
+  just says "Leave this workspace", and the screen before it says what
+  leaving does there.
+
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one
