@@ -4,22 +4,6 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
-## 0.6.0
-
-### Changed
-
-- **The CLI's built-in help matches 0.5.** `ligus help setup`, `help agents`,
-  `help worker` and `help agents-guide` add an agent in one step
-  (`ligus setup agent --name … --source … --runs-on …`) instead of defining a
-  runtime first; `help box` and `help worker` ask to join by code match
-  (`ligus admit request --to`) and keep the paste as the fallback; keys are
-  kept with `ligus secrets set NAME -` instead of exporting
-  `LIGUS_WS_SECRET_*`; `help gateways` ends with the agent that uses the
-  gateway. `ligus hosts --help` prints its `host.toml` example as a file
-  again, usage lines show optional flags as optional, and a test now checks
-  that every command's usage lines, flags and examples agree. See
-  [CLI reference](cli.md).
-
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one
