@@ -197,7 +197,7 @@ describe("Add an agent", () => {
     const here = await screen.findByRole("radio", { name: /This device/ });
     expect(here).toBeDisabled();
     expect(here).toHaveTextContent("agy can't run on macOS");
-    expect(here).toHaveAttribute("title", AGY_FIX);
+    expect(here).toHaveAttribute("data-tip", AGY_FIX);
     expect(screen.getByRole("radio", { name: /^mac-mini/ })).toBeDisabled();
     expect(screen.getByRole("radio", { name: /^home-server/ })).toHaveTextContent("Landlock only here");
     // A host that doesn't offer it at all stays hidden, as before.
