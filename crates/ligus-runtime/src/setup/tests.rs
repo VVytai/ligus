@@ -525,6 +525,8 @@ fn agy_with_nowhere_to_run_says_so_and_suggests_another_harness() {
     assert_eq!(field.default, None, "nothing is picked for the person");
     let o = run_(FlowId::Agent, &mut f, &[("source", "antigravity"), ("name", "gem")]);
     assert_eq!(o.exit, exit::USAGE, "{:?}", ids(&o));
+    let c = o.report.checks.iter().find(|c| c.id == "agent.input.runs-on").unwrap();
+    assert!(c.detail.starts_with("Nowhere here can run") && c.fix.as_deref().is_some_and(|x| x.contains("another harness")), "{c:?}");
     // On a Linux box with bubblewrap, here is fine.
     let mut f = agy_on_this_mac();
     f.sandbox = SandboxFact { tier: "bwrap".into(), summary: String::new() };
