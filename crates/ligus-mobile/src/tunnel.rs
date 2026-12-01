@@ -483,8 +483,9 @@ impl NoiseTransport {
         self.state.lock().map(|g| g.st.is_some()).unwrap_or(false)
     }
 
-    /// End the session and erase its keys.
-    pub fn close(&self) {
+    /// End the session and erase its keys. (Not `close`: the bindings'
+    /// objects already have one, which frees the Rust object.)
+    pub fn end(&self) {
         if let Ok(mut g) = self.state.lock() {
             g.st = None;
         }
