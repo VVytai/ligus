@@ -198,7 +198,8 @@ turns refused, where neither is available. The table shows the first.
   `127.0.0.1`, with a random credential in the child's `HTTPS_PROXY`. It
   allows exactly the runtime's model endpoints (Claude Code:
   `api.anthropic.com`, `platform.claude.com` (where its sign-in token is
-  refreshed), `console.anthropic.com`, `claude.ai`; Codex:
+  refreshed), `console.anthropic.com`, `claude.ai`, and no telemetry or
+  feature-flag host; Codex:
   `api.openai.com`, `chatgpt.com`, `auth.openai.com`; Copilot:
   `api.githubcopilot.com`, `github.com`, `api.github.com`; Antigravity: the
   Google endpoints; an API runtime: its base URL) plus the hosts of the MCP
@@ -547,7 +548,8 @@ bound code folder):
 | `mcp-proxy.anthropic.com` | the proxy behind your claude.ai MCP connectors (Drive, Gmail, ...) | Only if you want those connectors in Ligus turns: switch on the `claude-connectors` preset below. |
 
 Ligus treats these, and other known telemetry and error-reporting hosts
-(Datadog, Sentry, Statsig), as *known optional*: they're recorded and
+(Datadog, Sentry, Statsig, including Claude Code's
+`statsig.anthropic.com`), as *known optional*: they're recorded and
 logged but don't post a chat notice. When a turn is refused anything else,
 the notice names it, says how to allow it, and lists the optional ones
 apart as not affecting the turn.

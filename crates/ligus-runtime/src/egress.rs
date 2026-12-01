@@ -848,7 +848,7 @@ pub fn classify_refused(hp: &HostPort) -> RefusedKind {
     if EgressPreset::ClaudeConnectors.host_names().iter().any(|c| h == *c) {
         return RefusedKind::ClaudeConnectors;
     }
-    const TELEMETRY: &[&str] = &["datadoghq.com", "datadoghq.eu", "sentry.io", "statsigapi.net", "featuregates.org", "featureassets.org", "prodregistryv2.org"];
+    const TELEMETRY: &[&str] = &["datadoghq.com", "datadoghq.eu", "sentry.io", "statsig.anthropic.com", "statsigapi.net", "featuregates.org", "featureassets.org", "prodregistryv2.org"];
     if TELEMETRY.iter().any(|d| under(d)) {
         return RefusedKind::Telemetry;
     }

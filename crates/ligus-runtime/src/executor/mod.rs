@@ -726,8 +726,10 @@ pub fn provider_endpoints(kind: ModelProviderKind) -> Vec<HostPort> {
         // platform.claude.com: OAuth token exchange and refresh for both
         // Console and claude.ai sign-ins (Claude Code's network
         // requirements); without it a signed-in CLI fails when its token
-        // needs refreshing. Telemetry hosts (Datadog, Sentry) stay out.
-        ModelProviderKind::ClaudeCode => &["api.anthropic.com", "platform.claude.com", "console.anthropic.com", "claude.ai", "statsig.anthropic.com"],
+        // needs refreshing. Telemetry and feature-flag hosts (Datadog,
+        // Sentry, statsig.anthropic.com) stay out: none is on Claude Code's
+        // list of required hosts.
+        ModelProviderKind::ClaudeCode => &["api.anthropic.com", "platform.claude.com", "console.anthropic.com", "claude.ai"],
         ModelProviderKind::Codex => &["api.openai.com", "chatgpt.com", "auth.openai.com"],
         ModelProviderKind::Copilot => &["api.githubcopilot.com", "api.individual.githubcopilot.com", "github.com", "api.github.com"],
         ModelProviderKind::Antigravity => &[

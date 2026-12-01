@@ -4,7 +4,7 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
-## Unreleased
+## 0.6.0
 
 ### Fixed
 
@@ -13,6 +13,11 @@ Full release notes are on the
   where its sign-in token is refreshed, so a turn could fail with
   "claude exited with exit status 1:" and nothing after it. That host is now
   allowed for Claude Code turns; its telemetry hosts stay blocked.
+- **Claude Code turns no longer reach `statsig.anthropic.com`.** It was on
+  Claude Code's sandbox allow-list but isn't one of the hosts Claude Code
+  needs. It is now blocked like Claude Code's other telemetry hosts, and a
+  refusal doesn't post a chat notice. See
+  [What a plain Claude Code turn tries to reach](../concepts/security.md#refused-optional).
 - **A failed turn always says why.** When a CLI agent exits with an error,
   the reply shows the last lines it printed, including errors Claude Code
   prints on its normal output. If it printed nothing, the reply says so in a
