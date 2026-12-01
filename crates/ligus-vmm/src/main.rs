@@ -168,9 +168,9 @@ fn run(path: PathBuf) -> i32 {
             return 2;
         }
     };
-    let _raw = (launch.guest.stdin == "tty").then(RawTerminal::enable).flatten();
     // Hold a concurrency slot for the life of this process (the lock goes
-    // with it, however it ends).
+    // with it, however it ends). Ctrl-C still works while waiting for one:
+    // the terminal goes raw only after.
     let _slot = match control::acquire_slot(launch.slots_dir.as_deref(), launch.max_concurrent) {
         Ok(s) => s,
         Err(e) => {
@@ -178,6 +178,7 @@ fn run(path: PathBuf) -> i32 {
             return control::EXIT_VM_FAILED;
         }
     };
+    let _raw = (launch.guest.stdin == "tty").then(RawTerminal::enable).flatten();
     #[cfg(target_os = "macos")]
     {
         vz::run(launch)

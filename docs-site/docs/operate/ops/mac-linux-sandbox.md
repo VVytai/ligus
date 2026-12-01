@@ -98,13 +98,16 @@ ligus-vmm ── virtiofs: the turn's folders ──>   the agent's CLI, as uid 
           (no network device)
 ```
 
-- **ligus-vmm** is a helper that ships next to Ligus, signed with the
-  `com.apple.security.virtualization` entitlement. Ligus starts one per turn;
-  stopping the turn stops it and the VM with it.
+- **ligus-vmm** is a small helper signed with the
+  `com.apple.security.virtualization` entitlement, next to Ligus or in the
+  verified image. Ligus starts one per turn; stopping the turn stops it and
+  the VM with it.
 - **Files**: each path the turn may use is its own share, at the **same
   path** in the VM, so paths in prompts, diffs and tool output match the
   Mac's. The worktree is read-write when the turn may write it, else
-  read-only. Its `.git` and protected folders are separate read-only shares
+  read-only. A turn that may write runs in a chat worktree, which Ligus cuts
+  for every writing turn in a repository; one that would write a main
+  checkout is refused. Its `.git` and protected folders are separate read-only shares
   on top, enforced by the Mac. A chat worktree's main repository git
   folder is shared read-only, so `git status` and `git diff` work and
   nothing in it can change (Ligus applies commits on the Mac). The turn's
@@ -133,11 +136,12 @@ app, and pinned to your Ligus version:
 | `initrd.img` | the first program the VM runs (`ligus-vm-init`) |
 | `rootfs.erofs` | a read-only Debian root with bubblewrap, git, curl, a minimal Python, ripgrep and the usual command-line tools |
 | `runtime/ligus` | the release's own Linux `ligus` (`aarch64-unknown-linux-musl`), shared read-only |
+| `vmm/ligus-vmm` | the release's own `ligus-vmm`, used when Ligus doesn't carry one next to it (the CLI from `install.sh` or Homebrew) |
 
 The manifest (`ligus-vm-image-aarch64.json`) lists each file's SHA-256 and
 size and is signed by Ligus's release key. Ligus accepts an image only when
 the signature verifies, the manifest is for this Ligus version (no rollback
-to an older image), it names exactly those four files, and every file
+to an older image), it names exactly those five files, and every file
 matches as it downloads. A file that changes after install is caught before
 the next turn by its size and modification time, and hash by hash by
 `ligus sandbox vm doctor`; a turn is then refused, never run on an
@@ -175,10 +179,17 @@ What to know:
   folders are read-only twice inside the VM, but code that became root
   inside the VM could unmount the read-only share on top and write through
   the worktree's share. So after every turn that may write, the Mac puts
-  back anything git or Ligus would run or obey from the worktree: the
-  `.git` file of a chat worktree; `.git/config`, `.git/info/attributes` and
-  every hook of a main checkout; and the protected files at the top
-  (`ligus.config.toml`, `.envrc`). A hook that appears is removed.
+  back anything git, Ligus or your own tools would run or obey from the
+  worktree: the chat worktree's `.git` file, the protected files at the
+  top (`ligus.config.toml`, `.envrc`) and every file in the protected
+  folders (`.claude`, `.vscode`, `.ligus`, …). A file that appears there is
+  removed, and nothing is written through a symlink. It runs when the turn
+  ends and once more a few seconds later.
+- **While a turn runs**, that same code could point the worktree's `.git`
+  file at a git folder it made. Git commands Ligus runs on the Mac in that
+  worktree during the turn (to show a proposed diff) would then read it,
+  and git can be told to run a filter program. This needs a way out of the
+  inner sandbox and root in the VM first.
 - **The VM boundary is Apple's.** A flaw in the Virtualization framework
   would be a new way out. `ligus-vmm` runs as you with only the
   virtualization entitlement, listens on three fixed vsock ports and never
@@ -194,7 +205,8 @@ What to know:
 | "agy has no Linux build in the Linux sandbox yet" | `ligus sandbox vm tools agy` |
 | agy says it isn't signed in | `ligus sandbox vm signin agy` |
 | "the image's … changed since it was verified" | `ligus sandbox vm update` |
-| "the VM didn't come up" | `ligus sandbox vm doctor`; the VM's console is in `<data dir>/vm/logs/console.log` |
+| "the VM didn't come up" | `ligus sandbox vm doctor`; each VM's console is in `<data dir>/vm/logs/console-*.log` (the newest eight are kept) |
+| "the Linux sandbox runs agents that edit files in a chat worktree" | the chat worktree couldn't be made; check the repository and retry |
 | "this Mac can't run virtual machines" | this Mac is itself a virtual machine (macOS doesn't nest them) |
 | "the VM didn't start: … entitlement …" | `ligus-vmm` isn't signed with the virtualization entitlement: reinstall Ligus |
 
@@ -204,5 +216,10 @@ writes the shared folder and listens on the turn's own loopback.
 
 Files: `<data dir>/vm/` holds `settings.json` (on or off, each agent's
 "runs in", CPU and memory), `image/`, `tools/` (the Linux builds),
-`state/` (the VM-only sign-ins), `logs/`, `status.json` (the last boot time
-or failure) and `slots/` (the concurrency limit).
+`state/` (the VM-only sign-ins), `logs/`, `run/` (each turn's launch file,
+for a moment), `status.json` (the last boot time or failure) and `slots/`
+(the concurrency limit).
+
+agy's VM-only state keeps its sign-in between turns; what would steer later
+turns (its instructions, hooks, MCP servers, plugins, skills and workflows)
+is never copied back from a turn.

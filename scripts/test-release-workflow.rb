@@ -723,7 +723,7 @@ end
 # The release stays a draft until every build succeeded: one job publishes,
 # it waits on everything, and the tap follows it.
 class DraftUntilComplete < Minitest::Test
-  BUILD_JOBS = %w[release build cli verify-updater].freeze
+  BUILD_JOBS = %w[release build cli vm-image verify-updater].freeze
 
   def publish
     RELEASE.fetch("jobs").fetch("publish")

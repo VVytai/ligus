@@ -369,17 +369,31 @@ jobs:
       tag: ${{ inputs.tag || github.ref_name }}
       release-id: ${{ needs.release.outputs.id }}
 
+  # The Linux sandbox's guest image for Macs and its helper, into the same
+  # draft (release-vm-image.yml). After the CLI builds: the image pins the
+  # release's own guest ligus. Without the image signing key it attaches
+  # only ligus-vmm and says so; the release goes on.
+  vm-image:
+    needs: [release, cli]
+    uses: ./.github/workflows/release-vm-image.yml
+    with:
+      tag: ${{ inputs.tag || github.ref_name }}
+      release-id: ${{ needs.release.outputs.id }}
+    secrets:
+      LIGUS_VM_IMAGE_SIGNING_KEY: ${{ secrets.LIGUS_VM_IMAGE_SIGNING_KEY }}
+
   # The only job that makes the release public. Runs only when every desktop
   # build, every CLI build and the updater check succeeded (skipped or
   # cancelled is not success), re-checks the draft itself, then publishes it
   # as a prerelease. promote-release.yml makes it Latest (see the header).
   publish:
-    needs: [release, build, cli, verify-updater]
+    needs: [release, build, cli, vm-image, verify-updater]
     if: >-
       ${{ !cancelled()
         && needs.release.result == 'success'
         && needs.build.result == 'success'
         && needs.cli.result == 'success'
+        && needs.vm-image.result == 'success'
         && needs.verify-updater.result == 'success' }}
     runs-on: ubuntu-latest
     steps:

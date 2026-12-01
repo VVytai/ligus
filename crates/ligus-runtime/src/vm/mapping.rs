@@ -65,7 +65,14 @@ fn clean(p: &Path) -> bool {
 }
 
 /// The main repository's git dir for an isolated worktree whose `.git` is a
-/// file (`gitdir: <admin dir>`, the admin dir holding `commondir`).
+/// file (`gitdir: <repo>/.git/worktrees/<name>`).
+///
+/// The worktree (and so its `.git` file) is writable by the turn before
+/// this one, so the pointer is untrusted: only git's own layout is accepted.
+/// The admin dir must be `<common>/worktrees/<name>`, the common dir must be
+/// named `.git` and look like a git dir (`HEAD`, `objects`), and `commondir`,
+/// when present, must say exactly `../..`. Anything else shares no git dir
+/// (git in the turn then sees no repository; nothing else is exposed).
 pub fn git_common_dir(fs: &dyn Fs, worktree: &Path) -> Option<PathBuf> {
     let dotgit = worktree.join(".git");
     if fs.is_dir(&dotgit) {
@@ -75,13 +82,19 @@ pub fn git_common_dir(fs: &dyn Fs, worktree: &Path) -> Option<PathBuf> {
     let admin = text.lines().find_map(|l| l.strip_prefix("gitdir:")).map(|s| s.trim())?;
     let admin = if Path::new(admin).is_absolute() { PathBuf::from(admin) } else { worktree.join(admin) };
     let admin = fs.canonical(&admin);
-    let common = match fs.read_to_string(&admin.join("commondir")) {
-        Some(c) => {
-            let c = c.trim();
-            fs.canonical(&if Path::new(c).is_absolute() { PathBuf::from(c) } else { admin.join(c) })
+    let worktrees = admin.parent()?;
+    if worktrees.file_name()? != "worktrees" {
+        return None;
+    }
+    let common = worktrees.parent()?.to_path_buf();
+    if common.file_name()? != ".git" || !fs.exists(&common.join("HEAD")) || !fs.is_dir(&common.join("objects")) {
+        return None;
+    }
+    if let Some(c) = fs.read_to_string(&admin.join("commondir")) {
+        if c.trim().trim_end_matches('/') != "../.." {
+            return None;
         }
-        None => admin.parent()?.parent()?.to_path_buf(),
-    };
+    }
     fs.is_dir(&common).then_some(common)
 }
 
@@ -149,13 +162,18 @@ pub fn shares_for(fs: &dyn Fs, plan: &EnforcementPlan) -> Result<Vec<Share>, Str
         }
         kept.push((p, ro));
     }
-    // Fail closed when a share would expose a path agents may not read.
+    // Fail closed when a share would expose a path agents may not read, or
+    // the home folder (or a folder above it).
+    let home = plan.home.as_ref().map(|h| fs.canonical(h));
     for (p, _) in &kept {
+        if home.as_ref().is_some_and(|h| under(h, p)) {
+            return Err(format!("won't share {} into the Linux sandbox: it holds the home folder", p.display()));
+        }
         for d in &plan.deny_read {
             let d = fs.canonical(d);
             // (A share inside a denied dir is fine: that's a worktree under the
             // data dir, which the plan lets the turn read.)
-            if under(&d, p) && d != *p && fs.exists(&d) {
+            if under(&d, p) && fs.exists(&d) {
                 return Err(format!("won't share {} into the Linux sandbox: it contains {}, which agents may not read", p.display(), d.display()));
             }
         }
@@ -302,9 +320,41 @@ mod tests {
         assert!(!show(&s).iter().any(|(p, _)| p.contains(".cargo")), "this Mac's toolchains stay out");
     }
 
+    /// A planted `.git` pointer (the turn before wrote it) never shares a
+    /// folder outside git's own layout, a denied one, or the home.
+    #[test]
+    fn a_planted_git_file_cannot_share_a_denied_or_unrelated_dir() {
+        let base = || FakeFs::default().dir("/Users/a/.ssh/x/y").dir("/Users/a/wt/c1").dir("/private/var/t/turn-1").dir("/Users/a/Documents/w/z");
+        for pointer in ["gitdir: /Users/a/.ssh/x/y\n", "gitdir: /Users/a/Documents/w/z\n", "gitdir: /Users/a/.ssh/worktrees/y\n"] {
+            let fs = base().file("/Users/a/wt/c1/.git", pointer);
+            let s = shares_for(&fs, &plan("/Users/a/wt/c1", true));
+            assert!(s.as_ref().map_or(true, |s| !s.iter().any(|x| x.host.starts_with("/Users/a/.ssh") || x.host.starts_with("/Users/a/Documents"))), "{pointer}: {s:?}");
+        }
+        // A real-looking layout whose commondir points elsewhere.
+        let fs = base()
+            .dir("/Users/a/repo/.git/worktrees/c1")
+            .dir("/Users/a/repo/.git/objects")
+            .file("/Users/a/repo/.git/HEAD", "ref: refs/heads/main\n")
+            .file("/Users/a/wt/c1/.git", "gitdir: /Users/a/repo/.git/worktrees/c1\n")
+            .file("/Users/a/repo/.git/worktrees/c1/commondir", "/Users/a/.ssh\n");
+        let s = shares_for(&fs, &plan("/Users/a/wt/c1", true)).unwrap();
+        assert!(!s.iter().any(|x| x.host.starts_with("/Users/a/.ssh")), "{s:?}");
+        // A share equal to a denied dir, or holding the home, is refused.
+        let fs = FakeFs::default().dir("/Users/a/.ssh").dir("/private/var/t/turn-1").dir("/Users/a/wt");
+        let mut p = plan("/Users/a/wt", true);
+        p.read_grants = vec!["/Users/a/.ssh".into()];
+        assert!(shares_for(&fs, &p).is_err());
+        let mut p = plan("/Users/a/wt", true);
+        p.write_extra = vec!["/Users".into()];
+        let fs = fs.dir("/Users");
+        assert!(shares_for(&fs, &p).is_err());
+    }
+
     #[test]
     fn isolated_worktree_shares_the_main_git_dir_read_only() {
         let fs = FakeFs::default()
+            .dir("/Users/a/repo/.git/objects")
+            .file("/Users/a/repo/.git/HEAD", "ref: refs/heads/main\n")
             .dir("/Users/a/repo/.git/worktrees/chat-1")
             .dir("/Users/a/wt/chat-1")
             .dir("/private/var/t/turn-1")

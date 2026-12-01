@@ -198,8 +198,9 @@ pub enum Readiness {
     Broken(String),
 }
 
-/// The `ligus-vmm` helper next to this executable (or one level up, as in
-/// `Ligus.app/Contents/MacOS` and a CLI install dir), or `LIGUS_VMM`.
+/// The `ligus-vmm` helper: `LIGUS_VMM`, else the one next to this executable
+/// (or one level up, as in `Ligus.app/Contents/MacOS`), else the one the
+/// verified image carries.
 pub fn vmm_path() -> Option<PathBuf> {
     if let Some(p) = ligus_core::names::var("LIGUS_VMM").ok().map(|s| PathBuf::from(s.trim())).filter(|p| p.is_file()) {
         return Some(p);
@@ -207,7 +208,9 @@ pub fn vmm_path() -> Option<PathBuf> {
     let me = std::env::current_exe().ok()?;
     let found = [me.parent(), me.parent().and_then(Path::parent)].into_iter().flatten().map(|d| d.join("ligus-vmm")).find(|p| p.is_file());
     // A test harness: the binary cargo built for the run, a few levels up.
-    found.or_else(|| crate::executor::cli_home::in_test_binary().then(|| me.ancestors().skip(1).take(5).map(|d| d.join("ligus-vmm")).find(|p| p.is_file())).flatten())
+    let found = found.or_else(|| crate::executor::cli_home::in_test_binary().then(|| me.ancestors().skip(1).take(5).map(|d| d.join("ligus-vmm")).find(|p| p.is_file())).flatten());
+    // Else the verified image's own (a CLI from install.sh or Homebrew).
+    found.or_else(|| dir().and_then(|d| image::installed_in(&d.join("image")).ok()).map(|i| i.vmm()).filter(|p| p.is_file()))
 }
 
 pub fn readiness() -> Readiness {
@@ -222,12 +225,12 @@ pub fn readiness_in(vm_dir: &Path, s: &VmSettings) -> Readiness {
     if !s.enabled {
         return Readiness::Off;
     }
-    if vmm_path().is_none() {
-        return Readiness::Broken("the ligus-vmm helper isn't installed next to Ligus (reinstall Ligus)".into());
+    if let Err(e) = image::installed_in(&vm_dir.join("image")) {
+        return Readiness::Broken(format!("{e} (run `ligus sandbox vm update`)"));
     }
-    match image::installed_in(&vm_dir.join("image")) {
-        Ok(_) => Readiness::Ready,
-        Err(e) => Readiness::Broken(format!("{e} (run `ligus sandbox vm update`)")),
+    match vmm_path() {
+        Some(_) => Readiness::Ready,
+        None => Readiness::Broken("the ligus-vmm helper is missing (run `ligus sandbox vm update`)".into()),
     }
 }
 

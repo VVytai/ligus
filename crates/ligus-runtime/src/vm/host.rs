@@ -72,6 +72,7 @@ impl LinuxVm {
         let tools_dir = tools::dir_in(&self.vm_dir);
         let log_dir = self.vm_dir.join("logs");
         let _ = std::fs::create_dir_all(&log_dir);
+        prune_logs(&log_dir, 8);
         let guest = GuestTurn {
             protocol: spec::PROTOCOL,
             program: guest_program,
@@ -104,7 +105,11 @@ impl LinuxVm {
             shares,
             egress_socket: proxy.and_then(|p| p.unix_socket().map(Path::to_path_buf)),
             mcp_socket: plan.ligus_mcp_socket.clone(),
-            console_log: Some(log_dir.join("console.log")),
+            console_log: Some(log_dir.join(format!("console-{}.log", {
+                let mut r = [0u8; 6];
+                let _ = getrandom::fill(&mut r);
+                image::to_hex(&r)
+            }))),
             boot_timeout_ms: BOOT_TIMEOUT_MS,
             slots_dir: Some(self.vm_dir.join("slots")),
             max_concurrent: self.settings.max_concurrent(),
@@ -113,11 +118,14 @@ impl LinuxVm {
     }
 
     /// `ligus-vmm run --launch <file>` for `launch` (the file is written
-    /// 0600 in the turn's scratch dir and deleted by `ligus-vmm` once read).
-    pub fn vmm_command(&self, launch: &Launch, dir: &Path, proxy: Option<&EgressProxy>) -> io::Result<Command> {
+    /// 0600 in `<data dir>/vm/run`, which no sandboxed process can reach, and
+    /// deleted by `ligus-vmm` once read).
+    pub fn vmm_command(&self, launch: &Launch, proxy: Option<&EgressProxy>) -> io::Result<Command> {
         let mut rnd = [0u8; 8];
         getrandom::fill(&mut rnd).map_err(|e| io::Error::other(e.to_string()))?;
-        let file = dir.join(format!(".ligus-vm-launch-{}.json", image::to_hex(&rnd)));
+        let dir = self.vm_dir.join("run");
+        std::fs::create_dir_all(&dir)?;
+        let file = dir.join(format!("launch-{}.json", image::to_hex(&rnd)));
         let bytes = serde_json::to_vec(launch).map_err(io::Error::other)?;
         crate::private_file::write_private_atomic(&file, &bytes)?;
         let mut c = ligus_core::process_util::command(&self.vmm);
@@ -135,6 +143,21 @@ impl LinuxVm {
     }
 }
 
+/// Keep the newest `keep` console logs.
+fn prune_logs(dir: &Path, keep: usize) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let mut logs: Vec<(std::time::SystemTime, PathBuf)> = rd
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("console-"))
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .collect();
+    logs.sort();
+    let n = logs.len().saturating_sub(keep);
+    for (_, p) in logs.into_iter().take(n) {
+        let _ = std::fs::remove_file(p);
+    }
+}
+
 impl TurnExecutor for LinuxVm {
     fn kind(&self) -> ExecutorKind {
         ExecutorKind::LinuxVm
@@ -147,12 +170,22 @@ impl TurnExecutor for LinuxVm {
             return seatbelt::Seatbelt.confine(program, args, cwd, plan, proxy);
         }
         let refuse = |m: String| io::Error::new(io::ErrorKind::PermissionDenied, m);
+        // A main checkout's `.git` is a directory the VM's worktree share
+        // can't leave out, and nothing on the Mac could put back all of it:
+        // a turn that edits files runs in a chat worktree (Ligus cuts one for
+        // every writing CLI turn in a repository).
+        if plan.worktree_writable && std::fs::symlink_metadata(plan.worktree.join(".git")).is_ok_and(|m| m.is_dir()) {
+            return Err(refuse(format!(
+                "the Linux sandbox runs agents that edit files in a chat worktree, and this turn would edit the main checkout {} (a chat worktree couldn't be made; check the repository, then retry)",
+                plan.worktree.display()
+            )));
+        }
         let name = tools::cli_name(self.kind).ok_or_else(|| refuse(format!("{:?} can't run in the Linux sandbox", self.kind)))?;
         if tools::installed_in(&self.vm_dir, name).is_none() {
             let fix = if self.kind == ModelProviderKind::Antigravity { "run `ligus sandbox vm tools agy`".to_string() } else { format!("add one with `ligus sandbox vm tools add {name} --from <file>`") };
             return Err(refuse(format!("{name} has no Linux build in the Linux sandbox yet: {fix}")));
         }
         let launch = self.launch(tools::guest_program(name), args, cwd, plan, proxy).map_err(refuse)?;
-        self.vmm_command(&launch, &plan.tmp, proxy)
+        self.vmm_command(&launch, proxy)
     }
 }

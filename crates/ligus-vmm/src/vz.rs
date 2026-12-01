@@ -96,6 +96,36 @@ fn dup_file(fd: i32) -> Option<File> {
     (d >= 0).then(|| unsafe { File::from_raw_fd(d) })
 }
 
+/// The guest console (written by guest root, so untrusted and unbounded):
+/// this VM's own log file, truncated, keeping at most [`CONSOLE_CAP`] bytes;
+/// the rest is read and dropped. Returns the pipe's write end for VZ.
+const CONSOLE_CAP: u64 = 1 << 20;
+
+fn console_pipe(path: &std::path::Path) -> std::io::Result<i32> {
+    use std::io::{Read, Write};
+    let mut out = std::fs::OpenOptions::new().create(true).write(true).truncate(true).open(path)?;
+    let mut fds = [0i32; 2];
+    if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let mut r = unsafe { File::from_raw_fd(fds[0]) };
+    std::thread::spawn(move || {
+        let mut written = 0u64;
+        let mut buf = [0u8; 8192];
+        while let Ok(n) = r.read(&mut buf) {
+            if n == 0 {
+                break;
+            }
+            let keep = (CONSOLE_CAP.saturating_sub(written) as usize).min(n);
+            if keep > 0 {
+                let _ = out.write_all(&buf[..keep]);
+                written += keep as u64;
+            }
+        }
+    });
+    Ok(fds[1])
+}
+
 fn file_handle(fd: i32) -> Retained<NSFileHandle> {
     NSFileHandle::initWithFileDescriptor_closeOnDealloc(NSFileHandle::alloc(), fd, true)
 }
@@ -116,10 +146,7 @@ fn configure(l: &Launch) -> Result<Retained<VZVirtualMachineConfiguration>, Stri
         // Console: guest output to the log file (or nowhere); no input.
         let devnull = libc::open(c"/dev/null".as_ptr(), libc::O_RDWR);
         let out_fd = match &l.console_log {
-            Some(p) => {
-                let f = std::fs::OpenOptions::new().create(true).append(true).open(p).map_err(|e| format!("console log {}: {e}", p.display()))?;
-                std::os::fd::IntoRawFd::into_raw_fd(f)
-            }
+            Some(p) => console_pipe(p).map_err(|e| format!("console log {}: {e}", p.display()))?,
             None => libc::dup(devnull),
         };
         let att = VZFileHandleSerialPortAttachment::initWithFileHandleForReading_fileHandleForWriting(

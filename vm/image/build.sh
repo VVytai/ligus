@@ -1,16 +1,19 @@
 #!/bin/sh
 # Build the Linux sandbox guest image (arm64) for Ligus on a Mac.
 #
-#   vm/image/build.sh <out-dir> <ligus-vm-init> <guest-ligus> <ligus-version>
+#   vm/image/build.sh <out-dir> <ligus-vm-init> <guest-ligus> <ligus-version> <ligus-vmm>
 #
 # Runs inside the builder container (vm/image/Dockerfile) as root, on an
 # x86_64 or arm64 Linux host: the kernel is cross-compiled and the root is
 # unpacked with mmdebstrap's chrootless mode, so no arm64 code runs here.
 # <ligus-vm-init> and <guest-ligus> are the aarch64-unknown-linux-musl
-# builds of `ligus-vm-init` and `ligus` for the same Ligus version.
+# builds of `ligus-vm-init` and `ligus` for the same Ligus version;
+# <ligus-vmm> is the Mac helper (aarch64-apple-darwin, signed ad hoc with the
+# virtualization entitlement), pinned in the manifest so a Mac without a
+# bundled helper gets it with the image.
 #
-# Outputs in <out-dir>: vmlinux, initrd.img, rootfs.erofs, runtime/ligus and
-# the unsigned manifest ligus-vm-image-aarch64.json (sign it with sign.sh).
+# Outputs in <out-dir>: vmlinux, initrd.img, rootfs.erofs, runtime/ligus,
+# vmm/ligus-vmm and the unsigned manifest ligus-vm-image-aarch64.json (sign it with sign.sh).
 # Reproducible: pinned kernel version and config, a pinned Debian snapshot,
 # SOURCE_DATE_EPOCH from that snapshot, and fixed timestamps, owners and
 # UUIDs in every archive and file system. Build twice and compare the
@@ -22,21 +25,22 @@ OUT=$1
 INIT=$2
 GUEST=$3
 LVER=$4
+VMM=$5
 JOBS=${JOBS:-3}
 WORK=${WORK:-/work}
 KVER=$(cat "$HERE/KERNEL_VERSION")
 SNAP=$(cat "$HERE/SNAPSHOT")
 SOURCE_DATE_EPOCH=$(date -u -d "$(echo "$SNAP" | sed -E 's/^(....)(..)(..)T(..)(..)(..)Z$/\1-\2-\3 \4:\5:\6/')" +%s)
 export SOURCE_DATE_EPOCH
-mkdir -p "$OUT/runtime" "$WORK"
+mkdir -p "$OUT/runtime" "$OUT/vmm" "$WORK"
 
 echo "== kernel $KVER"
 KTAR="$WORK/linux-$KVER.tar.xz"
 KMAJOR=$(echo "$KVER" | cut -d. -f1)
 [ -f "$KTAR" ] || curl -sSfL -o "$KTAR" "https://cdn.kernel.org/pub/linux/kernel/v$KMAJOR.x/linux-$KVER.tar.xz"
-# kernel.org's sha256sums.asc is signed by the kernel.org checksum key; the
-# sum for this tarball must be in it.
-curl -sSfL "https://cdn.kernel.org/pub/linux/kernel/v$KMAJOR.x/sha256sums.asc" | grep " linux-$KVER.tar.xz\$" | sed "s|linux-$KVER.tar.xz|$KTAR|" | sha256sum -c -
+# The tarball's SHA-256 is pinned in the repository (KERNEL_SHA256, taken
+# from kernel.org's signed sha256sums.asc when the version was bumped).
+echo "$(cat "$HERE/KERNEL_SHA256")  $KTAR" | sha256sum -c -
 rm -rf "$WORK/linux-$KVER"
 tar -C "$WORK" -xf "$KTAR"
 (
@@ -89,6 +93,7 @@ mkfs.erofs -zlz4hc -T"$SOURCE_DATE_EPOCH" --all-root -U 6c696775-732d-766d-2d72-
 
 echo "== guest ligus"
 install -m 0755 "$GUEST" "$OUT/runtime/ligus"
+install -m 0755 "$VMM" "$OUT/vmm/ligus-vmm"
 
 echo "== manifest"
 python3 - "$OUT" "$LVER" "$KVER" "$SNAP" <<'PY'
@@ -100,6 +105,8 @@ assets = {
     "rootfs.erofs": "ligus-vm-rootfs-aarch64.erofs",
     # The release's own guest build of the CLI.
     "runtime/ligus": "ligus-aarch64-unknown-linux-musl",
+    # The release's own Mac helper.
+    "vmm/ligus-vmm": "ligus-vmm-aarch64-apple-darwin",
 }
 files = []
 for name, url in assets.items():

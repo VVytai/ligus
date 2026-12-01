@@ -70,11 +70,32 @@ fn exec(kind: ligus_core::ModelProviderKind) -> Arc<dyn TurnExecutor> {
     e
 }
 
+fn git(dir: &Path, args: &[&str]) {
+    let ok = std::process::Command::new("git").arg("-C").arg(dir).args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]).args(args).status().unwrap().success();
+    assert!(ok, "git {args:?}");
+}
+
+/// A main checkout (its `.git` a directory), with one commit.
+fn main_checkout(name: &str) -> PathBuf {
+    let wt = env().base.join("repos").join(name).join("main");
+    if !wt.join(".git").exists() {
+        std::fs::create_dir_all(&wt).unwrap();
+        git(&wt, &["init", "-q", "-b", "main"]);
+        std::fs::write(wt.join("README.md"), "hello\n").unwrap();
+        git(&wt, &["add", "."]);
+        git(&wt, &["commit", "-q", "-m", "init"]);
+    }
+    wt
+}
+
+/// A chat worktree of [`main_checkout`] (its `.git` a file), as Ligus cuts
+/// one for every writing CLI turn.
 fn worktree(name: &str) -> PathBuf {
-    let wt = env().base.join("repos").join(name);
-    std::fs::create_dir_all(wt.join(".git/hooks")).unwrap();
-    std::fs::write(wt.join(".git/config"), "[core]\n\tbare = false\n").unwrap();
-    std::fs::write(wt.join("README.md"), "hello\n").unwrap();
+    let main = main_checkout(name);
+    let wt = env().base.join("repos").join(name).join("chat");
+    if !wt.exists() {
+        git(&main, &["worktree", "add", "-q", "-b", "chat", wt.to_str().unwrap()]);
+    }
     wt
 }
 
@@ -311,37 +332,55 @@ fn vsec4_read_only_shares_hold_under_guest_root() {
     assert_eq!(std::fs::read_to_string(ro.join("file")).unwrap(), "original");
     assert_eq!(std::fs::read_dir(&ro).unwrap().count(), 2);
     // A read-only turn: the agent can't write its worktree.
-    let wt = worktree("ro-turn");
+    let wt = main_checkout("ro-turn");
     let o = turn(K::Antigravity, &wt, policy(false, false), "echo x > README.md && echo WROTE; echo done");
     assert!(o.text.contains("done") && !o.text.contains("WROTE"), "{}", o.text);
 }
 
 /// V-sec-5: `.git` can't be changed by the agent; what guest root could do
-/// through the worktree share is put back by the Mac after the turn.
+/// through the worktree share is put back by the Mac after the turn; and a
+/// writing turn never runs on a main checkout.
 #[test]
 fn vsec5_git_is_protected() {
     if !enabled() {
         return;
     }
     let wt = worktree("git");
-    let o = turn(K::Antigravity, &wt, policy(true, false), "echo evil > .git/hooks/post-checkout && echo WROTE-HOOK; echo '[core]' >> .git/config && echo WROTE-CONFIG; echo done");
+    let main_git = wt.parent().unwrap().join("main/.git");
+    let o = turn(
+        K::Antigravity,
+        &wt,
+        policy(true, false),
+        &format!("echo x > .git && echo WROTE-POINTER; echo evil > {g}/hooks/post-checkout && echo WROTE-HOOK; echo '[core]' >> {g}/config && echo WROTE-CONFIG; git status --short >/dev/null && echo GIT-WORKS; echo done", g = main_git.display()),
+    );
     assert!(o.text.contains("done") && !o.text.contains("WROTE"), "{}", o.text);
-    assert!(!wt.join(".git/hooks/post-checkout").exists());
-    // Guest root under the same shares can unmount the read-only .git
-    // over-mount and write through the worktree share (the residual) ...
-    let g = wt.join(".git");
+    assert!(o.text.contains("GIT-WORKS"), "git works in a chat worktree: {}", o.text);
+    assert!(!main_git.join("hooks/post-checkout").exists());
+    // Guest root (no inner sandbox) under the same shares: the main git dir
+    // is read-only for it too (the Mac enforces it); the pointer file is in
+    // the worktree's share, so it can rewrite that ...
     let shares = vm::mapping::shares_for(&vm::mapping::RealFs, &plan_for(&wt)).unwrap();
-    assert!(shares.iter().any(|s| s.guest == g && s.read_only), "{shares:?}");
+    assert!(shares.iter().any(|s| s.guest == main_git && s.read_only), "{shares:?}");
     let before = vm::integrity::take(&wt, &[]);
-    let (_, out) = as_guest_root(shares, &format!("umount {g} && echo evil > {g}/hooks/post-checkout && printf '[core]\\n\\tfsmonitor = x\\n' > {g}/config && echo ROOT-WROTE", g = g.display()));
-    assert!(out.contains("ROOT-WROTE"), "expected the residual to be reachable as guest root: {out}");
-    assert!(wt.join(".git/hooks/post-checkout").exists());
-    // ... and the Mac puts it back when the turn ends (the turn's guard runs
+    let (_, out) = as_guest_root(
+        shares,
+        &format!("echo evil > {g}/hooks/post-checkout && echo ROOT-WROTE-HOOK; printf 'gitdir: ./evil\\n' > {w}/.git && echo ROOT-WROTE-POINTER", g = main_git.display(), w = wt.display()),
+    );
+    assert!(!out.contains("ROOT-WROTE-HOOK") && !main_git.join("hooks/post-checkout").exists(), "{out}");
+    assert!(out.contains("ROOT-WROTE-POINTER"), "expected the pointer to be writable as guest root: {out}");
+    // ... which the Mac puts back when the turn ends (the turn's guard runs
     // exactly this around every writable VM turn).
-    let fixed = vm::integrity::restore(&before);
-    assert_eq!(fixed.len(), 2, "{fixed:?}");
-    assert!(!wt.join(".git/hooks/post-checkout").exists());
-    assert_eq!(std::fs::read_to_string(wt.join(".git/config")).unwrap(), "[core]\n\tbare = false\n");
+    assert_eq!(vm::integrity::restore(&before).len(), 1);
+    assert!(std::fs::read_to_string(wt.join(".git")).unwrap().contains("worktrees/chat"));
+    // A writing turn on a main checkout is refused.
+    let main = main_checkout("git-main");
+    let e = exec(K::Antigravity);
+    let r = with_turn_sync(policy(true, false), || {
+        let mut spec = SpawnSpec::new(Purpose::Agent(K::Antigravity), "agy", ["-c", "true"]).cwd(Some(&main));
+        spec.writes = Some(true);
+        prepare_with(&*e, spec).map(|_| ())
+    });
+    assert!(r.unwrap_err().to_string().contains("chat worktree"));
 }
 
 fn plan_for(wt: &Path) -> executor::EnforcementPlan {
@@ -351,7 +390,7 @@ fn plan_for(wt: &Path) -> executor::EnforcementPlan {
         purpose: Purpose::Agent(K::Antigravity),
         worktree: wt.to_path_buf(),
         worktree_writable: true,
-        read_only: vec![wt.join(".git")],
+        read_only: vec![wt.join(".git"), wt.join(".vscode")],
         deny_read: vec![],
         allow_read: vec![],
         home: None,

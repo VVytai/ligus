@@ -1,0 +1,135 @@
+# The Linux sandbox's guest image for Macs (`ligus sandbox vm`, Settings →
+# Sandbox): built and signed for each release, attached to the tag's DRAFT
+# release next to the CLI binaries.
+#
+# Not triggered on its own: release.yml calls it (job `vm-image`) after the
+# CLI builds, because the image pins the release's own
+# `ligus-aarch64-unknown-linux-musl` (the guest's ligus) by hash.
+#
+# - `vmm` builds `ligus-vmm` for Apple silicon and signs it ad hoc with the
+#   com.apple.security.virtualization entitlement (not a restricted
+#   entitlement: no Developer ID or profile needed), as
+#   `ligus-vmm-aarch64-apple-darwin`. The manifest pins it, so a Mac without
+#   a bundled helper (the CLI from install.sh or Homebrew) gets it with the
+#   image, verified the same way.
+# - `image` builds the kernel, initramfs and root in the pinned builder
+#   container (vm/image/build-in-docker.sh; nothing arm64 runs), writes the
+#   manifest (ligus-vm-image-aarch64.json) and signs it with the release's
+#   image key (secret LIGUS_VM_IMAGE_SIGNING_KEY, an Ed25519 PEM whose public
+#   half is in ligus_runtime::vm::image::RELEASE_KEYS). Without the secret the
+#   image isn't attached (clients refuse an unsigned one) and the job says so;
+#   the release itself goes on.
+name: release-vm-image
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.6.0)"
+        required: true
+        type: string
+      release-id:
+        description: "Id of the draft release the caller's release job created"
+        required: true
+        type: string
+    secrets:
+      LIGUS_VM_IMAGE_SIGNING_KEY:
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  vmm:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - name: Build ligus-vmm
+        run: |
+          rustup update stable
+          rustup target add aarch64-apple-darwin
+          cargo build --locked --release -p ligus-vmm --target aarch64-apple-darwin
+      - name: Sign (ad hoc, with the virtualization entitlement) and stage
+        run: |
+          set -euo pipefail
+          install -m 0755 target/aarch64-apple-darwin/release/ligus-vmm ligus-vmm-aarch64-apple-darwin
+          codesign -f -s - -o runtime --entitlements crates/ligus-vmm/ligus-vmm.entitlements ligus-vmm-aarch64-apple-darwin
+          codesign -d --entitlements - ligus-vmm-aarch64-apple-darwin | grep -q com.apple.security.virtualization
+          shasum -a 256 ligus-vmm-aarch64-apple-darwin > ligus-vmm-aarch64-apple-darwin.sha256
+      - name: Attach to the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          RELEASE_ID: ${{ inputs.release-id }}
+        run: |
+          set -euo pipefail
+          got=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json databaseId,isDraft --jq '"\(.databaseId) \(.isDraft)"')
+          if [ "$got" != "$RELEASE_ID true" ]; then
+            echo "::error::gh resolves $TAG to release '$got' (id, draft), not the draft $RELEASE_ID"
+            exit 1
+          fi
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber ligus-vmm-aarch64-apple-darwin ligus-vmm-aarch64-apple-darwin.sha256
+
+  image:
+    needs: vmm
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - name: Fetch the release's guest ligus and ligus-vmm
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p in
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir in \
+            -p ligus-aarch64-unknown-linux-musl -p ligus-aarch64-unknown-linux-musl.sha256 \
+            -p ligus-vmm-aarch64-apple-darwin -p ligus-vmm-aarch64-apple-darwin.sha256
+          (cd in && sha256sum -c ligus-aarch64-unknown-linux-musl.sha256 && sha256sum -c ligus-vmm-aarch64-apple-darwin.sha256)
+      - name: Build ligus-vm-init (aarch64, static)
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD:/src" -w /src \
+            -e CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=aarch64-unknown-linux-musl-gcc \
+            ghcr.io/rust-cross/rust-musl-cross@sha256:02e790506c5f15a533bc05b3af8719b16a8a2314480f6f0fdc0166432035d9b4 \
+            cargo build --locked --release -p ligus-vm-init --target aarch64-unknown-linux-musl --target-dir /src/target
+          sudo chown -R "$(id -u):$(id -g)" target
+          cp target/aarch64-unknown-linux-musl/release/ligus-vm-init in/
+      - name: Build the image
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          VMM=in/ligus-vmm-aarch64-apple-darwin JOBS=4 vm/image/build-in-docker.sh out in/ligus-vm-init in/ligus-aarch64-unknown-linux-musl "${TAG#v}"
+          ls -l out out/runtime out/vmm
+      - name: Sign and attach
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          RELEASE_ID: ${{ inputs.release-id }}
+          KEY: ${{ secrets.LIGUS_VM_IMAGE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEY" ]; then
+            echo "::warning::LIGUS_VM_IMAGE_SIGNING_KEY isn't set: the Linux sandbox image is not attached to this release (clients refuse an unsigned image)."
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/image-key.pem"
+          vm/image/sign.sh out "$RUNNER_TEMP/image-key.pem"
+          rm -f "$RUNNER_TEMP/image-key.pem"
+          got=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json databaseId,isDraft --jq '"\(.databaseId) \(.isDraft)"')
+          if [ "$got" != "$RELEASE_ID true" ]; then
+            echo "::error::gh resolves $TAG to release '$got' (id, draft), not the draft $RELEASE_ID"
+            exit 1
+          fi
+          cp out/vmlinux ligus-vm-vmlinux-aarch64
+          cp out/initrd.img ligus-vm-initrd-aarch64.img
+          cp out/rootfs.erofs ligus-vm-rootfs-aarch64.erofs
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+            out/ligus-vm-image-aarch64.json out/ligus-vm-image-aarch64.json.sig \
+            ligus-vm-vmlinux-aarch64 ligus-vm-initrd-aarch64.img ligus-vm-rootfs-aarch64.erofs

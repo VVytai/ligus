@@ -109,6 +109,9 @@ pub fn add_from_file(vm_dir: &Path, name: &str, from: &Path, version: &str) -> R
     if kind_for(name).is_none() {
         return Err(format!("unknown harness CLI {name:?} (one of agy, claude, codex, copilot, pi, aider, hermes)"));
     }
+    if version.is_empty() || version.len() > 64 || !version.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')) || version.starts_with('.') {
+        return Err(format!("bad version {version:?} (letters, digits, . - _)"));
+    }
     let bytes = std::fs::read(from).map_err(|e| format!("{}: {e}", from.display()))?;
     if !is_linux_arm64_elf(&bytes) {
         return Err(format!("{} isn't a Linux arm64 (aarch64) executable", from.display()));
@@ -171,7 +174,7 @@ pub async fn install_agy(vm_dir: &Path, progress: super::image::Progress<'_>) ->
     }
     let resp = client.get(&m.url).send().await.and_then(|r| r.error_for_status()).map_err(|e| format!("agy download: {e}"))?;
     let total = resp.content_length().unwrap_or(0);
-    let mut buf: Vec<u8> = Vec::with_capacity(total as usize);
+    let mut buf: Vec<u8> = Vec::with_capacity(total.min(MAX_DOWNLOAD) as usize);
     {
         use futures_util::StreamExt;
         let mut s = resp.bytes_stream();
@@ -246,6 +249,8 @@ mod tests {
         std::fs::write(&f, b"#!/bin/sh\n").unwrap();
         assert!(add_from_file(&d, "claude", &f, "2").is_err());
         assert!(add_from_file(&d, "nope", &f, "2").is_err());
+        std::fs::write(&f, elf()).unwrap();
+        assert!(add_from_file(&d, "claude", &f, "../..").is_err(), "a version can't leave tools/");
         let _ = std::fs::remove_dir_all(&d);
     }
 }

@@ -1619,6 +1619,13 @@ impl Drop for TurnGuard {
         }
         if let Some(snap) = self.vm_integrity.take() {
             crate::vm::integrity::restore(&snap);
+            // Once more after the VM is surely gone: a killed ligus-vmm's VM
+            // stops asynchronously, and guest root could still write for a
+            // moment after the first pass.
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                crate::vm::integrity::restore(&snap);
+            });
         }
         // Dropping the scratch dir removes it (after the copy-back above).
         drop(self.tmp.take());
@@ -2076,8 +2083,8 @@ pub fn prepare_in(executor: &dyn TurnExecutor, spec: SpawnSpec<'_>, home: &Path,
     };
     let command = executor.confine(spec.program, &spec.args, &cwd, &plan, proxy.as_ref())?;
     let vm_integrity = (kind == ExecutorKind::LinuxVm && plan.worktree_writable && matches!(spec.purpose, Purpose::Agent(_))).then(|| {
-        let files: Vec<PathBuf> = plan.read_only.iter().map(|p| canonical(p)).filter(|p| !p.is_dir()).collect();
-        crate::vm::integrity::take(&canonical(&plan.worktree), &files)
+        let protected: Vec<PathBuf> = plan.read_only.iter().map(|p| canonical(p)).collect();
+        crate::vm::integrity::take(&canonical(&plan.worktree), &protected)
     });
     let (cli_home, vm_state) = match (cli_home_dir, vm_state) {
         (Some((k, h)), Some(state)) => (None, Some((k, state, h))),

@@ -14,6 +14,10 @@ use crate::frame;
 use crate::spec::GuestTurn;
 
 pub use crate::spec::PROXY_TOKEN_ENV;
+
+/// At most this many egress and MCP relays are open at once per VM.
+pub const MAX_RELAYS: usize = 32;
+static RELAYS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 /// The VM didn't start, or stopped before the program finished.
 pub const EXIT_VM_FAILED: i32 = 125;
 const NO_CODE: i32 = i32::MIN;
@@ -23,6 +27,8 @@ pub struct Session {
     guest: Mutex<Option<GuestTurn>>,
     writer: Mutex<Option<File>>,
     connected: AtomicBool,
+    /// The guest drives a terminal on this side: its output is filtered.
+    tty: bool,
     code: AtomicI32,
     finished: AtomicBool,
     ready: AtomicBool,
@@ -35,7 +41,9 @@ pub struct Session {
 
 impl Session {
     pub fn new(guest: GuestTurn, egress_socket: Option<PathBuf>, mcp_socket: Option<PathBuf>) -> Arc<Self> {
+        let tty = guest.stdin == "tty";
         Arc::new(Self {
+            tty,
             guest: Mutex::new(Some(guest)),
             writer: Mutex::new(None),
             connected: AtomicBool::new(false),
@@ -119,10 +127,15 @@ impl Session {
     }
 
     fn read_loop(&self, mut sock: File, mut stdout: File, mut stderr: File) {
+        let mut filter = self.tty.then(TerminalFilter::default);
         loop {
             match frame::read_frame(&mut sock) {
                 Ok(Some((frame::STDOUT, p))) => {
-                    let _ = stdout.write_all(&p);
+                    let out = match filter.as_mut() {
+                        Some(f) => f.feed(&p),
+                        None => p,
+                    };
+                    let _ = stdout.write_all(&out);
                     let _ = stdout.flush();
                 }
                 Ok(Some((frame::STDERR, p))) => {
@@ -175,11 +188,28 @@ impl Session {
     /// socket this session was given for that port (never one the guest
     /// names). False (refuse) when the turn has none.
     pub fn relay(target: Option<&PathBuf>, fd: OwnedFd) -> bool {
+        Self::relay_capped(target, fd, &RELAYS)
+    }
+
+    /// [`Session::relay`] counting open relays in `open`: past
+    /// [`MAX_RELAYS`] a new one is refused, so a guest can't use up this
+    /// process's threads or file descriptors (or, through them, Ligus's).
+    pub fn relay_capped(target: Option<&PathBuf>, fd: OwnedFd, open: &'static std::sync::atomic::AtomicUsize) -> bool {
         let Some(target) = target.cloned() else { return false };
-        std::thread::spawn(move || {
-            let Ok(host) = UnixStream::connect(&target) else { return };
-            splice(File::from(fd), host);
+        if open.fetch_add(1, Ordering::SeqCst) >= MAX_RELAYS {
+            open.fetch_sub(1, Ordering::SeqCst);
+            return false;
+        }
+        let spawned = std::thread::Builder::new().spawn(move || {
+            if let Ok(host) = UnixStream::connect(&target) {
+                splice(File::from(fd), host);
+            }
+            open.fetch_sub(1, Ordering::SeqCst);
         });
+        if spawned.is_err() {
+            open.fetch_sub(1, Ordering::SeqCst);
+            return false;
+        }
         true
     }
 }
@@ -203,6 +233,43 @@ pub fn acquire_slot(dir: Option<&std::path::Path>, max: u32) -> std::io::Result<
             waited = true;
         }
         std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+}
+
+/// What a guest program may send to the person's real terminal: text and
+/// the cursor and colour sequences a terminal program needs, but no OSC
+/// (title, clipboard, hyperlinks, colour queries), DCS, APC, PM or SOS
+/// strings, whose replies or side effects reach past the program.
+#[derive(Default)]
+pub struct TerminalFilter {
+    /// 0 text, 1 after ESC, 2 inside a string sequence, 3 ESC inside one.
+    state: u8,
+}
+
+impl TerminalFilter {
+    pub fn feed(&mut self, input: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(input.len());
+        for &b in input {
+            match (self.state, b) {
+                (0, 0x1b) => self.state = 1,
+                // C1 string introducers in 8-bit form.
+                (0, 0x90 | 0x9d | 0x9e | 0x9f | 0x98) => self.state = 2,
+                (0, _) => out.push(b),
+                (1, b']' | b'P' | b'_' | b'^' | b'X') => self.state = 2,
+                (1, _) => {
+                    out.push(0x1b);
+                    out.push(b);
+                    self.state = 0;
+                }
+                (2, 0x07 | 0x9c) => self.state = 0,
+                (2, 0x1b) => self.state = 3,
+                (2, _) => {}
+                (3, b'\\') => self.state = 0,
+                (3, _) => self.state = 2,
+                _ => self.state = 0,
+            }
+        }
+        out
     }
 }
 
@@ -293,6 +360,37 @@ mod tests {
         drop(a);
         assert!(t.join().unwrap(), "and get it once the first is done");
         assert!(acquire_slot(None, 2).unwrap().is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn terminal_filter_drops_string_sequences_only() {
+        let mut f = TerminalFilter::default();
+        let out = f.feed(b"a\x1b[1mb\x1b[0m\x1b]52;c;ZXZpbA==\x07c\x1b]0;title\x1b\\d\x1bP+q\x1b\\e");
+        assert_eq!(out, b"a\x1b[1mb\x1b[0mcde".to_vec());
+        // Split across frames.
+        let mut f = TerminalFilter::default();
+        let mut out = f.feed(b"x\x1b]8;;https://evil");
+        out.extend(f.feed(b"\x07y"));
+        assert_eq!(out, b"xy".to_vec());
+    }
+
+    #[test]
+    fn relays_are_capped() {
+        static OPEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!("ligus-vmm-cap-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let sock = dir.join("s");
+        let _l = UnixListener::bind(&sock).unwrap();
+        let mut keep = vec![];
+        let accepted = (0..200)
+            .filter(|_| {
+                let (fd, g) = pair();
+                keep.push(g);
+                Session::relay_capped(Some(&sock), fd, &OPEN)
+            })
+            .count();
+        assert!(accepted <= MAX_RELAYS, "accepted {accepted}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

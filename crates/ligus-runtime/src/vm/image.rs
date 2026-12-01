@@ -1,16 +1,18 @@
 //! The Linux sandbox's guest image: a signed, hash-pinned manifest per
 //! Ligus release, downloaded on opt-in (never bundled in the app).
 //!
-//! The manifest (`ligus-vm-image-aarch64.json`) names exactly four files
+//! The manifest (`ligus-vm-image-aarch64.json`) names exactly five files
 //! with their SHA-256 and size: the kernel (`vmlinux`), the initramfs
 //! (`initrd.img`, whose `/init` is `ligus-vm-init`), the read-only root
-//! (`rootfs.erofs`) and the guest's `ligus` (`runtime/ligus`, the release's
-//! `aarch64-unknown-linux-musl` build). It is signed with Ed25519 by the
+//! (`rootfs.erofs`), the guest's `ligus` (`runtime/ligus`, the release's
+//! `aarch64-unknown-linux-musl` build) and the Mac helper
+//! (`vmm/ligus-vmm`, signed ad hoc with the virtualization entitlement), for
+//! a Ligus that doesn't carry one next to it. It is signed with Ed25519 by the
 //! release key ([`RELEASE_KEYS`]); the detached signature is the base64 of
 //! the 64 bytes, in `<manifest>.sig`. A manifest is accepted only when:
 //! the signature verifies under a trusted key; its schema and arch match;
 //! its `ligusVersion` is this build's (no rollback to an older image); it
-//! names exactly those four files, each with a 64-hex SHA-256 and a size
+//! names exactly those five files, each with a 64-hex SHA-256 and a size
 //! under [`MAX_FILE_BYTES`]. Each file is hashed while it is copied or
 //! downloaded into a staging dir and the install is swapped in only when
 //! every file matches. A tampered or partial image is refused before boot.
@@ -31,7 +33,8 @@ pub const KERNEL: &str = "vmlinux";
 pub const INITRD: &str = "initrd.img";
 pub const ROOTFS: &str = "rootfs.erofs";
 pub const RUNTIME: &str = "runtime/ligus";
-pub const FILES: [&str; 4] = [KERNEL, INITRD, ROOTFS, RUNTIME];
+pub const VMM: &str = "vmm/ligus-vmm";
+pub const FILES: [&str; 5] = [KERNEL, INITRD, ROOTFS, RUNTIME, VMM];
 pub const MAX_FILE_BYTES: u64 = 1 << 30;
 const INSTALLED: &str = "installed.json";
 
@@ -248,7 +251,15 @@ fn commit(staging: &Path, image_dir: &Path, manifest_bytes: &[u8], sig: &str, m:
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(staging.join(RUNTIME), std::fs::Permissions::from_mode(0o755)).map_err(io)?;
+        for exe in [RUNTIME, VMM] {
+            std::fs::set_permissions(staging.join(exe), std::fs::Permissions::from_mode(0o755)).map_err(io)?;
+        }
+        // A helper this process downloaded runs from here: never as a
+        // quarantined download (its hash is what makes it trusted).
+        #[cfg(target_os = "macos")]
+        if let Ok(p) = std::ffi::CString::new(staging.join(VMM).as_os_str().as_encoded_bytes()) {
+            unsafe { libc::removexattr(p.as_ptr(), c"com.apple.quarantine".as_ptr(), 0) };
+        }
         for f in [KERNEL, INITRD, ROOTFS] {
             std::fs::set_permissions(staging.join(f), std::fs::Permissions::from_mode(0o644)).map_err(io)?;
         }
@@ -274,7 +285,7 @@ fn staging_for(image_dir: &Path) -> Result<PathBuf, String> {
 }
 
 /// Install from a local dir holding the manifest, its signature and the
-/// four files (an image built by hand, or downloaded by other means).
+/// five files (an image built by hand, or downloaded by other means).
 pub fn install_from_dir(src: &Path, image_dir: &Path) -> Result<Manifest, String> {
     let mbytes = std::fs::read(src.join(MANIFEST_NAME)).map_err(|e| format!("{}: {e}", src.join(MANIFEST_NAME).display()))?;
     let sig = std::fs::read_to_string(src.join(format!("{MANIFEST_NAME}{SIG_SUFFIX}"))).map_err(|e| format!("the manifest's signature: {e}"))?;
@@ -310,11 +321,22 @@ pub async fn download(base_url: &str, image_dir: &Path, progress: Progress<'_>) 
             Ok(r)
         }
     };
-    let mbytes = get(format!("{base_url}{MANIFEST_NAME}")).await?.bytes().await.map_err(|e| e.to_string())?.to_vec();
-    if mbytes.len() > 1 << 20 {
-        return Err("the image manifest is too large".into());
+    // Small files, read with a cap (never a body a server says is huge).
+    async fn small(r: reqwest::Response, cap: usize) -> Result<Vec<u8>, String> {
+        use futures_util::StreamExt;
+        let mut out = Vec::new();
+        let mut s = r.bytes_stream();
+        while let Some(c) = s.next().await {
+            let c = c.map_err(|e| e.to_string())?;
+            if out.len() + c.len() > cap {
+                return Err("the image manifest is too large".into());
+            }
+            out.extend_from_slice(&c);
+        }
+        Ok(out)
     }
-    let sig = get(format!("{base_url}{MANIFEST_NAME}{SIG_SUFFIX}")).await?.text().await.map_err(|e| e.to_string())?;
+    let mbytes = small(get(format!("{base_url}{MANIFEST_NAME}")).await?, 1 << 20).await?;
+    let sig = String::from_utf8(small(get(format!("{base_url}{MANIFEST_NAME}{SIG_SUFFIX}")).await?, 4096).await?).map_err(|_| "the image signature isn't text".to_string())?;
     let m = verify_manifest(&mbytes, &sig, &trusted_keys(), expected_version(&mbytes, &sig))?;
     let total: u64 = m.files.iter().map(|f| f.size).sum();
     let staging = staging_for(image_dir)?;
@@ -380,6 +402,10 @@ impl Installed {
     pub fn runtime_dir(&self) -> PathBuf {
         self.dir.join("runtime")
     }
+    /// The image's own `ligus-vmm`.
+    pub fn vmm(&self) -> PathBuf {
+        self.dir.join(VMM)
+    }
     /// The short form of the manifest hash, for `status`.
     pub fn id(&self) -> String {
         std::fs::read(self.dir.join(MANIFEST_NAME)).map(|b| to_hex(&Sha256::digest(&b))[..12].to_string()).unwrap_or_default()
@@ -432,6 +458,7 @@ pub(crate) mod tests {
     /// A signed test image in `dir` (tiny files).
     pub(crate) fn make_image(dir: &Path, version: &str, sk: &SigningKey) -> Manifest {
         std::fs::create_dir_all(dir.join("runtime")).unwrap();
+        std::fs::create_dir_all(dir.join("vmm")).unwrap();
         let mut files = Vec::new();
         for name in FILES {
             let body = format!("contents of {name}");
