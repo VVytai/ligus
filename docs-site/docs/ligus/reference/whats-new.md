@@ -4,23 +4,6 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
-## 0.6.0
-
-### Added
-
-- **The fix for Ubuntu's AppArmor user-namespace restriction, printed for
-  your host.** On Ubuntu 23.10+ and 24.04, AppArmor keeps bubblewrap from
-  creating namespaces and Ligus falls back to its Landlock tier. Ligus now
-  says when that is the cause, and `ligus doctor --sandbox` (check
-  `sandbox.apparmor`, also in `--json`) and **Settings → Set up → Sandbox**
-  show the fix: an AppArmor profile for the bwrap binary alone that grants
-  user namespaces, and the `sudo apparmor_parser -r` that loads it (or only
-  the load, when a bwrap profile is there but not loaded). Restart Ligus
-  after applying it. The bubblewrap tier gives each turn its own network
-  namespace, so **May run local servers** works there. Ligus only reads
-  the sysctl and `/etc/apparmor.d`; it never changes AppArmor or runs
-  `sudo`. See [AppArmor profile](../../operate/ops/linux-sandbox.md#apparmor-profile).
-
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one
