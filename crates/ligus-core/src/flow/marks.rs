@@ -30,7 +30,6 @@ impl MarkKind {
         }
     }
 
-    /// Default lifetime: claims 4 h, locks 1 h, review markers until cleared.
     /// The kind as people read it: "Working on", "Don't touch", "Please
     /// review" (`as_str` is what agents read, next to the directive kinds).
     pub fn label(self) -> &'static str {
@@ -41,6 +40,7 @@ impl MarkKind {
         }
     }
 
+    /// Default lifetime: claims 4 h, locks 1 h, review markers until cleared.
     pub fn default_ttl_ms(self) -> Option<i64> {
         match self {
             MarkKind::Claim => Some(4 * 3_600_000),
