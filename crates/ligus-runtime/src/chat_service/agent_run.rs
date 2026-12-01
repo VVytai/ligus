@@ -399,15 +399,10 @@ mod tests {
         let (mut svc, ws, chat) = svc4();
         let presence = crate::HostPresence::new();
         let now_ms = ligus_core::Timestamp::now().inner().unix_timestamp() as u64 * 1000;
+        // Hosts known only by their signed beats (no record needed to judge).
         let mut ids = Vec::new();
-        for (label, os, tier) in [("mac-1", "macos", "seatbelt"), ("ll-1", "linux", "landlock"), ("bw-1", "linux", "bwrap"), ("old-1", "", "")] {
+        for (os, tier) in [("macos", "seatbelt"), ("linux", "landlock"), ("linux", "bwrap"), ("", "")] {
             let id = Uuid::new_v4().to_string();
-            let mut h = ligus_core::WorkspaceHost::new(id.clone(), ligus_core::HostKind::Worker, label);
-            h.offers = Some(vec![
-                ligus_core::HostOffer { name: "antigravity".into(), kind: ligus_core::OfferKind::Cli, harness: "antigravity".into(), wire: String::new() },
-                ligus_core::HostOffer { name: "codex".into(), kind: ligus_core::OfferKind::Cli, harness: "codex".into(), wire: String::new() },
-            ]);
-            svc.register_host(ws, h).unwrap();
             if !os.is_empty() {
                 presence.record_status(&id, now_ms, ligus_core::HostStatus { build: "0.6.0".into(), os: os.into(), sandbox: tier.into(), ..Default::default() });
             }
@@ -417,22 +412,24 @@ mod tests {
         let a = full_agent(&svc, "antigravity", "");
         let id = a.id;
         svc.add_agent(chat, ws, a).unwrap();
-        assert_eq!(svc.agent_harness(ws, &agent_in(&svc, ws, id)), Some(ModelProviderKind::Antigravity));
+        let agent = agent_in(&svc, ws, id);
+        assert_eq!(svc.agent_harness(ws, &agent), Some(ModelProviderKind::Antigravity));
         let err = svc.set_agent_host(ws, id, &ids[0]).unwrap_err().to_string();
-        assert!(err.contains("mac-1 can't run @scout") && err.contains("macOS") && err.contains("bubblewrap"), "{err}");
+        assert!(err.contains("can't run @scout") && err.contains("macOS") && err.contains("bubblewrap"), "{err}");
         let err = svc.set_agent_host(ws, id, &ids[1]).unwrap_err().to_string();
-        assert!(err.contains("ll-1 can't run @scout") && err.contains("Landlock") && err.contains("AppArmor"), "{err}");
-        svc.set_agent_host(ws, id, &ids[2]).unwrap();
-        assert!(svc.placement_fit(ws, &agent_in(&svc, ws, id)).is_ok());
-        svc.set_agent_host(ws, id, &ids[3]).unwrap();
-        assert!(matches!(svc.placement_fit(ws, &agent_in(&svc, ws, id)), HostFit::Warn { .. }), "not reported: a warning, not a refusal");
-        // Another harness goes anywhere.
+        assert!(err.contains("can't run @scout") && err.contains("Landlock") && err.contains("AppArmor"), "{err}");
+        let at = |h: &str| {
+            let mut a = agent.clone();
+            a.host_id = h.to_string();
+            svc.placement_fit(ws, &a)
+        };
+        assert!(at(&ids[2]).is_ok(), "Linux with bubblewrap runs it");
+        assert!(matches!(at(&ids[3]), HostFit::Warn { .. }), "not reported: a warning, not a refusal");
+        assert!(at("").is_ok(), "its owner's devices aren't judged here");
+        // Another harness is never judged by its host's OS.
         let mut b = full_agent(&svc, "codex", "");
-        b.name = "coder".into();
-        let bid = b.id;
-        svc.add_agent(chat, ws, b).unwrap();
-        svc.set_agent_host(ws, bid, &ids[0]).unwrap();
-        svc.set_agent_host(ws, bid, &ids[1]).unwrap();
+        b.host_id = ids[0].clone();
+        assert!(svc.placement_fit(ws, &b).is_ok());
         // This device is judged by its own OS and sandbox.
         let here = svc.device_id().to_string();
         let (os, tier) = crate::host_offers::platform();

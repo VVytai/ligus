@@ -252,7 +252,8 @@ pub(crate) fn unknown_inputs(ctx: &mut Ctx, fields: &[Field], inputs: &Inputs, s
                 }
                 Some(o) if o.disabled => {
                     let why = o.hint.clone().unwrap_or_else(|| "not available".into());
-                    return ctx.fail(&format!("input.{}", f.id), f.label, format!("{}: {why}", o.label), "pick another", exit::USAGE);
+                    let fix = o.fix.clone().unwrap_or_else(|| "pick another".into());
+                    return ctx.fail(&format!("input.{}", f.id), f.label, format!("{}: {why}", o.label), fix, exit::USAGE);
                 }
                 _ => {}
             }

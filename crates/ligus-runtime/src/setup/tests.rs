@@ -501,7 +501,7 @@ fn agy_is_refused_on_this_mac_and_on_hosts_that_cant_run_it() {
         assert_eq!(o.exit, exit::USAGE, "{place}: {:?}", ids(&o));
         let c = o.report.checks.iter().find(|c| c.id == "agent.input.runs-on").unwrap();
         assert!(c.detail.contains(why), "{place}: {}", c.detail);
-        assert!(c.fix.as_deref().is_some_and(|x| x.contains("bw-1") || x.contains("bubblewrap")), "{place}: {:?}", c.fix);
+        assert!(c.fix.as_deref().is_some_and(|x| x.contains("bubblewrap") && x.contains("another harness")), "{place}: {:?}", c.fix);
         assert!(!f.writes.iter().any(|w| w.starts_with("add_agent")), "{place}: nothing written: {:?}", f.writes);
     }
     let mut f = agy_on_this_mac();

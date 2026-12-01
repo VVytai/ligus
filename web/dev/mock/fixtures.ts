@@ -233,6 +233,20 @@ export const agents = [
   { id: "ag-ligus", name: "ligus", runtimeId: "rt-ollama", role: "Default assistant", ownerActorId: "a-zaz", hostId: "", avatarUrl: null, avatarColorHex: null, ...access({ access: "everyone", canManageAccess: true, usdCentsPerDay: 500 }) },
 ];
 
+/// ?agy=1: an agy agent placed on a Mac before setup checked where agy runs.
+export const agyOnAMac = {
+  id: "ag-gem",
+  name: "gem",
+  runtimeId: "antigravity",
+  role: "Drafts with Gemini",
+  ownerActorId: "a-zaz",
+  hostId: "h-mac-mini",
+  avatarUrl: null,
+  avatarColorHex: "#7a5bd0",
+  ...access({ canManageAccess: true }),
+  placementNote: "agy can't run on macOS: the Mac's sandbox can't keep agy's helper server private to the turn. Place it on a Linux host with bubblewrap, or pick another harness.",
+};
+
 export const agentUsage = (agentId: string) => ({
   agentId,
   day: "2026-11-20",
