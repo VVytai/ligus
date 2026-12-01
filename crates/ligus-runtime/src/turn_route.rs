@@ -173,6 +173,7 @@ pub struct Names<'a> {
 pub fn reason_code(route: &TurnRoute) -> &'static str {
     match route {
         TurnRoute::Queued { .. } => "waiting",
+        TurnRoute::NotPickedUp { .. } => "notPickedUp",
         TurnRoute::Unrunnable(Why::HostGone { reason, .. }) => reason.code(),
         TurnRoute::Unrunnable(w) => w.code(),
         TurnRoute::RunsHere | TurnRoute::RunsOn { .. } => "",
@@ -193,6 +194,7 @@ pub fn line(route: &TurnRoute, n: &Names<'_>) -> String {
             }
             None => format!("{who} answers from {owners_devices}. It will answer when one of them is online."),
         },
+        TurnRoute::NotPickedUp { host, .. } => format!("{who} runs on {}, which is online but hasn't picked this up yet.", (n.host)(host)),
         TurnRoute::Unrunnable(why) => match why {
             Why::HostGone { host, reason } => {
                 let host = (n.host)(host);
@@ -262,8 +264,24 @@ pub fn pending_route(
         return None;
     }
     let at = trigger.appended_at();
-    let route = route(agent.as_ref(), &here(agent.as_ref()), hosts, at, now);
+    let claimed = |key| session.turn_claims.contains_key(&key);
+    let taken = claimed(trigger.id) || agent.as_ref().is_some_and(|a| claimed(ligus_core::turn_claim_key(trigger.id, Some(a.id))));
+    let route = not_picked_up(route(agent.as_ref(), &here(agent.as_ref()), hosts, at, now), taken, at, now);
     row_due(&route, at, now).then_some(PendingRoute { agent, route })
+}
+
+/// A turn whose host is online but that nobody has claimed past the claim
+/// timeout ([`OWNER_GRACE_SECS`]): the host may be on a build that doesn't
+/// take it, or stuck. It reads [`TurnRoute::NotPickedUp`] instead of
+/// "runs on" so the sender sees a line (and "Run here this time"), never
+/// silence. A live host claims well within the timeout.
+fn not_picked_up(route: TurnRoute, taken: bool, at: Timestamp, now: Timestamp) -> TurnRoute {
+    match route {
+        TurnRoute::RunsOn { host } if !taken && now.inner().unix_timestamp() - at.inner().unix_timestamp() >= OWNER_GRACE_SECS => {
+            TurnRoute::NotPickedUp { host, since: at }
+        }
+        other => other,
+    }
 }
 
 /// Whether "Run here this time" may run the turn of `agent` on this device
@@ -302,7 +320,9 @@ pub fn run_here_allowed(
 pub fn route_dto(route: &TurnRoute, names: &Names<'_>, run_here: bool, use_claude_code: bool) -> Option<ligus_proto::TurnRouteDto> {
     let state = route.state()?;
     let since = match route {
-        TurnRoute::Queued { since, .. } => Some(since.inner().format(&time::format_description::well_known::Rfc3339).unwrap_or_default()),
+        TurnRoute::Queued { since, .. } | TurnRoute::NotPickedUp { since, .. } => {
+            Some(since.inner().format(&time::format_description::well_known::Rfc3339).unwrap_or_default())
+        }
         _ => None,
     };
     Some(ligus_proto::TurnRouteDto {

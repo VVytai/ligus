@@ -288,7 +288,9 @@ pub fn gather(svc: &ChatService, ws: Uuid, viewer: &Viewer, live: &Live<'_>) -> 
             let label = if host_id == viewer.device.to_string() && !live.this_device_word.is_empty() { live.this_device_word.clone() } else { route_facts.label(&host_id) };
             let here = crate::turn_route::Here { eligible: host_id == viewer.device.to_string(), resolves: Ok(()) };
             match crate::turn_route::route(Some(a), &here, &view, live.now, live.now) {
-                ligus_core::outcome::TurnRoute::RunsHere | ligus_core::outcome::TurnRoute::RunsOn { .. } => (label, true, String::new()),
+                ligus_core::outcome::TurnRoute::RunsHere
+                | ligus_core::outcome::TurnRoute::RunsOn { .. }
+                | ligus_core::outcome::TurnRoute::NotPickedUp { .. } => (label, true, String::new()),
                 ligus_core::outcome::TurnRoute::Queued { .. } => (label, false, "offline".into()),
                 ligus_core::outcome::TurnRoute::Unrunnable(why) => (label, false, why_words(&why)),
             }
