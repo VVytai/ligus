@@ -3071,7 +3071,7 @@ export const setupFlows = () => invoke<SetupFlowDef[]>("setup_flows");
 export const setupStatus = () => invoke<SetupStatus[]>("setup_status");
 
 // ── Set up Ligus: the checklist every surface shows (`ligus.setup.v1`) ──────
-export type SetupRowId = "you" | "passkey" | "device" | "devices" | "phone" | "box" | "agents" | "workspace" | "cleanup";
+export type SetupRowId = "you" | "passkey" | "device" | "sandbox" | "devices" | "phone" | "box" | "agents" | "workspace" | "cleanup";
 /// done ✓, notSetUp ○ (grey: never chosen), attention • (amber). Never red.
 export type SetupRowState = "done" | "notSetUp" | "attention";
 export interface SetupRowAction {
@@ -3084,6 +3084,8 @@ export interface SetupRow {
   state: SetupRowState;
   detail: string;
   action?: SetupRowAction;
+  /// The fix the action shows, steps included (the sandbox row).
+  fix?: string;
 }
 export type LeftoverKind =
   | "memberLeft"

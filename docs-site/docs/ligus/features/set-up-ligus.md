@@ -28,6 +28,7 @@ what's left over, and nothing is removed until you confirm it.
 | **You** | your profile name, and whether it has a picture | **Set your name** when you never set one |
 | **Passkey** | how many passkeys you hold and whether you saved a recovery key | **Add a passkey**, or **Save a recovery key** when you have passkeys but no recovery key |
 | **This device** | the name every member sees for this device | **Name it** when it has none |
+| **Sandbox** | desktop on Linux only, and only when AppArmor keeps bubblewrap out: the sandbox tier in use, and that local servers stay off | **Show fix**: the [AppArmor profile for bwrap](../../operate/ops/linux-sandbox.md#apparmor-profile) to paste in a terminal, with Copy (Ligus never runs it) |
 | **My devices** | your other computers, terminals and boxes; a dot when one was approved and never used, or has been idle for 30 days | **Add a computer** when this is your only device, **Review** otherwise |
 | **Phone** | your phones, and push when the surface can tell (the phone and its box can; the desktop can't) | **Add a phone**; **Turn on push** on the phone when it's off |
 | **Box** | the workspace's always-on boxes and workers, their release, a newer one when there is one, and offline | **Add a box** (optional), **How to upgrade** when a newer release is out: run `ligus-local upgrade` on the box. Nothing upgrades a box on its own |

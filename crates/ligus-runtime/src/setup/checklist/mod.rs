@@ -83,6 +83,41 @@ pub struct Facts {
     pub leftovers: Vec<Leftover>,
     /// Leftover keys ([`Leftover::key`]) this device removed from view.
     pub hidden: Vec<String>,
+    /// This device's agent sandbox, when it has a fix to offer (the
+    /// surface fills it for its own device; a box answering for a phone
+    /// doesn't).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<SandboxItem>,
+}
+
+/// This device's agent sandbox, when a stronger tier is one fix away.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SandboxItem {
+    /// The tier in use (`landlock`, `unconfined`).
+    pub tier: String,
+    /// What's wrong, in a few words.
+    pub detail: String,
+    /// The fix as people read it, steps included.
+    pub fix: String,
+}
+
+impl SandboxItem {
+    /// The item for a sandbox status: only when AppArmor keeps bubblewrap
+    /// out (the one sandbox problem with a fix to paste).
+    pub fn from_status(s: &crate::executor::SandboxStatus) -> Option<Self> {
+        let fix = s.apparmor_fix.as_ref()?;
+        Some(SandboxItem {
+            tier: s.tier().to_string(),
+            detail: format!("{} tier · AppArmor blocks bubblewrap, so local servers stay off", s.tier()),
+            fix: fix.render(),
+        })
+    }
+
+    /// This device's, as the executor probed it.
+    pub fn here() -> Option<Self> {
+        Self::from_status(&crate::executor::sandbox_status())
+    }
 }
 
 /// One of your devices.
@@ -231,6 +266,8 @@ pub enum RowId {
     You,
     Passkey,
     Device,
+    /// This device's agent sandbox: only shown when it has a fix to offer.
+    Sandbox,
     Devices,
     Phone,
     Box,
@@ -257,9 +294,9 @@ pub enum RowState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Action {
-    /// `profile`, `passkey`, `recovery`, `deviceName`, `addComputer`,
-    /// `devices`, `addPhone`, `push`, `addBox`, `upgradeBox`, `addAgent`,
-    /// `agents`, `upgradeRules`, `cleanup`.
+    /// `profile`, `passkey`, `recovery`, `deviceName`, `sandboxFix`,
+    /// `addComputer`, `devices`, `addPhone`, `push`, `addBox`, `upgradeBox`,
+    /// `addAgent`, `agents`, `upgradeRules`, `cleanup`.
     pub id: String,
     pub label: String,
 }
@@ -278,6 +315,9 @@ pub struct Row {
     pub detail: String,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub action: Option<Action>,
+    /// The fix the action shows, steps included (the sandbox row).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub fix: Option<String>,
 }
 
 /// What a Clean up item's one action does.
@@ -365,16 +405,16 @@ pub fn checklist(facts: &Facts) -> Checklist {
     // You: a name (and a picture).
     let name = facts.name.trim();
     rows.push(if name.is_empty() {
-        Row { id: RowId::You, title: "You".into(), state: RowState::NotSetUp, detail: not_set_up.clone(), action: action("profile", "Set your name") }
+        Row { id: RowId::You, title: "You".into(), state: RowState::NotSetUp, detail: not_set_up.clone(), action: action("profile", "Set your name"), fix: None }
     } else {
         let detail = if facts.picture { format!("{name} · picture") } else { name.to_string() };
-        Row { id: RowId::You, title: "You".into(), state: RowState::Done, detail, action: None }
+        Row { id: RowId::You, title: "You".into(), state: RowState::Done, detail, action: None, fix: None }
     });
 
     // Passkey and recovery key.
     rows.push(match (facts.passkeys, facts.recovery_key) {
         (0, false) => {
-            Row { id: RowId::Passkey, title: "Passkey".into(), state: RowState::NotSetUp, detail: not_set_up.clone(), action: action("passkey", "Add a passkey") }
+            Row { id: RowId::Passkey, title: "Passkey".into(), state: RowState::NotSetUp, detail: not_set_up.clone(), action: action("passkey", "Add a passkey"), fix: None }
         }
         (0, true) => Row {
             id: RowId::Passkey,
@@ -382,6 +422,7 @@ pub fn checklist(facts: &Facts) -> Checklist {
             state: RowState::Attention,
             detail: "recovery key only".into(),
             action: action("passkey", "Add a passkey"),
+            fix: None,
         },
         (n, false) => Row {
             id: RowId::Passkey,
@@ -389,6 +430,7 @@ pub fn checklist(facts: &Facts) -> Checklist {
             state: RowState::Attention,
             detail: format!("{} · no recovery key", plural(n as usize, "passkey", "passkeys")),
             action: action("recovery", "Save a recovery key"),
+            fix: None,
         },
         (n, true) => Row {
             id: RowId::Passkey,
@@ -396,21 +438,34 @@ pub fn checklist(facts: &Facts) -> Checklist {
             state: RowState::Done,
             detail: format!("{} · recovery key", plural(n as usize, "passkey", "passkeys")),
             action: None,
+            fix: None,
         },
     });
 
     // This device's name.
     let here = facts.this_device.trim();
     rows.push(if here.is_empty() {
-        Row { id: RowId::Device, title: "This device".into(), state: RowState::NotSetUp, detail: "Not named".into(), action: action("deviceName", "Name it") }
+        Row { id: RowId::Device, title: "This device".into(), state: RowState::NotSetUp, detail: "Not named".into(), action: action("deviceName", "Name it"), fix: None }
     } else {
-        Row { id: RowId::Device, title: "This device".into(), state: RowState::Done, detail: here.to_string(), action: None }
+        Row { id: RowId::Device, title: "This device".into(), state: RowState::Done, detail: here.to_string(), action: None, fix: None }
     });
+
+    // This device's sandbox, only when a fix would give it a stronger tier.
+    if let Some(sb) = &facts.sandbox {
+        rows.push(Row {
+            id: RowId::Sandbox,
+            title: "Sandbox".into(),
+            state: RowState::Attention,
+            detail: sb.detail.clone(),
+            action: action("sandboxFix", "Show fix"),
+            fix: Some(sb.fix.clone()),
+        });
+    }
 
     // Your other devices (revoked ones are Clean up's).
     let live: Vec<&DeviceItem> = facts.devices.iter().filter(|d| d.state != "revoked").collect();
     rows.push(if live.is_empty() {
-        Row { id: RowId::Devices, title: "My devices".into(), state: RowState::NotSetUp, detail: not_set_up.clone(), action: action("addComputer", "Add a computer") }
+        Row { id: RowId::Devices, title: "My devices".into(), state: RowState::NotSetUp, detail: not_set_up.clone(), action: action("addComputer", "Add a computer"), fix: None }
     } else {
         let mut names = vec![this_word.clone()];
         names.extend(live.iter().map(|d| d.label.clone()));
@@ -425,7 +480,7 @@ pub fn checklist(facts: &Facts) -> Checklist {
         }
         let list = short_list(&names, 3);
         if notes.is_empty() {
-            Row { id: RowId::Devices, title: "My devices".into(), state: RowState::Done, detail: list, action: None }
+            Row { id: RowId::Devices, title: "My devices".into(), state: RowState::Done, detail: list, action: None, fix: None }
         } else {
             Row {
                 id: RowId::Devices,
@@ -433,6 +488,7 @@ pub fn checklist(facts: &Facts) -> Checklist {
                 state: RowState::Attention,
                 detail: format!("{list} · {}", notes.join(" · ")),
                 action: action("devices", "Review"),
+                fix: None,
             }
         }
     });
@@ -440,18 +496,18 @@ pub fn checklist(facts: &Facts) -> Checklist {
     // Phone and push.
     let phones: Vec<&PhoneItem> = facts.phones.iter().filter(|p| p.state != "revoked").collect();
     rows.push(if phones.is_empty() {
-        Row { id: RowId::Phone, title: "Phone".into(), state: RowState::NotSetUp, detail: not_set_up.clone(), action: action("addPhone", "Add a phone") }
+        Row { id: RowId::Phone, title: "Phone".into(), state: RowState::NotSetUp, detail: not_set_up.clone(), action: action("addPhone", "Add a phone"), fix: None }
     } else {
         let names: Vec<String> = phones.iter().map(|p| p.label.clone()).collect();
         let list = short_list(&names, 2);
         let push_off = phones.iter().any(|p| p.push == Some(false));
         let push_on = phones.iter().any(|p| p.push == Some(true));
         if push_off && !push_on {
-            Row { id: RowId::Phone, title: "Phone".into(), state: RowState::Attention, detail: format!("{list} · push off"), action: action("push", "Turn on push") }
+            Row { id: RowId::Phone, title: "Phone".into(), state: RowState::Attention, detail: format!("{list} · push off"), action: action("push", "Turn on push"), fix: None }
         } else if push_on {
-            Row { id: RowId::Phone, title: "Phone".into(), state: RowState::Done, detail: format!("{list} · push on"), action: None }
+            Row { id: RowId::Phone, title: "Phone".into(), state: RowState::Done, detail: format!("{list} · push on"), action: None, fix: None }
         } else {
-            Row { id: RowId::Phone, title: "Phone".into(), state: RowState::Done, detail: list, action: None }
+            Row { id: RowId::Phone, title: "Phone".into(), state: RowState::Done, detail: list, action: None, fix: None }
         }
     });
 
@@ -463,6 +519,7 @@ pub fn checklist(facts: &Facts) -> Checklist {
             state: RowState::NotSetUp,
             detail: "Not set up (optional)".into(),
             action: action("addBox", "Add a box"),
+            fix: None,
         },
         boxes => {
             let shown: Vec<String> = boxes
@@ -483,18 +540,18 @@ pub fn checklist(facts: &Facts) -> Checklist {
                 .collect();
             let detail = short_list(&shown, 2);
             if boxes.iter().any(|b| !b.upgrade_to.is_empty()) {
-                Row { id: RowId::Box, title: "Box".into(), state: RowState::Done, detail, action: action("upgradeBox", "How to upgrade") }
+                Row { id: RowId::Box, title: "Box".into(), state: RowState::Done, detail, action: action("upgradeBox", "How to upgrade"), fix: None }
             } else if boxes.iter().all(|b| !b.online) {
-                Row { id: RowId::Box, title: "Box".into(), state: RowState::Attention, detail, action: None }
+                Row { id: RowId::Box, title: "Box".into(), state: RowState::Attention, detail, action: None, fix: None }
             } else {
-                Row { id: RowId::Box, title: "Box".into(), state: RowState::Done, detail, action: None }
+                Row { id: RowId::Box, title: "Box".into(), state: RowState::Done, detail, action: None, fix: None }
             }
         }
     });
 
     // An agent that answers, and where.
     rows.push(if facts.agents.is_empty() {
-        Row { id: RowId::Agents, title: "Agents".into(), state: RowState::NotSetUp, detail: not_set_up.clone(), action: action("addAgent", "Add an agent") }
+        Row { id: RowId::Agents, title: "Agents".into(), state: RowState::NotSetUp, detail: not_set_up.clone(), action: action("addAgent", "Add an agent"), fix: None }
     } else {
         let shown: Vec<String> = facts
             .agents
@@ -509,9 +566,9 @@ pub fn checklist(facts: &Facts) -> Checklist {
             .collect();
         let detail = short_list(&shown, 2).replace(", ", " · ");
         if facts.agents.iter().any(|a| a.answers) {
-            Row { id: RowId::Agents, title: "Agents".into(), state: RowState::Done, detail, action: None }
+            Row { id: RowId::Agents, title: "Agents".into(), state: RowState::Done, detail, action: None, fix: None }
         } else {
-            Row { id: RowId::Agents, title: "Agents".into(), state: RowState::Attention, detail, action: action("agents", "Review") }
+            Row { id: RowId::Agents, title: "Agents".into(), state: RowState::Attention, detail, action: action("agents", "Review"), fix: None }
         }
     });
 
@@ -525,15 +582,16 @@ pub fn checklist(facts: &Facts) -> Checklist {
             state: RowState::Done,
             detail: format!("{ws} · rules {} · Upgrade available", facts.rules),
             action: action("upgradeRules", "Upgrade"),
+            fix: None,
         }
     } else {
-        Row { id: RowId::Workspace, title: "Workspace".into(), state: RowState::Done, detail: format!("{ws} · rules {}", facts.rules), action: None }
+        Row { id: RowId::Workspace, title: "Workspace".into(), state: RowState::Done, detail: format!("{ws} · rules {}", facts.rules), action: None, fix: None }
     });
 
     // Clean up.
     let cleanup = cleanup_items(facts);
     rows.push(if cleanup.is_empty() {
-        Row { id: RowId::Cleanup, title: "Clean up".into(), state: RowState::Done, detail: "Nothing to clean up".into(), action: None }
+        Row { id: RowId::Cleanup, title: "Clean up".into(), state: RowState::Done, detail: "Nothing to clean up".into(), action: None, fix: None }
     } else {
         let mut counts: Vec<(LeftoverKind, usize)> = Vec::new();
         for i in &cleanup {
@@ -550,7 +608,7 @@ pub fn checklist(facts: &Facts) -> Checklist {
         } else {
             words.join(" · ")
         };
-        Row { id: RowId::Cleanup, title: "Clean up".into(), state: RowState::Attention, detail, action: action("cleanup", "Clean up") }
+        Row { id: RowId::Cleanup, title: "Clean up".into(), state: RowState::Attention, detail, action: action("cleanup", "Clean up"), fix: None }
     });
 
     Checklist { schema: SCHEMA.into(), rows, cleanup }
