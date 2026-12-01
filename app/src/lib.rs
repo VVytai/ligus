@@ -17427,6 +17427,7 @@ pub fn run() {
             repos_ui::accept_repo_alias,
             repos_ui::bind_repo_checkout,
             repos_ui::unbind_repo_checkout,
+            repos_ui::sync_fork_checkout,
             repos_ui::rescan_repos,
             repos_ui::set_repo_coverage_reporting,
             repos_ui::chat_workspace_repo,

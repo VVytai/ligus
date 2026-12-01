@@ -1513,6 +1513,7 @@ pub async fn start(cfg: Config, mut opts: ServeOptions) -> Result<ServeHandle> {
     }
     tasks.push(tokio::spawn(dms::dm_sync_loop(shared.clone(), rx.clone())));
     tasks.push(tokio::spawn(scratch_api::sweep_loop(shared.clone(), rx.clone())));
+    tasks.push(tokio::spawn(repos_api::fork_sync_loop(shared.clone(), rx.clone())));
     tasks.push(tokio::spawn(contacts_api::held_loop(shared.clone(), rx.clone())));
     tasks.push(tokio::spawn(typing_api::typing_loop(shared.clone(), rx.clone())));
     tasks.push(tokio::spawn(token_watch(shared.clone(), rx.clone())));

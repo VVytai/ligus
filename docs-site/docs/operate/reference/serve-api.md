@@ -412,6 +412,9 @@ voter's account, so they never act as the person (see
 | `GET /v1/chats/:id/repo` | | the chat's checkout, branch, ahead/behind, PR branch |
 | `PUT /v1/chats/:id/repo` | `{repo?}` | Contributor, owner. Binds a checkout under the repos dir; `null`/`""` = workspace default |
 | `POST /v1/chats/:id/repo/pull` | | Contributor. Fast-forward-only pull; 409 if dirty or diverged |
+| `GET /v1/chats/:id/repo/sync-fork` | | `{fork: {upstream, fork, branch} \| null, schedule: {everyHours, lastRun, lastResult}}`: whether the chat's checkout is a fork, and its Sync my fork schedule. No network |
+| `POST /v1/chats/:id/repo/sync-fork` | `{dryRun?}` | Contributor and the box **owner**. Sync my fork: fast-forwards the fork's default branch on the code host (`origin/<default>`) to `upstream/<default>`; never forced, never pushed to upstream. `{state, upstream, fork, branch, before, after, behind, dryRun, schedule}`, `state` one of `upToDate`, `updated`, `wouldUpdate`, `forkAhead`. 409 if not a fork, a branch is missing, the fork diverged, or origin pushes to the parent; 502 if fetching failed |
+| `PUT /v1/chats/:id/repo/sync-fork/schedule` | `{everyHours}` | Contributor and the box **owner**. Runs Sync my fork every so many hours from this box (`fork-sync.toml`, device-local); `0` off, at most 720 (400 above); 409 if not a fork |
 | `POST /v1/chats/:id/pr` | `{title, body?, draft?}` | Contributor. Pushes `ligus/chat/<id>` (never forced, never to upstream) and opens a pull or merge request on the checkout's code host. The answer adds `kind` (`pr` or `mr`) and `forge` |
 
 ### Workspace repositories
