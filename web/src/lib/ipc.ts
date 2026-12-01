@@ -2177,6 +2177,29 @@ export type AskEffectDto = {
   standing: boolean;
   /// Too large to review on a card: Deny only.
   tooLarge: boolean;
+  /// An access card's grant, in Ligus's words (never the agent's).
+  access?: AccessViewDto | null;
+};
+
+/// One thing an access card grants, as Ligus words it.
+export type AccessItemDto = {
+  kind: "host" | "preset" | "web" | "github" | "mcp" | "shell" | "path" | string;
+  /// "Reach www.amazon.com (site: amazon.com)".
+  line: string;
+  /// A host (punycode) and its registrable domain, which the card emphasizes.
+  host?: string | null;
+  site?: string | null;
+  /// The agent found the host itself; the person didn't link it.
+  agentFound: boolean;
+  risks?: string[];
+};
+
+/// What an access card grants.
+export type AccessViewDto = {
+  items: AccessItemDto[];
+  /// "This chat: @coder's turns you start here, on Ana's mbp, for 7 days".
+  chatScope: string;
+  chatDays: number;
 };
 
 export type AskOriginDto = { via: "subagent" | "chat" | "outside" | string; label: string; chatId?: string | null; runtime: string };
@@ -2191,7 +2214,7 @@ export type AskDto = {
   /// The asking turn (its reply message): the card sits there.
   turnId?: string | null;
   agentName: string;
-  kind: "question" | "permission" | "secret";
+  kind: "question" | "permission" | "secret" | "access";
   /// 2 for a card with the 0.4 rules, 0 for an older ligus_ask_human one.
   v: number;
   /// The agent's words, cleaned, plain text (never Markdown).
@@ -2217,7 +2240,43 @@ export type AskDto = {
   /// Posted by someone other than the agent or its host: theirs, never a grant.
   postedBy?: string | null;
   atMs: number;
+  /// An access card that was allowed: for this turn or this chat.
+  granted?: "turn" | "chat" | null;
+  /// Who revoked an access grant, and when.
+  revokedBy?: AskVoteDto | null;
 };
+
+/// One access grant (Settings → Guards → Access you've given agents).
+export type AccessGrantDto = {
+  workspaceId: string;
+  chatId: string;
+  chatTitle: string;
+  grantId: string;
+  agentName: string;
+  scope: "turn" | "chat";
+  items: string[];
+  grantorId: string;
+  grantorName: string;
+  hostDeviceId: string;
+  givenAtMs: number;
+  expiresAtMs: number;
+  inForce: boolean;
+  ended?: string | null;
+  /// This device applies it (it runs the agent).
+  heldHere: boolean;
+  /// You allowed it.
+  mine: boolean;
+};
+
+/// Access-card grants you gave, and the ones this device applies.
+export const listAccessGrants = (workspaceId?: string | null) => invoke<AccessGrantDto[]>("list_access_grants", { workspaceId: workspaceId ?? null });
+/// Take back a grant you gave, everywhere (a signed answer).
+export const revokeAccessGrant = (sessionId: string, grantId: string) => invoke<void>("revoke_access_grant", { sessionId, grantId });
+/// Stop applying a grant on this device (writes nothing).
+export const dropAccessGrant = (workspaceId: string, grantId: string) => invoke<void>("drop_access_grant", { workspaceId, grantId });
+/// "Accept access grants from people using my agents" (this device only).
+export const getAcceptAccessGrants = () => invoke<boolean>("get_accept_access_grants");
+export const setAcceptAccessGrants = (enabled: boolean) => invoke<void>("set_accept_access_grants", { enabled });
 
 /// The agents' questions in a chat, newest first.
 export const listAsks = (sessionId: string) => invoke<AskDto[]>("list_asks", { sessionId });

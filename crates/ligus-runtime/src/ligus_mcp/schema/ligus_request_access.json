@@ -1,0 +1,85 @@
+{
+  "description": "Ask the person who started this turn for one narrow kind of access you need, with a short reason: an exact public host (port 443), a network preset, web search or fetch, read-only GitHub, an MCP server already set up for this chat, the shell, or a path outside the repository. Ligus checks the request first and refuses what can never be granted (private or local addresses, IP addresses, wildcards, telemetry hosts, paste sites, tunnels, webhook catchers, URL shorteners, dynamic DNS, turning the sandbox off) or what is already allowed, before anyone sees it. Otherwise your turn pauses until the person answers on an access card. Status granted means it works now (for this turn, or this chat); declined, no_answer or cancelled mean no: don't ask again for the same thing, and never suggest copying tokens, exporting secrets or turning the sandbox off instead. One open request per turn.",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "items": {
+        "description": "1 to 3 things, each exactly one of: {\"host\": \"www.example.com\"}; {\"preset\": \"github\" | \"package-registries\" | \"claude-connectors\"}; {\"web\": \"search\" | \"fetch\"}; {\"github\": \"read\" | \"login-read\"}; {\"mcp\": \"<server id>\"}; {\"shell\": true}; {\"path\": \"~/datasets/x\", \"mode\": \"read\" | \"write\"}.",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "github": {
+              "enum": [
+                "read",
+                "login-read"
+              ],
+              "type": "string"
+            },
+            "host": {
+              "description": "An exact host name, no scheme, port or path.",
+              "maxLength": 253,
+              "type": "string"
+            },
+            "mcp": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "mode": {
+              "enum": [
+                "read",
+                "write"
+              ],
+              "type": "string"
+            },
+            "path": {
+              "maxLength": 512,
+              "type": "string"
+            },
+            "preset": {
+              "enum": [
+                "github",
+                "package-registries",
+                "claude-connectors"
+              ],
+              "type": "string"
+            },
+            "shell": {
+              "const": true,
+              "type": "boolean"
+            },
+            "web": {
+              "enum": [
+                "search",
+                "fetch"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "maxItems": 3,
+        "minItems": 1,
+        "type": "array"
+      },
+      "reason": {
+        "description": "Why you need it, in plain text, up to 140 characters. Shown to the person as your words.",
+        "maxLength": 140,
+        "type": "string"
+      },
+      "scope": {
+        "description": "\"turn\" (default) or \"chat\": your suggestion only; the person picks.",
+        "enum": [
+          "turn",
+          "chat"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "items",
+      "reason"
+    ],
+    "type": "object"
+  },
+  "name": "ligus_request_access"
+}

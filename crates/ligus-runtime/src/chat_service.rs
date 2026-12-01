@@ -28,6 +28,8 @@ use crate::provider::ChatTurn;
 mod agent_run;
 mod approval_check;
 pub use approval_check::WorkspaceApprovers;
+mod access;
+pub use access::{accept_from_others_env, GrantRow, ACCESS_GRANTS_ENV};
 mod asks;
 pub use asks::{answer_record, AskChoice, OutsidePrompt, OUTSIDE_AGENT_KEY};
 mod attachments;

@@ -88,7 +88,7 @@ impl HostPort {
         self.host == "localhost" || self.host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
     }
 
-    fn is_ip_literal(&self) -> bool {
+    pub fn is_ip_literal(&self) -> bool {
         self.host.parse::<IpAddr>().is_ok()
     }
 }
@@ -221,6 +221,79 @@ impl std::fmt::Display for EgressPreset {
     }
 }
 
+/// Hosts a person allowed on an access card while the turn runs (agent
+/// access requests): shared by every proxy the turn starts, so a grant
+/// applies to the next `CONNECT` with no restart, and a revoke refuses the
+/// next one and closes the connections already open to that host.
+///
+/// Every entry here is **public-only**: a name that resolves to this
+/// machine, the LAN, a tailnet (`100.64/10`), unique-local IPv6,
+/// link-local or a metadata address is refused, unlike the hosts of the
+/// chat's configured MCP servers, which may be on the LAN.
+pub struct LiveGrants {
+    hosts: std::sync::RwLock<Vec<HostPort>>,
+    changed: tokio::sync::watch::Sender<u64>,
+}
+
+impl Default for LiveGrants {
+    fn default() -> Self {
+        Self { hosts: Default::default(), changed: tokio::sync::watch::Sender::new(0) }
+    }
+}
+
+impl std::fmt::Debug for LiveGrants {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LiveGrants").field("hosts", &self.hosts()).finish()
+    }
+}
+
+impl LiveGrants {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    /// Allow `hosts` from now on (port 443, public addresses only).
+    pub fn add(&self, hosts: impl IntoIterator<Item = HostPort>) {
+        let mut h = self.hosts.write().unwrap_or_else(|e| e.into_inner());
+        for hp in hosts {
+            if !hp.is_loopback() && !hp.is_ip_literal() && !h.contains(&hp) {
+                h.push(hp);
+            }
+        }
+        drop(h);
+        self.changed.send_modify(|g| *g += 1);
+    }
+
+    /// Stop allowing `hosts`: the next `CONNECT` is refused, and open
+    /// connections to them are closed.
+    pub fn remove(&self, hosts: &[HostPort]) {
+        self.hosts.write().unwrap_or_else(|e| e.into_inner()).retain(|h| !hosts.contains(h));
+        self.changed.send_modify(|g| *g += 1);
+    }
+
+    pub fn contains(&self, hp: &HostPort) -> bool {
+        self.hosts.read().unwrap_or_else(|e| e.into_inner()).contains(hp)
+    }
+
+    /// The hosts allowed now.
+    pub fn hosts(&self) -> Vec<HostPort> {
+        self.hosts.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Resolves once `hp` is no longer allowed.
+    async fn revoked(&self, hp: &HostPort) {
+        let mut rx = self.changed.subscribe();
+        loop {
+            if !self.contains(hp) {
+                return;
+            }
+            if rx.changed().await.is_err() {
+                return std::future::pending().await;
+            }
+        }
+    }
+}
+
 /// A running proxy. Dropping it stops the listener.
 pub struct EgressProxy {
     port: u16,
@@ -255,6 +328,10 @@ pub struct ProxyOptions {
     pub github: Option<Arc<crate::github_login::GithubLogin>>,
     /// macOS: the socket `gh` is pointed at (plain HTTP, GitHub only).
     pub github_socket: Option<PathBuf>,
+    /// Hosts a person allowed on an access card for this turn: checked at
+    /// every `CONNECT` (added and revoked while the turn runs), public
+    /// addresses only ([`LiveGrants`]).
+    pub granted: Option<Arc<LiveGrants>>,
 }
 
 impl EgressProxy {
@@ -272,7 +349,7 @@ impl EgressProxy {
 
     /// Start a proxy with every option ([`ProxyOptions`]).
     pub fn start_opts(o: ProxyOptions) -> std::io::Result<Self> {
-        let ProxyOptions { allow, unix_socket, routes, public_only, github, github_socket } = o;
+        let ProxyOptions { allow, unix_socket, routes, public_only, github, github_socket, granted } = o;
         let std_listener = std::net::TcpListener::bind(("127.0.0.1", 0))?;
         std_listener.set_nonblocking(true)?;
         let port = std_listener.local_addr()?.port();
@@ -300,7 +377,7 @@ impl EgressProxy {
         let token: String = raw.iter().map(|b| format!("{b:02x}")).collect();
         let denials = Arc::new(Mutex::new(Vec::new()));
         let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
-        let shared = Arc::new(Shared { allow, public_only, token: token.clone(), denials: denials.clone(), routes, github: github.clone() });
+        let shared = Arc::new(Shared { allow, public_only, token: token.clone(), denials: denials.clone(), routes, github: github.clone(), granted });
         let thread = std::thread::Builder::new().name("ligus-egress".into()).spawn(move || {
             let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
             rt.block_on(async move {
@@ -449,16 +526,39 @@ struct Shared {
     denials: Arc<Mutex<Vec<HostPort>>>,
     routes: Vec<ResolvedGateway>,
     github: Option<Arc<crate::github_login::GithubLogin>>,
+    granted: Option<Arc<LiveGrants>>,
 }
 
 impl Shared {
-    fn allowed(&self, hp: &HostPort) -> bool {
+    fn listed(&self, hp: &HostPort) -> bool {
         self.allow.iter().any(|a| a == hp || (a.is_loopback() && hp.is_loopback() && a.port == hp.port))
     }
+    fn allowed(&self, hp: &HostPort) -> bool {
+        self.listed(hp) || self.granted_now(hp)
+    }
+    /// Allowed only through an access card (not on the turn's own list).
+    fn granted_now(&self, hp: &HostPort) -> bool {
+        self.granted.as_ref().is_some_and(|g| g.contains(hp))
+    }
     /// Only public addresses for `hp`: it is a linked host and nothing else
-    /// on the allow-list names it.
+    /// on the allow-list names it, or it is allowed only by an access card.
     fn public_only(&self, hp: &HostPort) -> bool {
-        self.public_only.contains(hp)
+        self.public_only.contains(hp) || (!self.listed(hp) && self.granted_now(hp))
+    }
+    /// Copy both ways until either side closes, or, for a host allowed
+    /// only by an access card, until that grant is revoked.
+    async fn splice<C: AsyncRead + AsyncWrite + Unpin, U: AsyncRead + AsyncWrite + Unpin>(&self, hp: &HostPort, client: &mut C, upstream: &mut U) {
+        match self.granted.as_ref().filter(|_| !self.listed(hp)) {
+            Some(g) => {
+                tokio::select! {
+                    _ = tokio::io::copy_bidirectional(client, upstream) => {}
+                    _ = g.revoked(hp) => {}
+                }
+            }
+            None => {
+                let _ = tokio::io::copy_bidirectional(client, upstream).await;
+            }
+        }
     }
     fn deny(&self, hp: HostPort) {
         if let Ok(mut d) = self.denials.lock() {
@@ -582,7 +682,7 @@ async fn handle<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(mut client: 
             }
         };
         upstream.write_all(&first_bytes).await?;
-        let _ = tokio::io::copy_bidirectional(&mut client, &mut upstream).await;
+        sh.splice(&hp, &mut client, &mut upstream).await;
         return Ok(());
     }
     // Absolute-form plain HTTP (`GET http://host:port/path`).
@@ -615,7 +715,7 @@ async fn handle<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(mut client: 
     let out = out.trim_end_matches("\r\n").to_string() + "\r\n\r\n";
     upstream.write_all(out.as_bytes()).await?;
     upstream.write_all(&rest).await?;
-    let _ = tokio::io::copy_bidirectional(&mut client, &mut upstream).await;
+    sh.splice(&hp, &mut client, &mut upstream).await;
     Ok(())
 }
 
@@ -1337,6 +1437,56 @@ pub(crate) mod tests {
             let got = tokio::time::timeout(std::time::Duration::from_secs(5), s.read_exact(&mut b)).await;
             assert!(!matches!(got, Ok(Ok(_))), "a linked host reached a loopback service");
         }
+    }
+
+    fn shared(allow: Vec<HostPort>, granted: Option<Arc<LiveGrants>>) -> Shared {
+        Shared { allow, public_only: Vec::new(), token: "t".into(), denials: Default::default(), routes: Vec::new(), github: None, granted }
+    }
+
+    /// P-T5 (T4): a host granted on an access card reaches public addresses
+    /// only, while a configured MCP host keeps its LAN allowance; IP
+    /// literals and loopback names never join the live list.
+    #[tokio::test]
+    async fn granted_hosts_reach_public_addresses_only() {
+        let live = LiveGrants::new();
+        let g = HostPort::new("docs.example.org", 443);
+        live.add([g.clone(), HostPort::new("10.0.0.5", 443), HostPort::new("localhost", 443), HostPort::new("fd12::1", 443)]);
+        assert_eq!(live.hosts(), vec![g.clone()]);
+        let lan = HostPort::new("mcp.office.example", 443);
+        let sh = shared(vec![lan.clone()], Some(live.clone()));
+        assert!(sh.allowed(&g) && sh.public_only(&g), "a granted entry is public-only");
+        assert!(sh.allowed(&lan) && !sh.public_only(&lan), "a configured MCP host keeps its LAN allowance");
+        assert!(!sh.allowed(&HostPort::new("other.example.org", 443)));
+        for ip in ["192.168.1.10", "100.101.1.1", "fd12::1", "10.0.0.1"] {
+            let r = connect_upstream(&HostPort::new(ip, 443), true).await;
+            assert!(r.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied), "{ip}: {r:?}");
+        }
+    }
+
+    /// P-T10 (T14): a revoke closes the connection already open to that
+    /// host, and the next `CONNECT` is refused.
+    #[tokio::test]
+    async fn a_revoke_closes_open_connections_and_refuses_the_next() {
+        let live = LiveGrants::new();
+        let g = HostPort::new("docs.example.org", 443);
+        live.add([g.clone()]);
+        let sh = Arc::new(shared(Vec::new(), Some(live.clone())));
+        let (mut client, mut client_end) = tokio::io::duplex(64);
+        let (mut up_end, mut upstream) = tokio::io::duplex(64);
+        let (sh2, g2) = (sh.clone(), g.clone());
+        let task = tokio::spawn(async move { sh2.splice(&g2, &mut client_end, &mut up_end).await });
+        client.write_all(b"ping").await.unwrap();
+        let mut b = [0u8; 4];
+        upstream.read_exact(&mut b).await.unwrap();
+        assert_eq!(&b, b"ping", "bytes flow while granted");
+        live.remove(std::slice::from_ref(&g));
+        tokio::time::timeout(std::time::Duration::from_secs(2), task).await.expect("the connection closes on revoke").unwrap();
+        let p = EgressProxy::start_opts(ProxyOptions { granted: Some(live.clone()), ..Default::default() }).unwrap();
+        let (_, resp) = connect_through(&p, "docs.example.org:443", true).await;
+        assert!(resp.starts_with("HTTP/1.1 403"), "{resp}");
+        live.add([g.clone()]);
+        let (_, resp) = connect_through(&p, "docs.example.org:443", true).await;
+        assert!(resp.starts_with("HTTP/1.1 200"), "a grant applies to the next CONNECT with no restart: {resp}");
     }
 
     #[test]

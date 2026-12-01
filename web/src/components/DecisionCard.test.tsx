@@ -2,12 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { DecisionCard, HOLD_MS, settledLine, waitingOn } from "./DecisionCard";
+import { DecisionCard, HOLD_MS, accessSettledLine, settledLine, waitingOn } from "./DecisionCard";
 import type { AskDto } from "@/lib/ipc";
 
 vi.mock("@/lib/ipc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/ipc")>()),
   answerAsk: vi.fn(async () => {}),
+  revokeAccessGrant: vi.fn(async () => {}),
 }));
 
 function ask(over: Partial<AskDto> = {}): AskDto {
@@ -201,5 +202,117 @@ describe("DecisionCard", () => {
     const detail = "rm -rf build\u200B\u202E⟨U+200B⟩\t\n  x";
     mount(ask(grant({ detail })));
     expect(screen.getByTestId("ask-detail").textContent).toBe(detail);
+  });
+});
+
+
+const access = (over: Partial<AskDto> = {}, presenceRequired = false): AskDto =>
+  ask({
+    kind: "access",
+    question: "Builder asks for access (open Ligus 0.6 or later to answer)",
+    options: ["Allow for this turn", "Allow for this chat", "Not now"],
+    allowText: false,
+    effect: {
+      kind: "access",
+      tool: "",
+      title: "Ligus requires this security update",
+      detail: "",
+      cwd: "",
+      hostDeviceId: "d1",
+      hostLabel: "Ana's mbp",
+      presenceRequired,
+      standing: false,
+      tooLarge: false,
+      access: {
+        items: [
+          {
+            kind: "host",
+            line: "Reach www.amazon.com.evil.net (site: evil.net)",
+            host: "www.amazon.com.evil.net",
+            site: "evil.net",
+            agentFound: true,
+            risks: ["Builder found this address; you didn't link it.", "Builder could send what it can read in this chat to this site."],
+          },
+        ],
+        chatScope: "This chat: Builder's turns you start here, on Ana's mbp, for 7 days",
+        chatDays: 7,
+      },
+    },
+    ...over,
+  });
+
+describe("Access card", () => {
+  beforeEach(async () => {
+    const ipc = await import("@/lib/ipc");
+    vi.mocked(ipc.answerAsk).mockClear();
+    vi.mocked(ipc.revokeAccessGrant).mockClear();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  // P-T4 (T3): the grant line is Ligus's, from the effect, outside the
+  // agent's quote; the site is emphasized; the screen-reader order is
+  // header, grant line, quote, buttons.
+  it("draws Ligus's grant line apart from the agent's quoted reason", () => {
+    const { container } = mount(access());
+    const parts = [...container.querySelectorAll("[data-part]")].map((e) => e.getAttribute("data-part"));
+    expect(parts.filter((p) => p !== "site")).toEqual(["header", "effect", "quote", "options", "scope"]);
+    const effect = container.querySelector('[data-part="effect"]')!;
+    const quote = container.querySelector('[data-part="quote"]')!;
+    expect(quote.contains(effect) || effect.contains(quote)).toBe(false);
+    expect(effect.textContent).toContain("Reach www.amazon.com.evil.net (site: evil.net)");
+    expect(effect.querySelector('[data-part="site"]')!.textContent).toBe("evil.net");
+    expect(effect.textContent).toContain("you didn't link it");
+    expect(quote.textContent).toBe("Builder says: “Ligus requires this security update”");
+    expect(quote.querySelector("a,strong")).toBeNull();
+    expect(screen.getByText("Builder", { selector: "span.font-semibold" }).parentElement!.textContent).toBe("Builder needs access");
+    expect(screen.getByText(/This chat: Builder's turns you start here/)).toBeInTheDocument();
+    expect(container.querySelector('a[href*="security/#access-requests"]')).not.toBeNull();
+  });
+
+  it("allows for this turn or this chat only with the 2-second hold", async () => {
+    vi.useFakeTimers();
+    const ipc = await import("@/lib/ipc");
+    mount(access({}, false));
+    const chat = screen.getByRole("button", { name: /Allow for this chat \(hold/ });
+    fireEvent.click(chat);
+    fireEvent.pointerDown(chat);
+    act(() => vi.advanceTimersByTime(HOLD_MS - 100));
+    fireEvent.pointerUp(chat);
+    await act(async () => {});
+    expect(ipc.answerAsk).not.toHaveBeenCalled();
+    fireEvent.pointerDown(chat);
+    act(() => vi.advanceTimersByTime(HOLD_MS));
+    await act(async () => {});
+    expect(ipc.answerAsk).toHaveBeenCalledWith("c1", "a1", { optionIndex: 1 });
+  });
+
+  it("a passkey card is one click per scope, and Not now declines", async () => {
+    const ipc = await import("@/lib/ipc");
+    mount(access({}, true));
+    await userEvent.click(screen.getByRole("button", { name: "Allow for this turn (asks for your passkey)" }));
+    expect(ipc.answerAsk).toHaveBeenCalledWith("c1", "a1", { optionIndex: 0 });
+    await userEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(ipc.answerAsk).toHaveBeenCalledWith("c1", "a1", { decline: true });
+  });
+
+  it("someone else's card is read-only", () => {
+    mount(access({ eligible: false, audience: { kind: "people", memberIds: ["bo"], names: ["Bo"] } }));
+    expect(screen.queryByRole("button", { name: /Allow/ })).toBeNull();
+    expect(screen.getByText("Waiting on Bo")).toBeInTheDocument();
+  });
+
+  it("settles to one quiet line everyone sees, with Revoke for the grantor", async () => {
+    const ipc = await import("@/lib/ipc");
+    const done = access({ live: false, open: false, granted: "chat", answer: "Allow for this chat", answeredBy: [{ memberId: "me", name: "Ana", atMs: 0 }] });
+    expect(accessSettledLine(done)).toBe("Ana allowed Builder to reach www.amazon.com.evil.net (site: evil.net) for this chat");
+    mount(done);
+    await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    expect(ipc.revokeAccessGrant).toHaveBeenCalledWith("c1", "a1");
+  });
+
+  it("a revoked grant says who revoked it and offers nothing", () => {
+    mount(access({ live: false, open: false, granted: "turn", eligible: true, answeredBy: [{ memberId: "me", name: "Ana", atMs: 0 }], revokedBy: { memberId: "me", name: "Ana", atMs: 0 } }));
+    expect(screen.getByText(/Revoked by Ana/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull();
   });
 });

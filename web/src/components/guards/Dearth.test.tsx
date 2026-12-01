@@ -23,6 +23,11 @@ vi.mock("@/lib/ipc", () => ({
   setChatEgressPresets: vi.fn(async () => {}),
   getWorkspaceCliUserConfig: vi.fn(async () => false),
   setWorkspaceCliUserConfig: vi.fn(async () => {}),
+  listAccessGrants: vi.fn(async () => []),
+  getAcceptAccessGrants: vi.fn(async () => false),
+  setAcceptAccessGrants: vi.fn(async () => {}),
+  revokeAccessGrant: vi.fn(async () => {}),
+  dropAccessGrant: vi.fn(async () => {}),
   setDearthMode: (...a: unknown[]) => setDearthMode(...(a as [])),
   approveJoin: (...a: unknown[]) => approveJoin(...(a as [])),
 }));

@@ -294,6 +294,11 @@ pub struct Confine {
     /// the device's own `LIGUS_SANDBOX_EGRESS_ALLOW` hosts on 443, GitHub
     /// with the device's GitHub login). Open egress only.
     pub web_fetch_domains: Vec<String>,
+    /// The turn takes access-card grants while it runs and Ligus's own MCP
+    /// server is attached: Claude Code's permission prompts go to
+    /// `ligus_permission`, which allows `WebFetch` of a site granted since
+    /// the turn began and denies everything else (open egress only).
+    pub permission_tool: bool,
 }
 
 impl Confine {
@@ -312,6 +317,7 @@ impl Confine {
             },
             shell: p.shell_allowed,
             web_fetch_domains: if open { web_fetch_domains(&p) } else { Vec::new() },
+            permission_tool: open && !p.envelope.is_tightened() && p.access.is_some() && p.ligus_mcp_socket.is_some(),
         }
     }
 }
@@ -447,6 +453,12 @@ pub fn confine(args: &[String], c: Confine) -> (Vec<String>, Vec<(String, String
         // Server-side search needs no egress from the sandbox.
         out.push("WebSearch".into());
         out.extend(c.web_fetch_domains.iter().map(|d| format!("WebFetch(domain:{d})")));
+        if c.permission_tool {
+            // Anything not pre-approved above still prompts, and Ligus
+            // answers: only WebFetch of a site granted on an access card.
+            out.push("--permission-prompt-tool".into());
+            out.push(format!("mcp__{}__ligus_permission", crate::executor::LIGUS_MCP_ID));
+        }
     }
     (out, env)
 }
@@ -779,6 +791,29 @@ mod tests {
         let allowed = values_after(&a, "--allowedTools");
         assert!(!allowed.iter().any(|t| t.starts_with("Web")), "{allowed:?}");
         assert!(values_after(&a, "--disallowedTools").contains(&"WebFetch".to_string()));
+    }
+
+    /// A turn that takes access grants sends Claude Code's permission
+    /// prompts to Ligus (which allows only WebFetch of a granted site);
+    /// any other turn, or restricted egress, keeps every prompt denied.
+    #[test]
+    fn permission_prompts_go_to_ligus_only_for_turns_that_take_grants() {
+        let tool = format!("mcp__{}__ligus_permission", crate::executor::LIGUS_MCP_ID);
+        let c = Confine { egress_open: true, permission_tool: true, ..Default::default() };
+        let (a, _) = confine(&[], c.clone());
+        assert_eq!(values_after(&a, "--permission-prompt-tool"), vec![tool.clone()], "{a:?}");
+        assert!(!values_after(&a, "--allowedTools").contains(&"WebFetch".to_string()), "never pre-approved for every site");
+        let (a, _) = confine(&[], Confine { permission_tool: false, ..c.clone() });
+        assert!(!a.iter().any(|x| x == "--permission-prompt-tool"));
+        let (a, _) = confine(&[], Confine { egress_open: false, ..c });
+        assert!(!a.iter().any(|x| x == "--permission-prompt-tool"), "restricted egress: no prompts answered");
+        // From the turn in scope: only with live grants and Ligus's socket.
+        let mut p = crate::executor::TurnPolicy::baseline(crate::executor::HostKind::Desktop);
+        assert!(!crate::executor::with_turn_sync(p.clone(), Confine::current).permission_tool);
+        p.access = Some(crate::egress::LiveGrants::new());
+        assert!(!crate::executor::with_turn_sync(p.clone(), Confine::current).permission_tool, "no Ligus socket");
+        p.ligus_mcp_socket = Some(std::path::PathBuf::from("/tmp/x.sock"));
+        assert!(crate::executor::with_turn_sync(p, Confine::current).permission_tool);
     }
 
     /// The domains follow the turn's links, presets and GitHub login, and

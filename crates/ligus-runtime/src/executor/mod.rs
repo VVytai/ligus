@@ -140,6 +140,10 @@ pub struct EnforcementPlan {
     /// (`crate::github_login`): the device opted in, the turn qualifies, and
     /// the envelope is open and untightened. Agents and commands only.
     pub github_login: bool,
+    /// The proxy also allows the hosts a person grants on an access card
+    /// while the turn runs ([`TurnPolicy::access`]): agents and commands
+    /// only, under an open, untightened envelope.
+    pub granted: bool,
 }
 
 /// A CLI agent's model gateway route: which gateway, its wire, and the CLI
@@ -741,6 +745,9 @@ pub struct PlanInputs<'a> {
     /// The device's GitHub login applies to this turn (opt-in, and the
     /// people behind the turn qualify). Ignored unless the envelope is open.
     pub github_login: bool,
+    /// The turn takes access-card grants ([`TurnPolicy::access`]). Ignored
+    /// unless the envelope is open and untightened.
+    pub granted: bool,
 }
 
 /// Model endpoints each subscription CLI must reach (its API, its sign-in
@@ -1075,7 +1082,7 @@ impl EnvelopeEnforcer {
         let egress_plan = match (i.purpose, egress) {
             (Purpose::McpServer, EgressPolicy::Closed) => EgressPlan::Closed,
             (Purpose::McpServer, _) => EgressPlan::Open,
-            (Purpose::Tool, EgressPolicy::Open) if !tool_widen.is_empty() => EgressPlan::Proxy { allow: tool_widen },
+            (Purpose::Tool, EgressPolicy::Open) if !tool_widen.is_empty() || (person_scoped && i.granted) => EgressPlan::Proxy { allow: tool_widen },
             (Purpose::Preflight, EgressPolicy::Open) if !widen.is_empty() => EgressPlan::Proxy { allow: widen },
             (Purpose::Tool | Purpose::Preflight, _) => EgressPlan::Closed,
             (Purpose::Agent(_), policy) => {
@@ -1198,6 +1205,7 @@ impl EnvelopeEnforcer {
             local_servers,
             linked: if proxied { linked } else { Vec::new() },
             github_login: proxied && github_login,
+            granted: proxied && person_scoped && i.granted,
         }
     }
 }
@@ -1436,6 +1444,11 @@ pub struct TurnPolicy {
     /// (`ChatService::trigger_may_use_github_login`). Applied only under an
     /// open, untightened envelope.
     pub github_login: bool,
+    /// The hosts a person allowed this turn on an access card (agent access
+    /// requests), shared with every egress proxy the turn starts: a grant
+    /// applies to the next connection, a revoke closes the open ones. Set
+    /// by the turn engine; applied only under an open, untightened envelope.
+    pub access: Option<Arc<crate::egress::LiveGrants>>,
 }
 
 impl TurnPolicy {
@@ -1484,6 +1497,7 @@ impl TurnPolicy {
             shell_allowed: false,
             linked_hosts: Vec::new(),
             github_login: false,
+            access: None,
         }
     }
 }
@@ -2076,6 +2090,7 @@ pub fn prepare_in(executor: &dyn TurnExecutor, spec: SpawnSpec<'_>, home: &Path,
         user_config,
         linked_hosts: &policy.linked_hosts,
         github_login: policy.github_login,
+        granted: policy.access.is_some(),
     };
     let mut plan = EnvelopeEnforcer::plan(&inputs);
     protected_links_refusal(&plan).map_err(refuse)?;
@@ -2108,6 +2123,7 @@ pub fn prepare_in(executor: &dyn TurnExecutor, spec: SpawnSpec<'_>, home: &Path,
                 public_only: plan.linked.clone(),
                 github,
                 github_socket,
+                granted: if plan.granted { policy.access.clone() } else { None },
             })?)
         }
         _ => None,
@@ -2347,6 +2363,7 @@ pub fn effective_policy_in(
         user_config: false,
         linked_hosts: &[],
         github_login: false,
+        granted: false,
     });
     let runtime_reasons = runtime_home_read(purpose, home, false);
     let toolchain = toolchain_allow(home, path_var, env, &|p| p.exists());

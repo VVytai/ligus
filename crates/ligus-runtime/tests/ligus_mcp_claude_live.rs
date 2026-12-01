@@ -66,6 +66,7 @@ async fn claude_code_turn_gets_ligus_tools_in_seatbelt() {
         worktree: None,
         budgets: Budgets::default(),
         ttl: Duration::from_secs(600),
+        access: None,
     });
     let socket = turn.listen().unwrap();
     let mut policy = TurnPolicy::new(HostKind::Desktop, SandboxEnvelope::workspace_default(), GatePlan::ReadOnly);

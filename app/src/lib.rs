@@ -544,6 +544,12 @@ struct LiveSettings {
     /// while a chat is locked down or the workspace is in dearth mode.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     github_login_for_agents: bool,
+    /// "Accept access grants from people using my agents": this device
+    /// applies an access card's grant when someone other than its own person
+    /// allowed it (their turn of an agent that runs here), never the shell,
+    /// a path or a credential. Device-local, off by default.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    accept_access_grants: bool,
     /// Per workspace (UUID string): whether this device applies the
     /// workspace's signed sandbox grants (Settings, Sandbox). No entry = the
     /// default: on for the workspace Owner's own devices, off for every
@@ -708,6 +714,7 @@ impl Default for LiveSettings {
             egress_presets_by_chat: std::collections::HashMap::new(),
         cli_user_config_workspaces: Default::default(),
         github_login_for_agents: false,
+        accept_access_grants: false,
         sandbox_grants_here: Default::default(),
         sandbox_grants_seen: Default::default(),
             onboarded: false,
@@ -13531,6 +13538,7 @@ fn build_state_in(app: &AppHandle, data_dir: PathBuf) -> Result<AppState, String
         egress_presets_by_chat: std::collections::HashMap::new(),
         cli_user_config_workspaces: Default::default(),
         github_login_for_agents: false,
+        accept_access_grants: false,
         sandbox_grants_here: Default::default(),
         sandbox_grants_seen: Default::default(),
         onboarded: false,
@@ -17210,6 +17218,11 @@ pub fn run() {
             guards::get_workspace_cli_user_config,
             guards::get_github_login_for_agents,
             guards::set_github_login_for_agents,
+            guards::get_accept_access_grants,
+            guards::set_accept_access_grants,
+            guards::list_access_grants,
+            guards::revoke_access_grant,
+            guards::drop_access_grant,
             guards::set_workspace_cli_user_config,
             guards::set_chat_egress_presets,
             guards::set_dearth_mode,

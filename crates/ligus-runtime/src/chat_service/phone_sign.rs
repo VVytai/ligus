@@ -320,7 +320,7 @@ impl ChatService {
                     },
                 }
             }
-            PhoneAction::Answer { ask_id, answer, option_index, ask_digest, text, decline, .. } => {
+            PhoneAction::Answer { ask_id, answer, option_index, ask_digest, text, decline, grant_v, .. } => {
                 let st = chat.flow.asks.get(ask_id).filter(|a| a.is_open()).ok_or_else(|| ChatError::Unauthorized("that question is already answered or closed".into()))?;
                 if st.is_v2() {
                     // A v2 card (agent questions 6.3): the phone drew it from
@@ -337,6 +337,9 @@ impl ChatService {
                         return Err(ChatError::Unauthorized("the answer doesn't match the card's option".into()));
                     }
                     a.by = actor.display_name.clone();
+                    // `grantV` only when the phone itself drew the access
+                    // card (an older phone's answer counts for nothing).
+                    a.grant_v = a.grant_v.filter(|_| grant_v.is_some_and(|v| v >= ligus_core::flow::access::GRANT_V1));
                     needs_presence = st.grant_needs_presence();
                     SessionEvent::FlowRecorded { record: ligus_core::flow::FlowRecord::HumanAnswered(a) }
                 } else {

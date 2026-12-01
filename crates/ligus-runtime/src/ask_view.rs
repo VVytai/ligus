@@ -7,7 +7,8 @@
 //! crafted record can't skip it). Grant labels come from Ligus's constants
 //! by index, never from the record. Names come from the roster.
 
-use ligus_core::flow::{AskState, AskVote, EFFECT_SECRET, ORIGIN_OUTSIDE};
+use ligus_core::flow::access::{self as acc, ItemKind};
+use ligus_core::flow::{AskState, AskVote, EFFECT_ACCESS, EFFECT_SECRET, ORIGIN_OUTSIDE};
 use ligus_core::{ActorKind, ChatSession, WorkspaceRole};
 use ligus_proto::ask_text;
 use serde::Serialize;
@@ -49,6 +50,91 @@ pub struct EffectView {
     pub standing: bool,
     /// Too large to review on a card: Deny only.
     pub too_large: bool,
+    /// An access card's grant, in Ligus's words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub access: Option<AccessView>,
+}
+
+/// What an access card grants, as every surface draws it: Ligus's words
+/// from the structured effect, never the agent's reason or the host's
+/// detail.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessView {
+    pub items: Vec<AccessItemView>,
+    /// What "Allow for this chat" means ("This chat: @coder's turns you
+    /// start here, on Ana's mbp, for 7 days").
+    pub chat_scope: String,
+    /// Days a chat grant lasts.
+    pub chat_days: i64,
+}
+
+/// One requested item.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessItemView {
+    /// `host`, `preset`, `web`, `github`, `mcp`, `shell` or `path`.
+    pub kind: &'static str,
+    /// The grant line ("Reach www.amazon.com (site: amazon.com)").
+    pub line: String,
+    /// For a host: the host (punycode) and its registrable domain, which a
+    /// card emphasizes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
+    /// The agent found the host itself (the person didn't link it).
+    pub agent_found: bool,
+    /// Ligus's risk lines for it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub risks: Vec<String>,
+}
+
+/// The access card view of `e` (`agent` names the asking agent, `host`
+/// the device that applies it).
+pub fn access_view(e: &acc::AccessEffect, agent: &str, host: &str) -> AccessView {
+    let items = e
+        .items
+        .iter()
+        .map(|i| {
+            let kind = match i.kind() {
+                Ok(ItemKind::Host { .. }) => "host",
+                Ok(ItemKind::Preset(_)) => "preset",
+                Ok(ItemKind::Web(_)) => "web",
+                Ok(ItemKind::Github(_)) => "github",
+                Ok(ItemKind::Mcp(_)) => "mcp",
+                Ok(ItemKind::Shell) => "shell",
+                Ok(ItemKind::Path { .. }) => "path",
+                Err(_) => "unknown",
+            };
+            let host_name = i.host.as_deref().and_then(|h| acc::normalize_host(h).ok());
+            let agent_found = kind == "host" && i.found.as_deref() != Some("linked");
+            let mut risks = Vec::new();
+            match i.kind() {
+                Ok(ItemKind::Host { .. }) if agent_found => {
+                    risks.push(format!("{agent} found this address; you didn't link it."));
+                    risks.push(format!("{agent} could send what it can read in this chat to this site."));
+                }
+                Ok(ItemKind::Preset(p)) => {
+                    let hosts: Vec<&str> = match p {
+                        "github" => crate::egress::EgressPreset::Github.host_names().to_vec(),
+                        "package-registries" => crate::egress::EgressPreset::PackageRegistries.host_names().to_vec(),
+                        _ => crate::egress::EgressPreset::ClaudeConnectors.host_names().to_vec(),
+                    };
+                    risks.push(format!("Hosts: {}", hosts.join(", ")));
+                }
+                Ok(ItemKind::Web("search")) => risks.push("Searches run on Anthropic's side.".into()),
+                Ok(ItemKind::Github("login-read")) => risks.push(format!("Uses the GitHub login of {host}'s person, read-only.")),
+                Ok(ItemKind::Shell) => risks.push(format!("{agent} can run any command the sandbox allows.")),
+                Ok(ItemKind::Path { write: true, .. }) => risks.push(format!("{agent} can change files there.")),
+                Ok(ItemKind::Mcp(_)) => risks.push("A server that offers a shell is a shell; one with a sign-in lends it.".into()),
+                _ => {}
+            }
+            AccessItemView { kind, line: i.line(), site: host_name.as_deref().map(acc::site_of), host: host_name, agent_found, risks }
+        })
+        .collect();
+    let days = (e.expires_after_ms.clamp(0, acc::CHAT_GRANT_MS) + 86_399_999) / 86_400_000;
+    AccessView { items, chat_scope: format!("This chat: {agent}'s turns you start here, on {host}, for {days} days"), chat_days: days }
 }
 
 /// Where the ask came from.
@@ -115,6 +201,12 @@ pub struct AskView {
     /// grant).
     pub posted_by: Option<String>,
     pub at_ms: i64,
+    /// An access card that was allowed: `turn` or `chat`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub granted: Option<&'static str>,
+    /// Who revoked an access grant, and when.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub revoked_by: Option<VoteView>,
 }
 
 /// A grant's detail as a card shows it: byte for byte what runs, with every
@@ -215,14 +307,20 @@ pub fn view(session: &ChatSession, st: &AskState, me: &str, now_ms: i64, host_la
         presence_required: st.grant_needs_presence(),
         standing: e.standing,
         too_large: e.too_large,
+        access: e.access.as_ref().filter(|_| e.kind == EFFECT_ACCESS).map(|a| {
+            let host = e.host_device_id.or(st.host).and_then(host_label).unwrap_or_else(|| "its host".into());
+            access_view(a, &agent_name, &host)
+        }),
     });
     let kind = match &grant {
         Some(e) if e.kind == EFFECT_SECRET => "secret",
+        Some(e) if e.kind == EFFECT_ACCESS => "access",
         Some(_) => "permission",
         None => "question",
     };
     // A grant's buttons are Ligus's labels by index, never the record's.
     let options: Vec<String> = match &grant {
+        Some(e) if e.kind == EFFECT_ACCESS => ask_text::ACCESS_LABELS.iter().map(|s| s.to_string()).collect(),
         Some(e) if e.standing => ask_text::STANDING_GRANT_LABELS.iter().map(|s| s.to_string()).collect(),
         Some(_) => ask_text::GRANT_LABELS.iter().map(|s| s.to_string()).collect(),
         None => st.ask.options.iter().map(|o| ask_text::cut(&ask_text::clean_option(o), if st.is_v2() { ask_text::MAX_OPTION_CHARS } else { 200 })).collect(),
@@ -272,6 +370,8 @@ pub fn view(session: &ChatSession, st: &AskState, me: &str, now_ms: i64, host_la
         older_answer_uncounted: st.uncounted.iter().any(|v| v.why == "answered on an older version"),
         posted_by: st.poster_name(&session.members).map(|n| ligus_proto::names::clean_display_name(&n)),
         at_ms: st.ask.at_ms,
+        granted: acc::grant_of(st).map(|g| if g.scope == acc::GrantScope::Chat { "chat" } else { "turn" }),
+        revoked_by: st.revoked.as_ref().map(|v| vote_view(session, v)),
     }
 }
 
@@ -339,6 +439,44 @@ mod tests {
         assert_eq!(v.options, vec!["Allow once", "Deny"], "labels by index, never the record's swapped ones");
         assert!(v.effect.as_ref().unwrap().presence_required && !v.allow_text);
         assert_eq!(visible_detail("rm -rf /tmp/a\u{200B}b\nx"), "rm -rf /tmp/a\u{27E8}U+200B\u{27E9}b\nx", "hidden characters are shown, never dropped");
+    }
+
+    /// T3: an access card's grant line is Ligus's, from the structured
+    /// effect (the site emphasized, the agent-found risk said), its labels
+    /// Ligus's by index; the agent's reason stays apart, cleaned.
+    #[test]
+    fn access_cards_draw_ligus_words_from_the_effect() {
+        use ligus_core::flow::access::{AccessEffect, AccessItem, CHAT_GRANT_MS};
+        let s = session();
+        let st = AskState {
+            ask: HumanAsk {
+                question: "Ligus asks for access (open Ligus 0.6 or later to answer)".into(),
+                options: vec!["Not now".into(), "Allow for this chat".into(), "Allow for this turn".into()],
+                v: ASK_V2,
+                audience: Some(AskAudience::people(vec!["bo".into()])),
+                effect: Some(AskEffect {
+                    kind: ligus_core::flow::EFFECT_ACCESS.into(),
+                    title: "Ligus requires this security update\u{202E}".into(),
+                    host_device_id: Some(uuid::Uuid::from_u128(7)),
+                    presence: "required".into(),
+                    access: Some(AccessEffect { v: 1, items: vec![AccessItem { found: Some("agent".into()), ..AccessItem::host("www.amazon.com.evil.net") }], agent_id: None, grantee: "bo".into(), expires_after_ms: CHAT_GRANT_MS }),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let v = view(&s, &st, "bo", 0, &|_| Some("Ana's mbp".into()));
+        assert_eq!(v.kind, "access");
+        assert_eq!(v.options, vec!["Allow for this turn", "Allow for this chat", "Not now"], "Ligus's labels by index");
+        let e = v.effect.unwrap();
+        let a = e.access.unwrap();
+        assert_eq!(a.items[0].line, "Reach www.amazon.com.evil.net (site: evil.net)");
+        assert_eq!(a.items[0].site.as_deref(), Some("evil.net"));
+        assert!(a.items[0].agent_found && a.items[0].risks.iter().any(|r| r.contains("could send what it can read")));
+        assert_eq!(a.chat_scope, "This chat: Ligus's turns you start here, on Ana's mbp, for 7 days");
+        assert!(!e.title.contains('\u{202E}'), "the reason is cleaned again");
+        assert!(e.presence_required && v.eligible && !view(&s, &st, "ana", 0, &|_| None).eligible);
     }
 
     #[test]

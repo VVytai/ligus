@@ -59,6 +59,32 @@ impl ChatService {
         r
     }
 
+    /// Take back an access grant this device's person gave (`revokes`):
+    /// bound to the card's digest, no option, so every version accepts it;
+    /// it counts only from the grantor. Returns the envelope.
+    pub fn revoke_access(&mut self, session_id: Uuid, workspace_id: Uuid, ask_id: Uuid) -> Result<SessionEventEnvelope> {
+        let session = self.load_in(workspace_id, session_id)?.ok_or_else(|| ChatError::NotFound("chat".into()))?;
+        let st = session.flow.asks.get(&ask_id).cloned().ok_or_else(|| ChatError::NotFound("no such access grant".into()))?;
+        let g = ligus_core::flow::access::grant_of(&st).ok_or_else(|| ChatError::NotFound("no such access grant".into()))?;
+        if g.grantor != self.author.id {
+            return Err(ChatError::Unauthorized("only the person who allowed it can revoke it everywhere; the host's person can drop it on their device".into()));
+        }
+        if g.revoked {
+            return Err(ChatError::Unauthorized("already revoked".into()));
+        }
+        let digest = self.ask_digest_here(workspace_id, session_id, ask_id)?.unwrap_or_default();
+        let rec = FlowRecord::HumanAnswered(HumanAnswered {
+            ask_id,
+            answer: String::new(),
+            by: self.author().display_name.clone(),
+            at_ms: ligus_core::flow::now_ms(),
+            ask_digest: digest,
+            revokes: true,
+            ..Default::default()
+        });
+        self.record_flow_signed(session_id, workspace_id, rec)
+    }
+
     /// The restart sweep (section 5.3): close every open ask this device
     /// posted (as itself or through an agent key it certified). Its turns
     /// ended with the process, so nobody waits on them. Returns how many.
@@ -144,7 +170,17 @@ pub fn answer_record(svc: &ChatService, session: &ligus_core::ChatSession, st: &
         text: if st.is_v2() { text } else { String::new() },
         ask_digest: digest,
         decline: choice.decline,
+        // This device drew an access card from the verified ask (the fold
+        // keeps an access effect only when it passed): say so, or the
+        // answer counts for nothing.
+        grant_v: is_access(st).then_some(ligus_core::flow::access::GRANT_V1),
+        revokes: false,
     }))
+}
+
+/// Whether `st` is an access card the fold kept as one.
+pub fn is_access(st: &AskState) -> bool {
+    ligus_core::flow::access::effect_of(st).is_some()
 }
 
 /// What an outside prompt (`ligus hook permission`) asks the person to

@@ -16,6 +16,7 @@ import { Badge, Button, EmptyHint, ErrorState, Field, FormDisclosure, LoadingSta
 import { IconLock } from "@/lib/icons";
 import { EgressPresetsPanel } from "./EgressPresetsPanel";
 import { CliUserConfigPanel } from "./CliUserConfigPanel";
+import { AccessGrantsPanel } from "./AccessGrantsPanel";
 
 const STATE_TONE: Record<string, Tone> = {
   open: "neutral",
@@ -43,6 +44,7 @@ export function GuardsSection({ chat }: { chat?: { id: string; title: string } |
       {q.isPending && <LoadingState rows={2} label="Loading guards" />}
       {d && <DearthPanel d={d} onChanged={() => qc.invalidateQueries({ queryKey: ["dearth-state"] })} />}
       <EgressPresetsPanel chat={chat} />
+      <AccessGrantsPanel />
       <CliUserConfigPanel />
       <ThrottlePanel />
       <HygienePanel />

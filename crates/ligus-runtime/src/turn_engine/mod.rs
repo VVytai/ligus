@@ -8,6 +8,7 @@
 //! inputs. What differs per host (catalogs, the repo gate, worktree reuse,
 //! finalize follow-ups, the UI) is a [`TurnHost`].
 
+pub mod access;
 pub mod ligus;
 pub mod mcp;
 pub mod stop;
@@ -297,6 +298,12 @@ pub trait TurnHost: Sync {
     fn tools_selected(&self, _per_server: &[(String, u32, u32)]) {}
     fn progress(&self, _progress: &crate::patch_leaving::ProgressTracker) {}
     fn egress_denials(&self, _denied: &[crate::egress::HostPort]) {}
+    /// This host applies access grants from people using its agents who
+    /// aren't its own person (agent access requests): the desktop's
+    /// Settings → Guards switch, `LIGUS_ACCESS_GRANTS=accept` headless.
+    fn accept_access_grants(&self) -> bool {
+        crate::chat_service::accept_from_others_env()
+    }
     fn usage_error(&self, _provider: ModelProviderKind, _message: &str) {}
     /// An agent turn passed agent access and is about to run (`agent`: the
     /// responder's name). A host may tell the owner when someone else uses
@@ -472,6 +479,16 @@ pub async fn run<H: TurnHost>(host: &H, input: TurnInput) -> Result<TurnOutcome,
         policy.linked_hosts = linked;
     }
 
+    // Access cards (agent access requests): a CLI agent's turn under an
+    // open, untightened envelope can be granted hosts while it runs. Its
+    // chat grants in force start it off (this agent, on this host, every
+    // person behind the turn the grantor).
+    let turn_access = if cli && widenable && tools_allowed && host.ligus().is_some() {
+        Some(access::begin(host, &mut policy, &session, workspace_id, chat_id, reply_to, &responder, shell_allowed))
+    } else {
+        None
+    };
+
     // MCP tools: the Anthropic loop, and HTTP runtimes that run the tool
     // loop. Injection markers in their results lock the chat down after.
     let hits = InjectionHits::default();
@@ -632,6 +649,7 @@ pub async fn run<H: TurnHost>(host: &H, input: TurnInput) -> Result<TurnOutcome,
             message_id: mid,
             worktree: worktree.as_ref().map(|w| w.path.clone()),
             timeout,
+            access: turn_access,
         },
     );
     let system = iface.system(system, &host.directive_guidance());

@@ -96,7 +96,7 @@ fn action(i: &Ids, kind: &str) -> PhoneAction {
     match kind {
         "post" => PhoneAction::Post { chat_id: i.chat, text: "Ship it after lunch.".into() },
         "vote" => PhoneAction::Vote { chat_id: i.chat, proposal_id: i.proposal, diff_digest: DIGEST.into(), approved: true },
-        "answer" => PhoneAction::Answer { chat_id: i.chat, ask_id: u(7), answer: "yes".into(), option_index: Some(0), ask_digest: String::new(), text: String::new(), decline: false },
+        "answer" => PhoneAction::Answer { chat_id: i.chat, ask_id: u(7), answer: "yes".into(), option_index: Some(0), ask_digest: String::new(), text: String::new(), decline: false, grant_v: None },
         "clearLockdown" => PhoneAction::ClearLockdown { chat_id: i.chat, raises: vec![u(0x20), u(0x21)] },
         "requestApply" => PhoneAction::RequestApply {
             chat_id: i.chat,
@@ -130,7 +130,7 @@ fn payload(i: &Ids, a: &PhoneAction) -> SessionEvent {
                 diff_digest: Some(diff_digest.clone()),
             },
         },
-        PhoneAction::Answer { ask_id, answer, option_index, ask_digest, text, decline, .. } => SessionEvent::FlowRecorded {
+        PhoneAction::Answer { ask_id, answer, option_index, ask_digest, text, decline, grant_v, .. } => SessionEvent::FlowRecorded {
             record: FlowRecord::HumanAnswered(HumanAnswered {
                 ask_id: *ask_id,
                 answer: answer.clone(),
@@ -140,6 +140,8 @@ fn payload(i: &Ids, a: &PhoneAction) -> SessionEvent {
                 text: text.clone(),
                 ask_digest: ask_digest.clone(),
                 decline: *decline,
+                grant_v: *grant_v,
+                revokes: false,
             }),
         },
         PhoneAction::ClearLockdown { chat_id, raises } => SessionEvent::ChatLockdownCleared { chat_id: *chat_id, raises: raises.clone() },
@@ -456,6 +458,7 @@ fn phone_answer_v2_goldens() {
         ask_digest: digest.into(),
         text: text.into(),
         decline,
+        grant_v: None,
     };
     for (n, (label, asked, tweak)) in [
         ("answer/v2", answer("Postgres", Some(0), "keep the dev db", false), 0u8),

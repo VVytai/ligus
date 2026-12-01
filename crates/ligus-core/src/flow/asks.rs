@@ -36,7 +36,7 @@ use uuid::Uuid;
 
 use super::{
     agent_from_key, AskEffect, AskPoster, AskState, AskVote, FlowRecord, FlowState, HumanAnswered, HumanAsk, MAX_FOLDED_TEXT_CHARS,
-    EFFECT_PERMISSION, EFFECT_SECRET, MAX_ASKS_PER_CHAT, MAX_AUDIENCE_PEOPLE, MAX_COUNTED_ANSWERS,
+    EFFECT_ACCESS, EFFECT_PERMISSION, EFFECT_SECRET, MAX_ASKS_PER_CHAT, MAX_AUDIENCE_PEOPLE, MAX_COUNTED_ANSWERS,
     MAX_EFFECT_DETAIL_BYTES, ORIGIN_OUTSIDE, PRIMARY,
 };
 use crate::identity::{ActorKind, CfgFrontier};
@@ -261,6 +261,11 @@ impl AskProvenance {
                 });
                 p.effect_ok = match &a.effect {
                     None => true,
+                    Some(e) if e.kind == EFFECT_ACCESS => {
+                        // An access card: only from the turn's host naming
+                        // itself, never as an outside prompt.
+                        access_well_formed(a, e) && p.from_host && e.host_device_id.is_some() && e.host_device_id == host
+                    }
                     Some(e) => {
                         effect_well_formed(e)
                             && ((p.from_host && e.host_device_id.is_some() && e.host_device_id == host)
@@ -277,7 +282,7 @@ impl AskProvenance {
                     !st.ask.permission || may_grant(st, roster, &p.by.id, p.signer)
                 });
                 if let Some(st) = st {
-                    p.why = answer_why(st, ans, env, roster, &p).unwrap_or_default();
+                    p.why = if ans.revokes { revoke_why(st, ans, roster, &p) } else { answer_why(st, ans, env, roster, &p) }.unwrap_or_default();
                 }
             }
             _ => {}
@@ -293,6 +298,46 @@ fn effect_well_formed(e: &AskEffect) -> bool {
         && e.detail.len() <= MAX_EFFECT_DETAIL_BYTES
         && e.title.len() <= MAX_EFFECT_DETAIL_BYTES
         && e.host_device_id.is_some()
+}
+
+/// An access card a reader can show (0.6): a v2 ask with Ligus's three
+/// labels, put to one person who is the effect's grantee, for the agent the
+/// ask names, and every item passing the never-requestable list again here
+/// (a forged effect naming a private address draws as a plain question).
+fn access_well_formed(a: &HumanAsk, e: &AskEffect) -> bool {
+    let Some(acc) = e.access.as_ref() else { return false };
+    a.v >= super::ASK_V2
+        && a.options.len() == ligus_proto::ask_text::ACCESS_LABELS.len()
+        && a.quorum.is_none_or(|q| q <= 1)
+        && a.origin.is_none()
+        && !a.permission
+        && a.audience.as_ref().and_then(|au| au.single()) == Some(acc.grantee.as_str())
+        && acc.agent_id == agent_from_key(&a.agent_key)
+        && (acc.agent_id.is_some() || a.agent_key == PRIMARY)
+        && e.title.chars().count() <= super::access::MAX_REASON_CHARS
+        && e.detail.is_empty()
+        && super::access::check_effect(acc).is_ok()
+}
+
+/// Why a revoke (`revokes: true`) doesn't count for `st` (`None`: it
+/// does): it takes back an access grant, and only the member who allowed
+/// it may, from a device of theirs, over the card's digest.
+fn revoke_why(st: &AskState, ans: &HumanAnswered, roster: &RosterState, p: &AskProvenance) -> Option<String> {
+    if super::access::grant_of(st).is_none() {
+        return Some("nothing to revoke".into());
+    }
+    let author = p.by.id.as_str();
+    if st.answered_by.first().is_none_or(|g| g.member_id != author) {
+        return Some("not the grantor".into());
+    }
+    let Some(account) = roster.members.get(author).and_then(|m| m.account_id) else { return Some("not a person in this workspace".into()) };
+    if !p.signer.is_some_and(|d| roster.account_certified(account, d)) {
+        return Some("not signed by a device of theirs".into());
+    }
+    if !st.digest.is_empty() && ans.ask_digest != st.digest {
+        return Some("answers another question".into());
+    }
+    None
 }
 
 /// An outside prompt (section 8.2): a person's own device raises it, as
@@ -362,6 +407,25 @@ fn answer_why(st: &AskState, ans: &HumanAnswered, env: &SessionEventEnvelope, ro
         if !st.digest.is_empty() && ans.ask_digest != st.digest {
             return Some(if ans.ask_digest.is_empty() { "answered on an older version".into() } else { "answers another question".into() });
         }
+    }
+    if let Some(e) = grant.as_ref().filter(|e| e.kind == EFFECT_ACCESS) {
+        // An access card (0.6): its one grantee (the audience check above),
+        // drawn from the verified ask by a device that knows the effect
+        // (`grantV`; an older device's answer never counts), with their
+        // passkey where the effect says so.
+        if !st.is_v2() || st.ask.audience.as_ref().and_then(|a| a.single()) != Some(author) {
+            return Some("not asked".into());
+        }
+        if !ans.grant_v.is_some_and(|v| v >= super::access::GRANT_V1) {
+            return Some("answered on an older version".into());
+        }
+        if e.needs_presence() {
+            let present = crate::authz::passkeys::verify_stamped(env, roster).ok().flatten();
+            if present != Some(account) {
+                return Some("no passkey".into());
+            }
+        }
+        return None;
     }
     if let Some(e) = grant {
         if !may_grant(st, roster, author, p.signer) {
@@ -538,7 +602,11 @@ impl FlowState {
             FlowRecord::HumanAnswered(ans) => {
                 if let Some(st) = self.asks.get_mut(&ans.ask_id) {
                     st.legacy_settled = true;
-                    st.answer_with(ans, p);
+                    if ans.revokes {
+                        st.revoke_with(ans, p);
+                    } else {
+                        st.answer_with(ans, p);
+                    }
                 }
             }
             _ => {}
@@ -547,6 +615,29 @@ impl FlowState {
 }
 
 impl AskState {
+    /// Fold a revoke (`p.why` empty: it counts). The first that counts
+    /// stands; a revoke never re-opens the card or changes its answer.
+    fn revoke_with(&mut self, ans: &HumanAnswered, p: &AskProvenance) {
+        let vote = AskVote {
+            member_id: p.by.id.clone(),
+            name: if p.by.name.is_empty() { ans.by.clone() } else { p.by.name.clone() },
+            event_id: p.event_id,
+            device_id: p.signer,
+            at_ms: ans.at_ms,
+            why: String::new(),
+            ..Default::default()
+        };
+        let counts = p.why.is_empty() && !p.legacy || (p.legacy && super::access::grant_of(self).is_some());
+        if counts {
+            if self.revoked.is_none() {
+                self.revoked = Some(vote);
+            }
+        } else if self.uncounted.len() < MAX_COUNTED_ANSWERS {
+            let why = if p.why.is_empty() { "nothing to revoke".into() } else { p.why.clone() };
+            self.uncounted.push(AskVote { why, ..vote });
+        }
+    }
+
     /// Fold one answer (`p.why` empty: it counts).
     fn answer_with(&mut self, ans: &HumanAnswered, p: &AskProvenance) {
         let vote = AskVote {

@@ -154,7 +154,7 @@ fn actions(f: &Fixture) -> Vec<PhoneAction> {
     vec![
         PhoneAction::Post { chat_id: f.chat, text: "from my phone".into() },
         PhoneAction::Vote { chat_id: f.chat, proposal_id: f.pid, diff_digest: f.digest.clone(), approved: true },
-        PhoneAction::Answer { chat_id: f.chat, ask_id: Uuid::from_u128(5), answer: "yes".into(), option_index: Some(0), ask_digest: String::new(), text: String::new(), decline: false },
+        PhoneAction::Answer { chat_id: f.chat, ask_id: Uuid::from_u128(5), answer: "yes".into(), option_index: Some(0), ask_digest: String::new(), text: String::new(), decline: false, grant_v: None },
         PhoneAction::ClearLockdown { chat_id: f.chat, raises: vec![Uuid::from_u128(0x77)] },
         PhoneAction::RequestApply {
             chat_id: f.chat,

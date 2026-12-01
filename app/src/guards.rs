@@ -1119,6 +1119,54 @@ pub(crate) fn set_github_login_for_agents(state: State<AppState>, enabled: bool)
     Ok(())
 }
 
+/// Settings → Guards: "Accept access grants from people using my agents"
+/// (device-local, off by default).
+#[tauri::command]
+pub(crate) fn get_accept_access_grants(state: State<AppState>) -> bool {
+    state.settings.lock().unwrap().accept_access_grants
+}
+
+#[tauri::command]
+pub(crate) fn set_accept_access_grants(state: State<AppState>, enabled: bool) -> Result<(), String> {
+    let mut s = state.settings.lock().unwrap();
+    s.accept_access_grants = enabled;
+    crate::save_settings(&state.data_dir, &s);
+    Ok(())
+}
+
+/// Settings → Guards → "Access you've given agents": the grants this
+/// device's person gave, and the grants this device holds from others,
+/// newest first (`workspace_id`: one workspace, else all).
+#[tauri::command]
+pub(crate) fn list_access_grants(state: State<AppState>, workspace_id: Option<String>) -> Result<Vec<ligus_runtime::chat_service::GrantRow>, String> {
+    let ws = workspace_id.as_deref().map(Uuid::parse_str).transpose().map_err(|e| e.to_string())?;
+    let svc = state.service.lock().unwrap();
+    svc.access_grants(ws, ligus_core::flow::now_ms()).map_err(|e| e.to_string())
+}
+
+/// Revoke a grant this device's person gave (signed; every host stops
+/// applying it at once).
+#[tauri::command]
+pub(crate) fn revoke_access_grant(app: tauri::AppHandle, state: State<AppState>, session_id: String, grant_id: String) -> Result<(), String> {
+    let sid = Uuid::parse_str(&session_id).map_err(|e| e.to_string())?;
+    let gid = Uuid::parse_str(&grant_id).map_err(|e| e.to_string())?;
+    let mut svc = state.service.lock().unwrap();
+    let session = svc.load_resolving(sid).map_err(|e| e.to_string())?.ok_or("unknown chat")?;
+    svc.revoke_access(session.id, session.workspace_id, gid).map_err(|e| e.to_string())?;
+    drop(svc);
+    let _ = tauri::Emitter::emit(&app, "workspace://synced", 1);
+    Ok(())
+}
+
+/// Drop a grant this device holds (writes nothing; it never applies here
+/// again).
+#[tauri::command]
+pub(crate) fn drop_access_grant(state: State<AppState>, workspace_id: String, grant_id: String) -> Result<(), String> {
+    let ws = Uuid::parse_str(&workspace_id).map_err(|e| e.to_string())?;
+    let gid = Uuid::parse_str(&grant_id).map_err(|e| e.to_string())?;
+    state.service.lock().unwrap().drop_access_grant(ws, gid).map_err(|e| e.to_string())
+}
+
 /// Whether `workspace_id`'s CLI agents run with the user's own CLI setup.
 pub(crate) fn workspace_cli_user_config(state: &AppState, workspace_id: Uuid) -> bool {
     state.settings.lock().unwrap().cli_user_config_workspaces.contains(&workspace_id.to_string())

@@ -69,6 +69,10 @@ impl TurnHost for DesktopHost<'_> {
         crate::guards::record_mcp_tools(self.state, tagged);
     }
 
+    fn accept_access_grants(&self) -> bool {
+        self.state.settings.lock().unwrap().accept_access_grants
+    }
+
     fn ligus(&self) -> Option<Arc<LigusMcp>> {
         Some(crate::agent_iface::server(self.app))
     }

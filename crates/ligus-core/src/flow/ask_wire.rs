@@ -135,6 +135,8 @@ impl<'de> Deserialize<'de> for HumanAnswered {
             text: lenient(&rest, "text"),
             ask_digest: lenient(&rest, "askDigest"),
             decline: lenient(&rest, "decline"),
+            grant_v: lenient(&rest, "grantV"),
+            revokes: lenient(&rest, "revokes"),
         })
     }
 }
