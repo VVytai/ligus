@@ -246,11 +246,13 @@ async fn resolves_publicly(host: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// The hosts the person linked in their own messages in `session`
-/// (the most recent 100), as `found: linked` reads them.
+/// The hosts the person linked in their own messages in `session` (their
+/// most recent 20: each is checked against the signed log), as `found:
+/// linked` reads them. A link older than that reads as found by the agent,
+/// which only asks for the passkey.
 fn linked_by(svc: &crate::ChatService, session: &ligus_core::ChatSession, member: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    let mine = session.messages.iter().rev().filter(|m| m.role == ligus_core::MessageRole::User && m.actor_identity.as_ref().is_some_and(|a| a.id == member)).take(100);
+    let mine = session.messages.iter().rev().filter(|m| m.role == ligus_core::MessageRole::User && m.actor_identity.as_ref().is_some_and(|a| a.id == member)).take(20);
     for m in mine {
         for h in svc.person_linked_hosts(session.workspace_id, session.id, m.id, &m.body) {
             if !out.contains(&h) {
