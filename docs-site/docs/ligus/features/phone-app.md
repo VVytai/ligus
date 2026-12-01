@@ -646,7 +646,7 @@ the request's signature and computes the code itself. The request expires
 after 15 minutes, and a device can ask a few times an hour at most. See
 [Steps that need your passkey](linked-devices.md#passkey-hand-off).
 
-## Push notifications
+## Push notifications {#push-notifications}
 
 With [remote access through a relay](../../operate/networking/remote-access.md) set up,
 `ligus serve` can wake the phone with a notification. The content is end-to-end

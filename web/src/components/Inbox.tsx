@@ -244,7 +244,7 @@ export function Inbox({ items, actions }: { items: readonly NeedsYouItem[]; acti
             actions={
               item.fact?.kind === "notMe" ? (
                 <>
-                  {item.fact.help && <InfoTip label="what Not me does" text={item.fact.help} />}
+                  {item.fact.help && <InfoTip label="what Not me does" help="devices.passkey-handoff" text={item.fact.help} />}
                   <Button size="sm" onClick={() => actions.openSettingsTab("account")}>
                     My devices
                   </Button>
@@ -252,7 +252,7 @@ export function Inbox({ items, actions }: { items: readonly NeedsYouItem[]; acti
               ) : item.fact?.help || item.fact?.kind === "mismatch" ? (
                 <InfoTip
                   label={item.fact.kind === "mismatch" ? "a request that didn't match" : "a link that didn't finish"}
-                  text={item.fact.help ?? APPROVAL_COPY.aboutMismatch}
+                  help="devices.code-mismatch" text={item.fact.help ?? APPROVAL_COPY.aboutMismatch}
                 />
               ) : undefined
             }

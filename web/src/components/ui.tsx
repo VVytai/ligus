@@ -18,6 +18,8 @@ import {
 } from "@/lib/icons";
 import { SESSION_STATE_META, type SessionState } from "@/lib/sessionState";
 import { dismissHint, isHintDismissed } from "@/lib/hints";
+import { helpUrl, openDocs, type HelpId } from "@/lib/helpLinks";
+import { helpTip } from "@/components/Tooltip";
 import { useRowMenu, type RowAction } from "@/components/RowMenu";
 
 type Variant = "primary" | "ghost" | "danger" | "success" | "quiet";
@@ -110,6 +112,7 @@ export function Section({
   title,
   action,
   info,
+  help,
   tag,
   children,
   className = "",
@@ -119,19 +122,19 @@ export function Section({
   /// An anchor to jump to (`#my-devices`).
   id?: string;
   action?: ReactNode;
-  /// The explanation, behind a small "?" beside the title.
-  info?: string;
   /// A small muted label after the title ("from workspace").
   tag?: ReactNode;
   children: ReactNode;
   className?: string;
-}) {
+  /// `info`: the explanation, behind a small "?" beside the title; `help`:
+  /// its docs section.
+} & HelpInfo) {
   return (
     <section id={id} className={`mb-5 ${className}`}>
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
           <h2 className="ligus-section">{title}</h2>
-          {info && <InfoTip label={title} text={info} />}
+          {info && help && <InfoTip label={title} text={info} help={help} />}
           {tag}
         </div>
         {action}
@@ -640,42 +643,51 @@ export function SelectField({
 }
 
 /// The one "what is this" affordance: a small "?" that shows `text` as a
-/// tooltip on hover or keyboard focus. The text is also in the accessibility
-/// tree (aria-describedby on a visually hidden copy), so hiding the
-/// explanation from the screen never hides it from a screen reader. With
-/// `docs`, clicking opens that docs page.
+/// tooltip on hover or keyboard focus, ending with "Learn more →" to the
+/// docs section for `help` (lib/helpLinks.json). Clicking the "?" (or Enter)
+/// opens that section too. The text is also in the accessibility tree
+/// (aria-describedby on a visually hidden copy), so hiding the explanation
+/// from the screen never hides it from a screen reader.
 export function InfoTip({
   label,
   text,
+  help,
   onOpen,
 }: {
   /// What it explains, for the accessible name ("About Tools reachable").
   label: string;
   text: string;
-  /// Optional click action (open the docs page).
+  /// The docs section behind it. Every "?" has one.
+  help: HelpId;
+  /// Optional click action instead of opening the docs.
   onOpen?: () => void;
 }) {
   const id = useId();
+  const url = helpUrl(help);
   return (
     <>
       <button
         type="button"
-        data-tip={text}
+        {...helpTip(text, url)}
         aria-label={`About ${label}`}
         aria-describedby={id}
         data-testid="info-tip"
-        onClick={onOpen}
+        data-help={help}
+        onClick={onOpen ?? (() => openDocs(url))}
         className="inline-grid h-[18px] align-middle w-[18px] shrink-0 place-items-center rounded-full border text-[11px] font-semibold leading-none text-ink-soft transition-colors hover:text-ink"
-        style={{ borderColor: "var(--ligus-line)", cursor: onOpen ? "pointer" : "help" }}
+        style={{ borderColor: "var(--ligus-line)", cursor: "pointer" }}
       >
         ?
       </button>
       <span id={id} className="sr-only">
-        {text}
+        {text} Learn more in the docs.
       </span>
     </>
   );
 }
+
+/// What a "?" explains and where its docs are: `info` needs a `help` id.
+export type HelpInfo = { info?: string; help: HelpId } | { info?: undefined; help?: undefined };
 
 /// A compact inline hint: one short muted line, never a paragraph.
 export function Hint({ children, className = "" }: { children: ReactNode; className?: string }) {
@@ -688,8 +700,9 @@ export function Hint({ children, className = "" }: { children: ReactNode; classN
 
 /// A one-time hint: a short muted line with a dismiss button. Dismissal is
 /// remembered per viewer on this device (lib/hints.ts); if storage is blocked
-/// it shows again next time, and it never blocks rendering.
-export function OnceHint({ id, children }: { id: string; children: ReactNode }) {
+/// it shows again next time, and it never blocks rendering. With `help`, the
+/// line ends with "Learn more →" to that docs section.
+export function OnceHint({ id, children, help }: { id: string; children: ReactNode; help?: HelpId }) {
   const [hidden, setHidden] = useState(() => isHintDismissed(id));
   if (hidden) return null;
   return (
@@ -698,7 +711,15 @@ export function OnceHint({ id, children }: { id: string; children: ReactNode }) 
       className="mb-3 flex items-start gap-2 px-1 text-[11.5px] leading-5"
       style={{ color: "var(--ligus-ink-soft)" }}
     >
-      <span className="min-w-0 flex-1">{children}</span>
+      <span className="min-w-0 flex-1">
+        {children}
+        {help && (
+          <>
+            {" "}
+            <LearnMore help={help} />
+          </>
+        )}
+      </span>
       <button
         type="button"
         aria-label="Dismiss hint"
@@ -712,6 +733,28 @@ export function OnceHint({ id, children }: { id: string; children: ReactNode }) 
         ×
       </button>
     </div>
+  );
+}
+
+/// "Learn more →": a quiet link to a docs section, for a line of explanation
+/// that is on screen (not behind a "?").
+export function LearnMore({ help }: { help: HelpId }) {
+  const url = helpUrl(help);
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      data-help={help}
+      onClick={(e) => {
+        e.preventDefault();
+        openDocs(url);
+      }}
+      className="whitespace-nowrap font-medium underline-offset-2 hover:underline"
+      style={{ color: "var(--ligus-accent-ink)" }}
+    >
+      Learn more →
+    </a>
   );
 }
 

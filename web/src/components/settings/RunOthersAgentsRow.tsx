@@ -22,7 +22,7 @@ export function RunOthersAgentsRow() {
         <span className="text-sm">Run other people's agents on this computer</span>
         <InfoTip
           label="Run other people's agents on this computer"
-          text="Off: this computer runs only your own agents. An agent someone else placed here doesn't run, and their chat says so. On: it runs on this computer's tools and sign-ins."
+          help="host.run-others-agents" text="Off: this computer runs only your own agents. An agent someone else placed here doesn't run, and their chat says so. On: it runs on this computer's tools and sign-ins."
         />
       </div>
       <Switch on={on.data} label="Run other people's agents on this computer" disabled={save.isPending} onChange={(v) => save.mutate(v)} />

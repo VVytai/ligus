@@ -319,7 +319,7 @@ export function RepositoriesSection() {
             </Button>
           ) : undefined
         }
-        info="The workspace's repositories are shared with every member. Where each one lives on a device stays on that device; other hosts show only whether they have it checked out."
+        help="repos.checkouts" info="The workspace's repositories are shared with every member. Where each one lives on a device stays on that device; other hosts show only whether they have it checked out."
       >
         {data && data.repos.length === 0 && <EmptyHint text="No repositories yet" />}
         {data?.repos.map((r) => <RepoRow key={r.id} r={r} data={data} refresh={refresh} />)}
@@ -437,7 +437,7 @@ export function HostAliasesSection({ data, refresh }: { data: WorkspaceReposDto;
           </Button>
         ) : undefined
       }
-      info="Another name for a repository host, such as the SSH host a self-hosted forge uses. It changes only how this workspace recognizes checkouts, never where git connects, and each device uses it only after someone there accepts it."
+      help="repos.aliases" info="Another name for a repository host, such as the SSH host a self-hosted forge uses. It changes only how this workspace recognizes checkouts, never where git connects, and each device uses it only after someone there accepts it."
     >
       <RowList label="Host aliases">
         {list.map((h) => (
