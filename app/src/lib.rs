@@ -536,6 +536,14 @@ struct LiveSettings {
     /// like the presets above, and ignored while egress is restricted.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     cli_user_config_workspaces: std::collections::BTreeSet<String>,
+    /// "Let agents use my GitHub login on this device": the turn's egress
+    /// proxy adds this device's GitHub token on github.com, api.github.com
+    /// and uploads.github.com (`ligus_runtime::github_login`), so `gh` and
+    /// `git push` work in turns started by this device's own user, and the
+    /// agent never sees the token. Device-local, off by default, ignored
+    /// while a chat is locked down or the workspace is in dearth mode.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    github_login_for_agents: bool,
     /// Per workspace (UUID string): whether this device applies the
     /// workspace's signed sandbox grants (Settings, Sandbox). No entry = the
     /// default: on for the workspace Owner's own devices, off for every
@@ -699,6 +707,7 @@ impl Default for LiveSettings {
             egress_presets_by_workspace: std::collections::HashMap::new(),
             egress_presets_by_chat: std::collections::HashMap::new(),
         cli_user_config_workspaces: Default::default(),
+        github_login_for_agents: false,
         sandbox_grants_here: Default::default(),
         sandbox_grants_seen: Default::default(),
             onboarded: false,
@@ -13521,6 +13530,7 @@ fn build_state_in(app: &AppHandle, data_dir: PathBuf) -> Result<AppState, String
         egress_presets_by_workspace: std::collections::HashMap::new(),
         egress_presets_by_chat: std::collections::HashMap::new(),
         cli_user_config_workspaces: Default::default(),
+        github_login_for_agents: false,
         sandbox_grants_here: Default::default(),
         sandbox_grants_seen: Default::default(),
         onboarded: false,
@@ -17198,6 +17208,8 @@ pub fn run() {
             inspect_mcp_server,
             guards::set_workspace_egress_presets,
             guards::get_workspace_cli_user_config,
+            guards::get_github_login_for_agents,
+            guards::set_github_login_for_agents,
             guards::set_workspace_cli_user_config,
             guards::set_chat_egress_presets,
             guards::set_dearth_mode,

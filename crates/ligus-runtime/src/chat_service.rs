@@ -3316,6 +3316,51 @@ impl ChatService {
         Ok(self.trigger_chain(workspace_id, session_id, message_id, true)?.map(|c| c.lowest))
     }
 
+    /// The hosts a person linked in `message_id`, when it is their **own**
+    /// message: a human's chat message (not an agent's or a runtime's
+    /// output, not a workflow stage prompt), every event shaping it a
+    /// human's. `body` is the message as the turn sees it. Links in agent
+    /// output, or in anyone's earlier messages, never count; a person's
+    /// message only ever widens the turn it starts.
+    pub fn person_linked_hosts(&self, workspace_id: Uuid, session_id: Uuid, message_id: Uuid, body: &str) -> Vec<String> {
+        let Ok(envs) = self.store.list_copies_in(workspace_id, session_id) else { return Vec::new() };
+        let touching = touching_message(&envs, message_id);
+        if touching.is_empty() || touching.iter().any(|e| e.workspace_id != workspace_id) {
+            return Vec::new();
+        }
+        let appended: Vec<&ChatMessage> = touching
+            .iter()
+            .filter_map(|e| match &e.payload {
+                SessionEvent::MessageAppended { message } => Some(message),
+                _ => None,
+            })
+            .collect();
+        let human = !appended.is_empty()
+            && appended.iter().all(|m| {
+                m.role == MessageRole::User && m.responder_id.is_none() && m.workflow_run_id.is_none() && m.kind == ligus_core::TranscriptEventKind::Message
+            })
+            && touching.iter().all(|e| e.actor_stamp.as_ref().is_some_and(|s| s.actor.kind == ligus_core::ActorKind::Human && !s.runtime_effect && !s.actor.id.is_empty()));
+        if !human {
+            return Vec::new();
+        }
+        crate::egress::linked_hosts(body)
+    }
+
+    /// Whether a turn answering `message_id` may use this device's GitHub
+    /// login (its opt-in is on): on a person's device, every person behind
+    /// the turn is this device's own user (a teammate's message never acts
+    /// as them on GitHub); on a box (`ligus serve`, `ligus worker`), which
+    /// has no person of its own, every person behind it is a workspace
+    /// Owner. Unresolved fails closed.
+    pub fn trigger_may_use_github_login(&self, workspace_id: Uuid, session_id: Uuid, message_id: Uuid, box_host: bool) -> bool {
+        let Ok(Some(chain)) = self.trigger_chain(workspace_id, session_id, message_id, true) else { return false };
+        if box_host {
+            chain.lowest == WorkspaceRole::Owner
+        } else {
+            !chain.people.is_empty() && chain.people.iter().all(|p| *p == self.author.id)
+        }
+    }
+
     /// The signed sandbox grants in force for `workspace_id`
     /// (`WorkspaceSandboxSet` on its config log; none when it has none).
     pub fn sandbox_grants(&self, workspace_id: Uuid) -> ligus_core::sandbox::SandboxGrants {

@@ -109,8 +109,15 @@ impl std::fmt::Display for HostPort {
 /// widening. Hosts are matched exactly, on port 443, with the proxy's SNI pin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum EgressPreset {
+    /// GitHub only, for reading public repositories: web pages, the API,
+    /// archives, raw files and release downloads. Read-only in practice: the
+    /// agent has no GitHub credentials (writing needs the device's "Let
+    /// agents use my GitHub login" opt-in, `crate::github_login`).
+    Github,
     /// npm, crates.io, PyPI and GitHub: what `npm install`, `cargo build`,
-    /// `pip install` and a git dependency fetch.
+    /// `pip install` and a git dependency fetch. It still includes the
+    /// `github` preset's hosts (git dependencies need them), so turning it on
+    /// keeps working as before.
     PackageRegistries,
     /// `mcp-proxy.anthropic.com`, for Claude Code turns only: the proxy
     /// behind the user's claude.ai MCP connectors (Drive, Gmail, ...). It
@@ -121,11 +128,12 @@ pub enum EgressPreset {
 
 impl EgressPreset {
     /// Every preset, in display order.
-    pub const ALL: &'static [EgressPreset] = &[EgressPreset::PackageRegistries, EgressPreset::ClaudeConnectors];
+    pub const ALL: &'static [EgressPreset] = &[EgressPreset::Github, EgressPreset::PackageRegistries, EgressPreset::ClaudeConnectors];
 
     /// The preset's name in settings and `LIGUS_SANDBOX_EGRESS_PRESETS`.
     pub fn name(self) -> &'static str {
         match self {
+            EgressPreset::Github => "github",
             EgressPreset::PackageRegistries => "package-registries",
             EgressPreset::ClaudeConnectors => "claude-connectors",
         }
@@ -133,6 +141,7 @@ impl EgressPreset {
 
     pub fn label(self) -> &'static str {
         match self {
+            EgressPreset::Github => "GitHub (read-only)",
             EgressPreset::PackageRegistries => "Package registries",
             EgressPreset::ClaudeConnectors => "Claude connectors",
         }
@@ -156,6 +165,7 @@ impl EgressPreset {
     /// The host names the preset adds.
     pub fn host_names(self) -> &'static [&'static str] {
         match self {
+            EgressPreset::Github => GITHUB_HOSTS,
             EgressPreset::PackageRegistries => &[
                 // npm
                 "registry.npmjs.org",
@@ -166,12 +176,13 @@ impl EgressPreset {
                 // PyPI
                 "pypi.org",
                 "files.pythonhosted.org",
-                // GitHub
+                // GitHub (the `github` preset's hosts)
                 "github.com",
                 "api.github.com",
                 "codeload.github.com",
                 "objects.githubusercontent.com",
                 "raw.githubusercontent.com",
+                "release-assets.githubusercontent.com",
             ],
             EgressPreset::ClaudeConnectors => &["mcp-proxy.anthropic.com"],
         }
@@ -182,7 +193,7 @@ impl EgressPreset {
     /// pre-flight).
     pub fn only_for(self) -> Option<ligus_core::ModelProviderKind> {
         match self {
-            EgressPreset::PackageRegistries => None,
+            EgressPreset::Github | EgressPreset::PackageRegistries => None,
             EgressPreset::ClaudeConnectors => Some(ligus_core::ModelProviderKind::ClaudeCode),
         }
     }
@@ -192,6 +203,17 @@ impl EgressPreset {
         self.host_names().iter().map(|h| HostPort::new(*h, 443)).collect()
     }
 }
+
+/// The `github` preset: GitHub's web and API hosts, archive and raw-file
+/// hosts, and release downloads.
+const GITHUB_HOSTS: &[&str] = &[
+    "github.com",
+    "api.github.com",
+    "codeload.github.com",
+    "objects.githubusercontent.com",
+    "raw.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+];
 
 impl std::fmt::Display for EgressPreset {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -204,9 +226,35 @@ pub struct EgressProxy {
     port: u16,
     token: String,
     unix_socket: Option<PathBuf>,
+    github_socket: Option<PathBuf>,
+    github: Option<Arc<crate::github_login::GithubLogin>>,
     denials: Arc<Mutex<Vec<HostPort>>>,
     stop: Option<tokio::sync::oneshot::Sender<()>>,
     thread: Option<std::thread::JoinHandle<()>>,
+}
+
+/// What a proxy is started with ([`EgressProxy::start_opts`]).
+#[derive(Default)]
+pub struct ProxyOptions {
+    /// The allow-list.
+    pub allow: Vec<HostPort>,
+    /// Also listen on this unix socket (the Linux sandbox reaches the host
+    /// only through a bind-mounted socket).
+    pub unix_socket: Option<PathBuf>,
+    /// Gateway routes (one per gateway the turn may use).
+    pub routes: Vec<ResolvedGateway>,
+    /// Allow-list entries that may only reach **public** addresses: the
+    /// hosts a person linked in the message that started the turn
+    /// ([`linked_allow`]). A name that resolves to a private, LAN, tailnet,
+    /// loopback, link-local or metadata address is refused for them, even
+    /// though the allow-list's other entries may reach a private address (a
+    /// self-hosted MCP server).
+    pub public_only: Vec<HostPort>,
+    /// This device's GitHub login for the turn (`crate::github_login`): the
+    /// proxy answers `CONNECT` to the token hosts itself and adds the token.
+    pub github: Option<Arc<crate::github_login::GithubLogin>>,
+    /// macOS: the socket `gh` is pointed at (plain HTTP, GitHub only).
+    pub github_socket: Option<PathBuf>,
 }
 
 impl EgressProxy {
@@ -219,60 +267,73 @@ impl EgressProxy {
 
     /// [`Self::start`] with gateway routes (one per gateway the turn may use).
     pub fn start_with(allow: Vec<HostPort>, unix_socket: Option<&Path>, routes: Vec<ResolvedGateway>) -> std::io::Result<Self> {
+        Self::start_opts(ProxyOptions { allow, unix_socket: unix_socket.map(Path::to_path_buf), routes, ..Default::default() })
+    }
+
+    /// Start a proxy with every option ([`ProxyOptions`]).
+    pub fn start_opts(o: ProxyOptions) -> std::io::Result<Self> {
+        let ProxyOptions { allow, unix_socket, routes, public_only, github, github_socket } = o;
         let std_listener = std::net::TcpListener::bind(("127.0.0.1", 0))?;
         std_listener.set_nonblocking(true)?;
         let port = std_listener.local_addr()?.port();
         #[cfg(unix)]
-        let unix_listener = match unix_socket {
-            Some(p) => {
-                let _ = std::fs::remove_file(p);
-                let l = std::os::unix::net::UnixListener::bind(p)?;
-                l.set_nonblocking(true)?;
-                Some(l)
-            }
-            None => None,
+        let bind_unix = |p: &Path| -> std::io::Result<std::os::unix::net::UnixListener> {
+            let _ = std::fs::remove_file(p);
+            let l = std::os::unix::net::UnixListener::bind(p)?;
+            l.set_nonblocking(true)?;
+            Ok(l)
+        };
+        #[cfg(unix)]
+        let unix_listener = unix_socket.as_deref().map(bind_unix).transpose()?;
+        #[cfg(unix)]
+        let gh_listener = match (&github, github_socket.as_deref()) {
+            (Some(_), Some(p)) => Some(bind_unix(p)?),
+            _ => None,
+        };
+        #[cfg(not(unix))]
+        let github_socket: Option<PathBuf> = {
+            let _ = github_socket;
+            None
         };
         let mut raw = [0u8; 24];
         getrandom::fill(&mut raw).map_err(|e| std::io::Error::other(e.to_string()))?;
         let token: String = raw.iter().map(|b| format!("{b:02x}")).collect();
         let denials = Arc::new(Mutex::new(Vec::new()));
         let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
-        let shared = Arc::new(Shared { allow, token: token.clone(), denials: denials.clone(), routes });
+        let shared = Arc::new(Shared { allow, public_only, token: token.clone(), denials: denials.clone(), routes, github: github.clone() });
         let thread = std::thread::Builder::new().name("ligus-egress".into()).spawn(move || {
             let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
             rt.block_on(async move {
                 let Ok(tcp) = tokio::net::TcpListener::from_std(std_listener) else { return };
-                #[cfg(unix)]
-                let unix = unix_listener.and_then(|l| tokio::net::UnixListener::from_std(l).ok());
-                let mut stop_rx = stop_rx;
-                loop {
-                    #[cfg(unix)]
-                    let next_unix = async {
-                        match &unix {
-                            Some(u) => u.accept().await.ok().map(|(s, _)| s),
-                            None => std::future::pending().await,
-                        }
-                    };
-                    #[cfg(not(unix))]
-                    let next_unix = std::future::pending::<Option<()>>();
-                    tokio::select! {
-                        _ = &mut stop_rx => break,
-                        Ok((s, _)) = tcp.accept() => {
-                            let sh = shared.clone();
-                            tokio::spawn(async move { let _ = handle(s, &sh).await; });
-                        }
-                        Some(s) = next_unix => {
-                            let sh = shared.clone();
-                            #[cfg(unix)]
-                            tokio::spawn(async move { let _ = handle(s, &sh).await; });
-                            #[cfg(not(unix))]
-                            let _ = (s, sh);
-                        }
+                let sh = shared.clone();
+                tokio::spawn(async move {
+                    while let Ok((s, _)) = tcp.accept().await {
+                        let sh = sh.clone();
+                        tokio::spawn(async move { let _ = handle(s, &sh).await; });
                     }
+                });
+                #[cfg(unix)]
+                if let Some(u) = unix_listener.and_then(|l| tokio::net::UnixListener::from_std(l).ok()) {
+                    let sh = shared.clone();
+                    tokio::spawn(async move {
+                        while let Ok((s, _)) = u.accept().await {
+                            let sh = sh.clone();
+                            tokio::spawn(async move { let _ = handle(s, &sh).await; });
+                        }
+                    });
                 }
+                #[cfg(unix)]
+                if let (Some(g), Some(u)) = (shared.github.clone(), gh_listener.and_then(|l| tokio::net::UnixListener::from_std(l).ok())) {
+                    tokio::spawn(async move {
+                        while let Ok((s, _)) = u.accept().await {
+                            tokio::spawn(g.clone().serve_socket(s));
+                        }
+                    });
+                }
+                let _ = stop_rx.await;
             });
         })?;
-        Ok(Self { port, token, unix_socket: unix_socket.map(Path::to_path_buf), denials, stop: Some(stop_tx), thread: Some(thread) })
+        Ok(Self { port, token, unix_socket, github_socket, github, denials, stop: Some(stop_tx), thread: Some(thread) })
     }
 
     pub fn port(&self) -> u16 {
@@ -301,6 +362,16 @@ impl EgressProxy {
 
     pub fn unix_socket(&self) -> Option<&Path> {
         self.unix_socket.as_deref()
+    }
+
+    /// The turn's GitHub login, when the proxy adds one.
+    pub fn github(&self) -> Option<&Arc<crate::github_login::GithubLogin>> {
+        self.github.as_ref()
+    }
+
+    /// macOS: the socket the turn's `gh` is pointed at.
+    pub fn github_socket(&self) -> Option<&Path> {
+        self.github_socket.as_deref()
     }
 }
 
@@ -335,7 +406,7 @@ impl Drop for EgressProxy {
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
-        if let Some(p) = &self.unix_socket {
+        for p in [&self.unix_socket, &self.github_socket].into_iter().flatten() {
             let _ = std::fs::remove_file(p);
         }
     }
@@ -357,12 +428,15 @@ fn ip_forbidden(ip: IpAddr) -> bool {
 /// machine; any other is resolved here and refused when an address it
 /// resolves to is [`ip_forbidden`] (the vetted address is the one dialed,
 /// so a second lookup can't rebind it).
-async fn connect_upstream(hp: &HostPort) -> std::io::Result<tokio::net::TcpStream> {
-    if hp.is_loopback() {
+/// A `public_only` entry (a linked host) must resolve only to public
+/// addresses ([`ligus_forge::http::is_public_ip`]): never this machine, the
+/// LAN, a tailnet, link-local or a metadata service.
+async fn connect_upstream(hp: &HostPort, public_only: bool) -> std::io::Result<tokio::net::TcpStream> {
+    if hp.is_loopback() && !public_only {
         return tokio::net::TcpStream::connect((hp.host.as_str(), hp.port)).await;
     }
     let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((hp.host.as_str(), hp.port)).await?.collect();
-    if addrs.is_empty() || addrs.iter().any(|a| ip_forbidden(a.ip())) {
+    if addrs.is_empty() || addrs.iter().any(|a| ip_forbidden(a.ip()) || (public_only && !ligus_forge::http::is_public_ip(a.ip()))) {
         return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "endpoint resolves to a local address"));
     }
     tokio::net::TcpStream::connect(&addrs[..]).await
@@ -370,14 +444,21 @@ async fn connect_upstream(hp: &HostPort) -> std::io::Result<tokio::net::TcpStrea
 
 struct Shared {
     allow: Vec<HostPort>,
+    public_only: Vec<HostPort>,
     token: String,
     denials: Arc<Mutex<Vec<HostPort>>>,
     routes: Vec<ResolvedGateway>,
+    github: Option<Arc<crate::github_login::GithubLogin>>,
 }
 
 impl Shared {
     fn allowed(&self, hp: &HostPort) -> bool {
         self.allow.iter().any(|a| a == hp || (a.is_loopback() && hp.is_loopback() && a.port == hp.port))
+    }
+    /// Only public addresses for `hp`: it is a linked host and nothing else
+    /// on the allow-list names it.
+    fn public_only(&self, hp: &HostPort) -> bool {
+        self.public_only.contains(hp)
     }
     fn deny(&self, hp: HostPort) {
         if let Ok(mut d) = self.denials.lock() {
@@ -431,7 +512,7 @@ fn authorized(head: &str, token: &str) -> bool {
     })
 }
 
-fn constant_eq(a: &[u8], b: &[u8]) -> bool {
+pub(crate) fn constant_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
@@ -440,7 +521,7 @@ async fn respond<S: AsyncWrite + Unpin>(s: &mut S, status: &str) {
     let _ = s.flush().await;
 }
 
-async fn handle<S: AsyncRead + AsyncWrite + Unpin>(mut client: S, sh: &Shared) -> std::io::Result<()> {
+async fn handle<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(mut client: S, sh: &Shared) -> std::io::Result<()> {
     let (head, rest) = read_head(&mut client).await?;
     let head_str = String::from_utf8_lossy(&head).into_owned();
     let first = head_str.lines().next().unwrap_or_default().to_string();
@@ -453,7 +534,12 @@ async fn handle<S: AsyncRead + AsyncWrite + Unpin>(mut client: S, sh: &Shared) -
         return gateway_route(client, &method, &target, &head_str, rest, sh).await;
     }
     if !authorized(&head_str, &sh.token) {
-        respond(&mut client, "407 Proxy Authentication Required").await;
+        // With the challenge: clients that send proxy credentials only when
+        // asked (git's libcurl) then retry with the ones in `HTTPS_PROXY`.
+        let _ = client
+            .write_all(b"HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"ligus\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .await;
+        let _ = client.flush().await;
         return Ok(());
     }
     if method.eq_ignore_ascii_case("CONNECT") {
@@ -468,6 +554,12 @@ async fn handle<S: AsyncRead + AsyncWrite + Unpin>(mut client: S, sh: &Shared) -
         }
         client.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n").await?;
         client.flush().await?;
+        // This device's GitHub login: the proxy answers the token hosts
+        // itself (`crate::github_login`).
+        if let Some(g) = sh.github.as_ref().filter(|g| g.intercepts(&hp)) {
+            g.clone().serve_tls(crate::github_login::Rewind::new(rest, client), hp.host.clone()).await;
+            return Ok(());
+        }
         let mut first_bytes = rest;
         if !hp.is_loopback() {
             // Pin the TLS server name to the CONNECT host.
@@ -482,7 +574,7 @@ async fn handle<S: AsyncRead + AsyncWrite + Unpin>(mut client: S, sh: &Shared) -
                 return Ok(());
             }
         }
-        let mut upstream = match connect_upstream(&hp).await {
+        let mut upstream = match connect_upstream(&hp, sh.public_only(&hp)).await {
             Ok(u) => u,
             Err(e) => {
                 sh.deny(hp);
@@ -503,7 +595,7 @@ async fn handle<S: AsyncRead + AsyncWrite + Unpin>(mut client: S, sh: &Shared) -
         respond(&mut client, "403 Forbidden").await;
         return Ok(());
     }
-    let mut upstream = match connect_upstream(&hp).await {
+    let mut upstream = match connect_upstream(&hp, sh.public_only(&hp)).await {
         Ok(u) => u,
         Err(e) => {
             sh.deny(hp);
@@ -869,10 +961,17 @@ pub fn refused_notice(denied: &[HostPort]) -> Option<String> {
         }
     }
     let other = by.get(&RefusedKind::Other)?;
+    let github = other.iter().all(|h| GITHUB_HOSTS.contains(&h.as_str()));
     let mut s = format!(
-        "The agent's sandbox blocked {} — not on this chat's allow-list (its model provider, allowed MCP servers and any egress presets). If the agent needed {}, switch on a network preset for this chat in Settings → Guards → Network presets.",
+        "The agent's sandbox blocked {} — not on this chat's allow-list (its model provider, allowed MCP servers, network presets and the links you sent). {}",
         other.join(", "),
-        if other.len() == 1 { "it" } else { "them" }
+        if github {
+            "To let it read GitHub, switch on the github network preset for this chat (Settings → Guards → Network presets); to let it push or open pull requests as you, turn on Let agents use my GitHub login (Settings → Code hosts)."
+        } else if other.len() == 1 {
+            "If the agent needed it, send the link in your message (links you send are allowed for that turn), or switch on a network preset in Settings → Guards → Network presets."
+        } else {
+            "If the agent needed them, send the links in your message (links you send are allowed for that turn), or switch on a network preset in Settings → Guards → Network presets."
+        }
     );
     let mut optional = Vec::new();
     if let Some(t) = by.get(&RefusedKind::Telemetry) {
@@ -885,6 +984,120 @@ pub fn refused_notice(denied: &[HostPort]) -> Option<String> {
         s.push_str(&format!(" Also blocked, which doesn't affect the turn: {}.", optional.join("; ")));
     }
     Some(s)
+}
+
+// ---------------------------------------------------------------------------
+// Links a person sent
+// ---------------------------------------------------------------------------
+
+/// Most hosts one message's links add.
+pub const MAX_LINKED_HOSTS: usize = 8;
+
+/// Host suffixes that name this machine or a private network, never a
+/// public web site: a link to one isn't allowed automatically.
+const PRIVATE_SUFFIXES: &[&str] = &["localhost", "local", "internal", "lan", "home", "home.arpa", "intranet", "corp", "private", "test", "invalid", "example", "onion"];
+
+/// The hosts of the links in a person's message that the turn it starts
+/// may reach: every `http://` or `https://` URL's host (lowercase, IDNA
+/// form), when it is a public DNS name. Left out: IP literals, single-label
+/// and private names ([`PRIVATE_SUFFIXES`]), URLs that carry a user name or
+/// password, and known telemetry hosts ([`RefusedKind::Telemetry`]). At
+/// most [`MAX_LINKED_HOSTS`], sorted.
+///
+/// Only the person's **own** message counts (the caller checks that it is
+/// a human's, never an agent's output, `ChatService::person_linked_hosts`).
+pub fn linked_hosts(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let lower = text.to_ascii_lowercase();
+    let mut i = 0;
+    while let Some(off) = lower[i..].find("http") {
+        let start = i + off;
+        i = start + 4;
+        let rest = &lower[start..];
+        if !(rest.starts_with("https://") || rest.starts_with("http://")) {
+            continue;
+        }
+        // A scheme glued to a word (`xhttps://`) isn't a link.
+        if start > 0 && lower.as_bytes()[start - 1].is_ascii_alphanumeric() {
+            continue;
+        }
+        let end = text[start..].find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '`' | '|')).map_or(text.len(), |e| start + e);
+        let raw = text[start..end].trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '}', '\'', '*', '_']);
+        i = end.max(i);
+        let Some(host) = public_link_host(raw) else { continue };
+        if !out.contains(&host) {
+            out.push(host);
+        }
+        if out.len() >= MAX_LINKED_HOSTS {
+            break;
+        }
+    }
+    out.sort();
+    out
+}
+
+/// The host of one pasted URL when it may be allowed (see [`linked_hosts`]).
+fn public_link_host(raw: &str) -> Option<String> {
+    let u = url::Url::parse(raw).ok()?;
+    if !matches!(u.scheme(), "http" | "https") || !u.username().is_empty() || u.password().is_some() {
+        return None;
+    }
+    let url::Host::Domain(d) = u.host()? else { return None };
+    let host = d.trim_end_matches('.').to_ascii_lowercase();
+    let labels: Vec<&str> = host.split('.').collect();
+    if labels.len() < 2 || labels.iter().any(|l| l.is_empty()) {
+        return None;
+    }
+    // A numeric last label is an IP literal the URL parser kept as a name.
+    if labels.last().is_some_and(|l| l.bytes().all(|b| b.is_ascii_digit())) {
+        return None;
+    }
+    if PRIVATE_SUFFIXES.iter().any(|s| host == *s || host.ends_with(&format!(".{s}"))) {
+        return None;
+    }
+    if classify_refused(&HostPort::new(host.clone(), 443)) == RefusedKind::Telemetry {
+        return None;
+    }
+    Some(host)
+}
+
+/// The endpoints linked `hosts` add, on port 443: each host and its `www.`
+/// twin (a link to `example.com` that redirects to `www.example.com`, or the
+/// reverse, keeps working; the twin is under the same domain). Every other
+/// redirect target stays blocked: the agent can ask, or the person can send
+/// that link too.
+pub fn linked_allow(hosts: &[String]) -> Vec<HostPort> {
+    let mut v: Vec<HostPort> = Vec::new();
+    for h in hosts.iter().filter_map(|h| public_link_host(&format!("https://{h}/"))) {
+        let twin = match h.strip_prefix("www.") {
+            Some(bare) if bare.contains('.') => bare.to_string(),
+            Some(_) => continue,
+            None => format!("www.{h}"),
+        };
+        v.push(HostPort::new(h, 443));
+        v.push(HostPort::new(twin, 443));
+    }
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// The one quiet line a turn posts when links its person sent were allowed:
+/// "Allowed amazon.com for this turn (you linked it)".
+pub fn linked_note(hosts: &[String]) -> String {
+    match hosts {
+        [one] => format!("Allowed {one} for this turn (you linked it)"),
+        many => format!("Allowed {} for this turn (you linked them)", join_and(many)),
+    }
+}
+
+fn join_and(v: &[String]) -> String {
+    match v {
+        [] => String::new(),
+        [a] => a.clone(),
+        [a, b] => format!("{a} and {b}"),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
 }
 
 #[cfg(test)]
@@ -1003,6 +1216,7 @@ pub(crate) mod tests {
         assert!(resp.starts_with("HTTP/1.1 403"), "{resp}");
         let (_s, resp) = connect_through(&p, &format!("localhost:{up}"), false).await;
         assert!(resp.starts_with("HTTP/1.1 407"), "{resp}");
+        assert!(resp.contains("Proxy-Authenticate: Basic"), "git's libcurl needs the challenge: {resp}");
         let (mut s, resp) = connect_through(&p, &format!("localhost:{up}"), true).await;
         assert!(resp.starts_with("HTTP/1.1 200"), "{resp}");
         s.write_all(b"ping").await.unwrap();
@@ -1074,6 +1288,63 @@ pub(crate) mod tests {
             let got = tokio::time::timeout(std::time::Duration::from_secs(5), s.read_exact(&mut echoed)).await;
             assert!(!matches!(got, Ok(Ok(_))), "a name resolving to loopback is not spliced");
         }
+    }
+
+    #[test]
+    fn linked_hosts_are_public_web_hosts_from_explicit_links() {
+        let msg = "Compare https://www.Amazon.com/dp/B0X?th=1 and (https://amazon.com/gp/x), see <https://github.com/o/r>. \
+                   Not these: http://localhost:3000 http://192.168.1.10/ https://10.0.0.1/ http://printer.local/ https://user:pw@example.com/ \
+                   https://intranet/ https://metadata.google.internal/ https://http-intake.logs.us5.datadoghq.com/ xhttps://evil.example/ \
+                   ftp://files.example.com/ https://[::1]:8080/ https://127.1/ example.org (no scheme).";
+        assert_eq!(linked_hosts(msg), vec!["amazon.com", "github.com", "www.amazon.com"]);
+        // Trailing punctuation and markdown are trimmed; IDNs come out in ASCII.
+        assert_eq!(linked_hosts("[docs](https://docs.rs/tokio)."), vec!["docs.rs"]);
+        assert_eq!(linked_hosts("https://bücher.example.com/x"), vec!["xn--bcher-kva.example.com"]);
+        let many: String = (0..20).map(|i| format!("https://h{i}.example.com/ ")).collect();
+        assert_eq!(linked_hosts(&many).len(), MAX_LINKED_HOSTS);
+        assert!(linked_hosts("").is_empty() && linked_hosts("http https:// http:/").is_empty());
+    }
+
+    #[test]
+    fn linked_allow_adds_www_twins_on_443_only() {
+        let a = linked_allow(&["amazon.com".into(), "www.github.com".into(), "www.com".into()]);
+        let want: Vec<HostPort> =
+            ["amazon.com", "github.com", "www.amazon.com", "www.github.com"].iter().map(|h| HostPort::new(*h, 443)).collect();
+        assert_eq!(a, want);
+        // A host a caller passes in that isn't a public name is dropped.
+        assert!(linked_allow(&["localhost".into(), "10.0.0.1".into(), "x.internal".into()]).is_empty());
+        assert_eq!(linked_note(&["amazon.com".into()]), "Allowed amazon.com for this turn (you linked it)");
+        assert_eq!(linked_note(&["a.com".into(), "b.com".into(), "c.com".into()]), "Allowed a.com, b.com and c.com for this turn (you linked them)");
+    }
+
+    /// A linked host may reach only public addresses: one that resolves to
+    /// the LAN, a tailnet or this machine is refused before connecting.
+    #[tokio::test]
+    async fn linked_hosts_never_reach_private_addresses() {
+        for ip in ["10.0.0.1", "192.168.1.10", "100.100.1.2", "172.16.0.9", "127.0.0.1", "169.254.169.254", "fd00::1"] {
+            let hp = HostPort::new(ip, 443);
+            let r = connect_upstream(&hp, true).await;
+            assert!(r.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied), "{ip}: {r:?}");
+        }
+        // Through the proxy: a public-only entry naming a loopback service.
+        let up = echo_server().await;
+        let hp = HostPort::new("127.0.0.1", up);
+        let p = EgressProxy::start_opts(ProxyOptions { allow: vec![hp.clone()], public_only: vec![hp.clone()], ..Default::default() }).unwrap();
+        let (mut s, resp) = connect_through(&p, &format!("127.0.0.1:{up}"), true).await;
+        if resp.starts_with("HTTP/1.1 200") {
+            s.write_all(b"ping").await.unwrap();
+            let mut b = [0u8; 4];
+            let got = tokio::time::timeout(std::time::Duration::from_secs(5), s.read_exact(&mut b)).await;
+            assert!(!matches!(got, Ok(Ok(_))), "a linked host reached a loopback service");
+        }
+    }
+
+    #[test]
+    fn refused_github_hosts_point_to_the_github_preset() {
+        let n = refused_notice(&[HostPort::new("raw.githubusercontent.com", 443), HostPort::new("api.github.com", 443)]).unwrap();
+        assert!(n.contains("github network preset") && n.contains("Let agents use my GitHub login"), "{n}");
+        let n = refused_notice(&[HostPort::new("example.com", 443)]).unwrap();
+        assert!(n.contains("send the link in your message"), "{n}");
     }
 
     /// A plain Claude Code turn hits exactly these two (live check, Claude

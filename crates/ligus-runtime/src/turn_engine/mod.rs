@@ -444,6 +444,34 @@ pub async fn run<H: TurnHost>(host: &H, input: TurnInput) -> Result<TurnOutcome,
     let cli = rt.provider.is_cli_agent();
     let anthropic_loop = tools_allowed && rt.provider == ModelProviderKind::Anthropic && rt.api_key.is_some();
 
+    // Access the person gave this turn, only under an open, untightened
+    // envelope (dearth mode and a lockdown win):
+    // - links they sent in the message that started it: exactly those
+    //   hosts, public addresses only, for this turn (`egress::linked_hosts`;
+    //   never links in agent output or anyone else's messages);
+    // - this device's GitHub login, when the host opted in and the people
+    //   behind the turn qualify (`ChatService::trigger_may_use_github_login`).
+    let widenable = envelope.egress.is_open() && !envelope.is_tightened();
+    let box_host = matches!(policy.host, crate::executor::HostKind::Worker | crate::executor::HostKind::Serve);
+    policy.github_login = policy.github_login
+        && widenable
+        && reply_to.is_some_and(|t| locked(host).trigger_may_use_github_login(workspace_id, chat_id, t, box_host));
+    if !widenable {
+        policy.linked_hosts.clear();
+    } else if let Some(trigger) = reply_to.filter(|_| policy.linked_hosts.is_empty()) {
+        let body = session.messages.iter().find(|m| m.id == trigger).map(|m| m.body.clone()).unwrap_or_default();
+        let linked = locked(host).person_linked_hosts(workspace_id, chat_id, trigger, &body);
+        // Said only when something in the turn can fetch.
+        let can_fetch = cli || (tools_allowed && tools.run_command && shell_allowed);
+        if !linked.is_empty() && can_fetch {
+            if let Err(e) = locked(host).post_system_note(chat_id, workspace_id, crate::egress::linked_note(&linked)) {
+                tracing::warn!(target: "dispatch", "couldn't note the linked hosts: {e}");
+            }
+            host.changed();
+        }
+        policy.linked_hosts = linked;
+    }
+
     // MCP tools: the Anthropic loop, and HTTP runtimes that run the tool
     // loop. Injection markers in their results lock the chat down after.
     let hits = InjectionHits::default();

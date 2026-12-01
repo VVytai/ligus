@@ -50,6 +50,7 @@ pub mod forge_secrets;
 pub mod envelope_verifier;
 pub mod event_store;
 pub mod executor;
+pub mod github_login;
 pub mod git_attribution;
 pub mod git_worktree;
 pub mod frozen_ns;

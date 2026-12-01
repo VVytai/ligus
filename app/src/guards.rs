@@ -975,6 +975,10 @@ pub(crate) fn turn_sandbox_policy_with(
     // an open envelope, so dearth mode and a lockdown override them.
     policy.egress_presets = chat_egress_presets(state, session.workspace_id, session.id);
     policy.cli_user_config = workspace_cli_user_config(state, session.workspace_id);
+    // This device's GitHub login (device-local opt-in); the turn engine keeps
+    // it only for turns this device's own user started, under an open,
+    // untightened envelope.
+    policy.github_login = state.settings.lock().unwrap().github_login_for_agents;
     for s in servers.iter().filter(|s| s.enabled && envelope.egress.allows_mcp(&s.id)) {
         if let ligus_runtime::McpTransport::Http { url } = &s.transport {
             policy.mcp_hosts.extend(ligus_runtime::egress::HostPort::from_url(url));
@@ -1086,6 +1090,33 @@ pub(crate) fn get_egress_presets_sync(state: State<AppState>, session_id: Option
         host,
         restricted_by,
     })
+}
+
+/// Settings → Code hosts: "Let agents use my GitHub login on this device",
+/// and which login a turn would use (never the token).
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct GithubLoginDto {
+    pub enabled: bool,
+    /// `code-host`, `gh`, or none.
+    pub source: Option<String>,
+    pub detail: String,
+}
+
+#[tauri::command]
+pub(crate) async fn get_github_login_for_agents(state: State<'_, AppState>) -> Result<GithubLoginDto, String> {
+    let enabled = state.settings.lock().unwrap().github_login_for_agents;
+    let status = ligus_runtime::github_login::DeviceLogin { data_dir: Some(state.data_dir.clone()) }.status().await;
+    Ok(GithubLoginDto { enabled, source: status.source, detail: status.detail })
+}
+
+/// Turn the device's GitHub login for agents on or off (device-local).
+#[tauri::command]
+pub(crate) fn set_github_login_for_agents(state: State<AppState>, enabled: bool) -> Result<(), String> {
+    let mut s = state.settings.lock().unwrap();
+    s.github_login_for_agents = enabled;
+    crate::save_settings(&state.data_dir, &s);
+    Ok(())
 }
 
 /// Whether `workspace_id`'s CLI agents run with the user's own CLI setup.

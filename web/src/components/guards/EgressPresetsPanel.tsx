@@ -11,6 +11,7 @@ import { Badge, ErrorState, LoadingState, Section, SelectField, Switch } from "@
 
 /// What a preset means for the people who switch it on.
 const NOTE: Record<string, string> = {
+  github: "Read GitHub: READMEs, source, issues and releases of public repositories. Agents can't push with it; for that, turn on your GitHub login in Settings → Code hosts.",
   "package-registries": "npm, crates.io, PyPI and GitHub, so agents and their commands can install dependencies.",
   "claude-connectors":
     "Claude Code turns only: lets the agent use your claude.ai connectors, which means it can reach every service you connected there (Drive, Gmail and so on). Telemetry stays blocked.",
@@ -59,7 +60,7 @@ export function EgressPresetsPanel({ chat }: { chat?: { id: string; title: strin
   return (
     <Section
       title="Network presets"
-      info="Agents reach only their model provider and the chat's MCP servers. A preset adds a named set of hosts to that allow-list. Presets are off by default, apply to turns that run on this device, and are ignored while a chat is locked down or the workspace is in dearth mode."
+      info="Agents reach only their model provider, the chat's MCP servers and the links you send in your message (for that turn). A preset adds a named set of hosts to that allow-list. Presets are off by default, apply to turns that run on this device, and are ignored while a chat is locked down or the workspace is in dearth mode."
     >
       {q.isError && <ErrorState text="Couldn't load network presets." onRetry={() => void q.refetch()} />}
       {q.isPending && <LoadingState rows={1} label="Loading network presets" />}

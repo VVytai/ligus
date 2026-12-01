@@ -851,6 +851,10 @@ async fn run_turn(
     let mut policy = ligus_runtime::executor::TurnPolicy::new(ligus_runtime::executor::HostKind::Worker, envelope.clone(), gate_plan.clone());
     policy.shell_allowed = shell_allowed;
     policy.grants = grants.paths_for(Some(agent.id));
+    // "Let agents use my GitHub login" on this box (LIGUS_SANDBOX_GITHUB_LOGIN):
+    // the turn engine keeps it only for turns every person behind is a
+    // workspace Owner, under an open envelope.
+    policy.github_login = ligus_runtime::executor::host_paths().github_login;
 
     sink.status(s.id, agent.id, TurnState::Running, None);
     println!("↳ @{} replying in {} …", ligus_runtime::display::shown(&agent.name), s.id);
