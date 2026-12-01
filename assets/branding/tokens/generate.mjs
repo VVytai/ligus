@@ -38,6 +38,7 @@ export function render(tokens) {
   Object.assign(files, renderXcassets(tokens));
   files["assets/branding/generated/ios/LigusTokens.generated.swift"] = renderSwift(tokens);
   files["assets/branding/generated/lt/ligus_tokens.rs"] = renderRust(tokens);
+  files["assets/branding/generated/android/LigusTokens.kt"] = renderKotlin(tokens);
   return files;
 }
 
@@ -200,6 +201,81 @@ ${fam}
     static let states: [String: StateGlyph] = [
 ${states}
     ]
+}
+`;
+}
+
+// ---- android ---------------------------------------------------------------
+
+function kotlinRgba(css) {
+  const c = parse(css);
+  const [r, g, b] = rgbOf(c);
+  return c.a >= 1 ? `Rgba(${r}, ${g}, ${b})` : `Rgba(${r}, ${g}, ${b}, ${Number(c.a.toFixed(3))}f)`;
+}
+
+function renderKotlin(t) {
+  const cap = (k) => k[0].toUpperCase() + k.slice(1);
+  const pal = (p) => `Palette(${PALETTE_KEYS.map((k) => `${k} = ${kotlinRgba(p[k])}`).join(", ")}, dark = ${p.scheme === "dark"})`;
+  const scheme = (s) =>
+    `SchemeValues(${STATUS_KEYS.map((k) => `${k} = ${kotlinRgba(s.status[k])}`).join(", ")}, overlay = ${kotlinRgba(s.overlay)}, onAccent = ${kotlinRgba(s.onAccent)}, ` +
+    `${DIFF_KEYS.map((k) => `diff${cap(k)} = ${kotlinRgba(s.diff[k])}`).join(", ")}, presence = listOf(${s.presence.map(kotlinRgba).join(", ")}))`;
+  const fam = Object.entries(t.themes)
+    .map(([name, f]) => `            PaletteName.${name.toUpperCase()} to (${pal(f.light)} to ${pal(f.dark)}),`)
+    .join("\n");
+  const states = Object.entries(t.states)
+    .map(([k, v]) => `            "${k}" to StateGlyph(role = "${v.role}", word = "${v.word}"),`)
+    .join("\n");
+  return `// ${HEADER}
+//
+// The Android app's colour tokens (Compose), the same values as the other clients.
+
+package ai.ligus.android.ui.tokens
+
+data class Rgba(
+    val r: Int,
+    val g: Int,
+    val b: Int,
+    val a: Float = 1f,
+)
+
+data class Palette(
+${PALETTE_KEYS.map((k) => `    val ${k}: Rgba,`).join("\n")}
+    val dark: Boolean,
+)
+
+enum class PaletteName {
+${Object.keys(t.themes).map((n) => `    ${n.toUpperCase()},`).join("\n")}
+}
+
+data class SchemeValues(
+${STATUS_KEYS.map((k) => `    val ${k}: Rgba,`).join("\n")}
+    val overlay: Rgba,
+    val onAccent: Rgba,
+${DIFF_KEYS.map((k) => `    val diff${cap(k)}: Rgba,`).join("\n")}
+    val presence: List<Rgba>,
+)
+
+data class StateGlyph(
+    val role: String,
+    val word: String,
+)
+
+object LigusTokens {
+    /** Every palette family, light and dark. */
+    val families: Map<PaletteName, Pair<Palette, Palette>> =
+        mapOf(
+${fam}
+        )
+
+    /** Tokens that depend only on light or dark. */
+    val light = ${scheme(t.schemes.light)}
+    val dark = ${scheme(t.schemes.dark)}
+
+    /** One word per state; colour is never the only cue. */
+    val states: Map<String, StateGlyph> =
+        mapOf(
+${states}
+        )
 }
 `;
 }

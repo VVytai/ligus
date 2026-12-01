@@ -1,11 +1,11 @@
-# Generated colour files for the phone and `lt`
+# Generated colour files for the phones and `lt`
 
 Everything in this directory (except this README) is written by
 `node assets/branding/tokens/generate.mjs` from `../ligus-brand-tokens.json`.
 Don't edit these files; change the JSON and rerun the generator. CI fails if
 they are stale.
 
-The phone app (`langstroth-ai/ligus-ios`) and `lt` (`langstroth-ai/ligus-term`)
+The phone apps (iPhone and Android) and `lt` (`langstroth-ai/ligus-term`)
 live in their own repositories. They copy these files in and keep a parity test
 against them, so a colour changes in one place and every surface follows.
 
@@ -27,6 +27,18 @@ To update the phone: copy both, then run its tests. A parity test there
 should assert that every `PaletteName` family equals
 `LigusTokens.families[name]` and that the status colours equal
 `LigusTokens.light` / `LigusTokens.dark`.
+
+## Android (`android/`)
+
+- `LigusTokens.kt`: the same values as Kotlin data (package
+  `ai.ligus.android.ui.tokens`): `LigusTokens.families[PaletteName.POLLEN]`
+  (a light and a dark `Palette`), `LigusTokens.light.warn`,
+  `LigusTokens.states["queued"]?.word`. `Rgba` holds 0..255 channels and an
+  alpha of 0..1; the app turns them into Compose colours.
+
+To update the Android app: copy the file into its UI module, then run its
+tests, which check the copy against this file and map every family to a
+Material 3 colour scheme.
 
 ## `lt` (`lt/`)
 
