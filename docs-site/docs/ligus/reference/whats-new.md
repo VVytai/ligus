@@ -10,8 +10,7 @@ The everyday rough edges, smoothed. The phone's direct path on your network
 is encrypted, dearth mode is now Guarded mode, and Flow moved into the
 places you already look. Agents can open the links you send, use your
 GitHub login and ask for access on a card. You can revoke a device in every
-workspace at once, and run your own agents without the sandbox on purpose.
-New workspaces start on rules 5. Update the box and every device first.
+workspace at once. New workspaces start on rules 5. Update the box and every device first.
 
 ### Added
 
@@ -49,23 +48,6 @@ New workspaces start on rules 5. Update the box and every device first.
   on your machine can be granted anything. On the command line: `ligus
   access list | revoke | drop`, and `GET` and `DELETE /v1/access-grants` on
   `ligus serve` for the phone.
-- **Run your own agents without the sandbox, on purpose.** Some agents and
-  tools don't work in the sandbox. **Settings → Sandbox → Run my agents
-  without the sandbox on this device** (off by default; `ligus sandbox off`
-  on a box) runs **your own agents, in turns only you start**, without it on
-  that device, after you confirm it's you: Touch ID or your login password
-  on a Mac, a passkey elsewhere, your recovery key at a box's terminal. It
-  lasts until you quit Ligus, or with **Keep it off** until you turn it back
-  on, with a reminder in the Inbox every 7 days. A teammate's message to
-  your agent, Guarded mode and a locked-down chat keep the sandbox on;
-  workspaces with other members need **Also in shared workspaces**, and
-  their Owner can forbid it (`ligus sandbox rule`). On macOS and Linux with
-  bubblewrap, Ligus's own keys and database stay out of reach; on the
-  Landlock tier and native Windows nothing does, so it works there only
-  while every workspace on the device is yours alone. Every such reply says
-  "Ran unsandboxed on *device*" to everyone in the chat, and the status bar
-  shows **Unsandboxed** while it's on. See
-  [Running your own agents without the sandbox](../concepts/security.md#unsandboxed).
 - **Revoke a device everywhere.** In **Settings → Profile → My devices**,
   **Revoke everywhere…** lists every workspace on this computer where the
   device is yours and revokes it in each, one passkey per workspace ("in
@@ -106,12 +88,9 @@ New workspaces start on rules 5. Update the box and every device first.
   https://raw.githubusercontent.com/langstroth-ai/ligus/main/install.ps1 |
   iex"`. Setup, admin, gateways, secrets and devices commands work, so a
   Windows desktop has a CLI next to it. Agent turns that run local programs
-  still don't run natively on Windows: `ligus worker` and `ligus serve`
-  refuse to start there. `ligus doctor` on Windows says whether WSL2 is
-  installed and prints the steps for a `ligus worker` in WSL2 with
-  bubblewrap, the supported way to run CLI agents on a Windows PC. See
-  [Install the CLI](../../operate/concepts/headless-agents.md#install-the-cli)
-  and [Windows: WSL2 with bubblewrap](../concepts/security.md#windows-wsl2).
+  still don't run on Windows (no agent sandbox): `ligus worker` and `ligus
+  serve` refuse to start there and say to run them on a macOS or Linux box.
+  See [Install the CLI](../../operate/concepts/headless-agents.md#install-the-cli).
 - **The fix for Ubuntu's AppArmor user-namespace restriction, printed for
   your host.** On Ubuntu 23.10+ and 24.04, AppArmor keeps bubblewrap from
   creating namespaces and Ligus falls back to its Landlock tier. Ligus now
