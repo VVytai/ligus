@@ -390,6 +390,15 @@ developer to copy and run on the agent's box. Detached agents run on
 
 ## Notes
 
+- **Reopens where you left off.** Quit and relaunch, and each workspace
+  opens the chat you last had open there, in the mode you left it in
+  (Chat, Diff or Code). In Code, that chat's open files come back with
+  the active tab and the cursor and scroll position; a file that has
+  since been deleted is skipped. The Inbox or Friends view comes back
+  too; Settings doesn't. This is remembered on this device only (chat
+  ids, file paths and modes, never file contents or messages), and
+  **Reset local data** forgets it. If the chat was archived or deleted,
+  Ligus opens the workspace's most recent chat instead.
 - New chats are **auto-titled** from the opening exchange using the
   chat's primary runtime — no setting required. Rename any chat with the
   ✎ pencil next to its title.
