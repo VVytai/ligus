@@ -24,7 +24,7 @@ pub enum Surface {
 pub enum OpsError {
     /// This surface can't do it (the engine names one that can).
     Unsupported,
-    /// The workspace's rules refused it (a role, lockdown).
+    /// The workspace's rules refused it (a role, Guarded mode).
     Refused(String),
     /// The network, the relay or the server didn't answer.
     Offline(String),
@@ -337,11 +337,11 @@ pub trait SetupOps {
     fn my_role(&self) -> Option<WorkspaceRole> {
         None
     }
-    /// The workspace is in lockdown (dearth mode).
+    /// Guarded mode (dearth, in code) is on for the workspace.
     fn lockdown(&self) -> bool {
         false
     }
-    /// MCP server ids lockdown still allows.
+    /// MCP server ids Guarded mode still allows.
     fn lockdown_mcp_allowed(&self) -> Vec<String> {
         Vec::new()
     }

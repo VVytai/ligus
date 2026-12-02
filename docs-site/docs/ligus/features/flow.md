@@ -177,8 +177,8 @@ core paths.
 Zones, [proposal sets](proposal-sets.md) and the
 [workspace guards](guards.md) feed one review bar, and the strictest wins: a
 set's dial can raise an alternative's bar but never lowers what its zone set,
-and a low-bar zone can't lower the bar of a change to a dearth-mode protected
-path or in a locked-down chat.
+and a low-bar zone can't lower the bar of a change to a protected path under
+Guarded mode or in a locked-down chat.
 
 ## Reusing worktrees {#reusing-worktrees}
 

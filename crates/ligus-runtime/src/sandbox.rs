@@ -142,7 +142,7 @@ pub fn enforce(provider: ModelProviderKind, envelope: &SandboxEnvelope, allowed_
         | ModelProviderKind::LigusDaemon => {}
         other => {
             out.refuse = Some(format!(
-                "This turn runs with network egress {} (dearth mode or a chat lockdown), and Ligus can't confine {:?} to that. \
+                "This turn runs with network egress {} (Guarded mode or a chat lockdown), and Ligus can't confine {:?} to that. \
                  Use Claude Code, Codex or an API model for this chat until the restriction is cleared.",
                 envelope.egress.label(),
                 other

@@ -101,8 +101,8 @@ pub const HELPER_ARG: &str = "__ligus-sandbox-exec-linux";
 /// `ps`). The helper takes it out of its env before running the command.
 pub const PROXY_TOKEN_ENV: &str = "LIGUS_SANDBOX_PROXY_TOKEN";
 
-/// Where the docs explain the optional AppArmor profile for bubblewrap.
-pub const APPARMOR_DOCS: &str = "https://docs.langstroth.ai/operate/ops/linux-sandbox/#apparmor-profile";
+/// Where the docs explain the AppArmor profile for bubblewrap.
+pub const APPARMOR_DOCS: &str = super::apparmor::DOCS;
 
 pub struct Bwrap {
     bwrap: PathBuf,
@@ -112,36 +112,62 @@ pub struct Bwrap {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BwrapUnavailable {
     pub reason: String,
-    /// AppArmor's unprivileged-user-namespace restriction is the cause (an
-    /// AppArmor profile for `bwrap` fixes it).
-    pub apparmor: bool,
+    /// AppArmor's unprivileged-user-namespace restriction is the cause, and
+    /// the AppArmor profile for `bwrap` that fixes it.
+    pub apparmor: Option<super::apparmor::AppArmorFix>,
 }
 
 fn read_sysctl(path: &str) -> Option<String> {
     std::fs::read_to_string(path).ok().map(|s| s.trim().to_string())
 }
 
-/// Explain a failed bubblewrap probe from its stderr and the host's
-/// user-namespace sysctls.
-pub fn bwrap_failure(stderr: &str, apparmor_restrict: Option<&str>, userns_clone: Option<&str>, max_userns: Option<&str>) -> BwrapUnavailable {
-    let denied = stderr.contains("Permission denied") || stderr.contains("Operation not permitted");
-    if apparmor_restrict == Some("1") && denied {
+/// The AppArmor profiles in [`super::apparmor::PROFILE_DIR`] (file name and
+/// contents; read only, and only after bwrap failed).
+fn apparmor_profiles() -> Vec<(String, String)> {
+    let Ok(dir) = std::fs::read_dir(super::apparmor::PROFILE_DIR) else { return Vec::new() };
+    dir.flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|e| {
+            let meta = e.metadata().ok()?;
+            // Profiles are small; skip anything that isn't.
+            (meta.len() <= 256 * 1024).then_some(())?;
+            Some((e.file_name().to_string_lossy().into_owned(), std::fs::read_to_string(e.path()).ok()?))
+        })
+        .collect()
+}
+
+/// Explain a failed bubblewrap probe from its stderr, the host's
+/// user-namespace sysctls and (for AppArmor's restriction) the `bwrap`
+/// binary and the installed AppArmor `profiles`.
+pub fn bwrap_failure(
+    stderr: &str,
+    apparmor_restrict: Option<&str>,
+    userns_clone: Option<&str>,
+    max_userns: Option<&str>,
+    bwrap: &Path,
+    profiles: &[(String, String)],
+) -> BwrapUnavailable {
+    if let Some(fix) = super::apparmor::diagnose(apparmor_restrict, stderr, bwrap, profiles) {
+        let why = match &fix.existing {
+            Some(_) => format!("{} grants bwrap user namespaces but isn't loaded", fix.file()),
+            None => format!("there is no AppArmor profile for {} (Ubuntu 24.04 ships none)", bwrap.display()),
+        };
         return BwrapUnavailable {
-            reason: "bubblewrap can't create a user namespace: AppArmor restricts unprivileged user namespaces on this host \
-                     (kernel.apparmor_restrict_unprivileged_userns=1) and there is no AppArmor profile for bwrap \
-                     (Ubuntu 24.04 ships none; 24.10 and later do)"
-                .into(),
-            apparmor: true,
+            reason: format!(
+                "bubblewrap can't create a user namespace: AppArmor restricts unprivileged user namespaces on this host \
+                 (kernel.apparmor_restrict_unprivileged_userns=1) and {why}"
+            ),
+            apparmor: Some(fix),
         };
     }
     if userns_clone == Some("0") {
-        return BwrapUnavailable { reason: "unprivileged user namespaces are disabled (kernel.unprivileged_userns_clone=0)".into(), apparmor: false };
+        return BwrapUnavailable { reason: "unprivileged user namespaces are disabled (kernel.unprivileged_userns_clone=0)".into(), apparmor: None };
     }
     if max_userns == Some("0") {
-        return BwrapUnavailable { reason: "user namespaces are disabled (user.max_user_namespaces=0)".into(), apparmor: false };
+        return BwrapUnavailable { reason: "user namespaces are disabled (user.max_user_namespaces=0)".into(), apparmor: None };
     }
     let first = stderr.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("no error output");
-    BwrapUnavailable { reason: format!("bwrap can't create namespaces here ({first})"), apparmor: false }
+    BwrapUnavailable { reason: format!("bwrap can't create namespaces here ({first})"), apparmor: None }
 }
 
 impl Bwrap {
@@ -151,7 +177,7 @@ impl Bwrap {
         let bwrap = std::env::split_paths(&path)
             .map(|d| d.join("bwrap"))
             .find(|p| p.is_file())
-            .ok_or_else(|| BwrapUnavailable { reason: "bubblewrap (bwrap) is not installed".into(), apparmor: false })?;
+            .ok_or_else(|| BwrapUnavailable { reason: "bubblewrap (bwrap) is not installed".into(), apparmor: None })?;
         let out = std::process::Command::new(&bwrap)
             .args(["--ro-bind", "/", "/", "--dev", "/dev", "--unshare-net", "--unshare-pid", "--die-with-parent", "--", "true"])
             .stdin(std::process::Stdio::null())
@@ -160,13 +186,19 @@ impl Bwrap {
             .output();
         match out {
             Ok(o) if o.status.success() => Ok(Self { bwrap }),
-            Ok(o) => Err(bwrap_failure(
-                &String::from_utf8_lossy(&o.stderr),
-                read_sysctl("/proc/sys/kernel/apparmor_restrict_unprivileged_userns").as_deref(),
-                read_sysctl("/proc/sys/kernel/unprivileged_userns_clone").as_deref(),
-                read_sysctl("/proc/sys/user/max_user_namespaces").as_deref(),
-            )),
-            Err(e) => Err(BwrapUnavailable { reason: format!("bwrap failed to start: {e}"), apparmor: false }),
+            Ok(o) => {
+                // AppArmor attaches profiles by the binary's real path.
+                let real = std::fs::canonicalize(&bwrap).unwrap_or_else(|_| bwrap.clone());
+                Err(bwrap_failure(
+                    &String::from_utf8_lossy(&o.stderr),
+                    read_sysctl(super::apparmor::RESTRICT_SYSCTL).as_deref(),
+                    read_sysctl("/proc/sys/kernel/unprivileged_userns_clone").as_deref(),
+                    read_sysctl("/proc/sys/user/max_user_namespaces").as_deref(),
+                    &real,
+                    &apparmor_profiles(),
+                ))
+            }
+            Err(e) => Err(BwrapUnavailable { reason: format!("bwrap failed to start: {e}"), apparmor: None }),
         }
     }
 }
@@ -263,22 +295,30 @@ pub fn select_executor() -> (std::sync::Arc<dyn TurnExecutor>, super::SandboxSta
     use std::sync::Arc;
     let mode = ligus_core::names::var("LIGUS_SANDBOX").map(|v| v.trim().to_ascii_lowercase()).unwrap_or_default();
     let bwrap_err = if mode == "landlock" {
-        BwrapUnavailable { reason: "LIGUS_SANDBOX=landlock skips bubblewrap".into(), apparmor: false }
+        BwrapUnavailable { reason: "LIGUS_SANDBOX=landlock skips bubblewrap".into(), apparmor: None }
     } else {
         match Bwrap::probe() {
             Ok(b) => {
-                let s = SandboxStatus { kind: ExecutorKind::Bwrap, summary: "bubblewrap + Landlock + seccomp (namespaces)".into(), notes: Vec::new() };
+                let s = SandboxStatus {
+                    kind: ExecutorKind::Bwrap,
+                    summary: "bubblewrap + Landlock + seccomp (namespaces)".into(),
+                    notes: Vec::new(),
+                    apparmor_fix: None,
+                };
                 return (Arc::new(b), s);
             }
             Err(e) => e,
         }
     };
     let mut notes = Vec::new();
-    if bwrap_err.apparmor {
-        notes.push(format!("to restore the bubblewrap tier, install the optional AppArmor profile for bwrap: {APPARMOR_DOCS}"));
+    if let Some(fix) = &bwrap_err.apparmor {
+        notes.push(fix.note());
     }
+    let fix = bwrap_err.apparmor.clone();
     if mode == "bwrap" {
-        return (Arc::new(super::Unconfined), SandboxStatus::unconfined(format!("{}; LIGUS_SANDBOX=bwrap refuses the Landlock fallback", bwrap_err.reason), notes));
+        let mut s = SandboxStatus::unconfined(format!("{}; LIGUS_SANDBOX=bwrap refuses the Landlock fallback", bwrap_err.reason), notes);
+        s.apparmor_fix = fix;
+        return (Arc::new(super::Unconfined), s);
     }
     match LandlockTier::probe() {
         Ok(l) => {
@@ -287,10 +327,15 @@ pub fn select_executor() -> (std::sync::Arc<dyn TurnExecutor>, super::SandboxSta
                 kind: ExecutorKind::Landlock,
                 summary: format!("Landlock (ABI {}) + seccomp, without namespaces, because {}", l.abi(), bwrap_err.reason),
                 notes,
+                apparmor_fix: fix,
             };
             (Arc::new(l), s)
         }
-        Err(le) => (Arc::new(super::Unconfined), SandboxStatus::unconfined(format!("{}; and {le}", bwrap_err.reason), notes)),
+        Err(le) => {
+            let mut s = SandboxStatus::unconfined(format!("{}; and {le}", bwrap_err.reason), notes);
+            s.apparmor_fix = fix;
+            (Arc::new(super::Unconfined), s)
+        }
     }
 }
 
@@ -1262,14 +1307,19 @@ mod tests {
     /// and points at the profile; other causes are named too.
     #[test]
     fn bwrap_probe_explains_apparmor_userns_restriction() {
-        let e = bwrap_failure("bwrap: setting up uid map: Permission denied\n", Some("1"), None, Some("63000"));
-        assert!(e.apparmor && e.reason.contains("AppArmor") && e.reason.contains("apparmor_restrict_unprivileged_userns=1"), "{e:?}");
-        let e = bwrap_failure("bwrap: No permissions to creating new namespace", Some("0"), Some("0"), None);
-        assert!(!e.apparmor && e.reason.contains("unprivileged_userns_clone=0"), "{e:?}");
-        let e = bwrap_failure("bwrap: Creating new namespace failed: No space left on device", None, None, Some("0"));
+        let bw = Path::new("/usr/bin/bwrap");
+        let e = bwrap_failure("bwrap: setting up uid map: Permission denied\n", Some("1"), None, Some("63000"), bw, &[]);
+        assert!(e.apparmor.is_some() && e.reason.contains("AppArmor") && e.reason.contains("apparmor_restrict_unprivileged_userns=1"), "{e:?}");
+        assert!(e.reason.contains("no AppArmor profile for /usr/bin/bwrap"), "{e:?}");
+        let loaded_not = [("bwrap".to_string(), "profile bwrap /usr/bin/bwrap flags=(unconfined) {\n  userns,\n}\n".to_string())];
+        let e = bwrap_failure("bwrap: setting up uid map: Permission denied\n", Some("1"), None, None, bw, &loaded_not);
+        assert!(e.reason.contains("/etc/apparmor.d/bwrap grants bwrap user namespaces but isn't loaded"), "{e:?}");
+        let e = bwrap_failure("bwrap: No permissions to creating new namespace", Some("0"), Some("0"), None, bw, &[]);
+        assert!(e.apparmor.is_none() && e.reason.contains("unprivileged_userns_clone=0"), "{e:?}");
+        let e = bwrap_failure("bwrap: Creating new namespace failed: No space left on device", None, None, Some("0"), bw, &[]);
         assert!(e.reason.contains("max_user_namespaces=0"), "{e:?}");
-        let e = bwrap_failure("bwrap: something else\n", None, None, None);
-        assert!(e.reason.contains("something else") && !e.apparmor, "{e:?}");
+        let e = bwrap_failure("bwrap: something else\n", None, None, None, bw, &[]);
+        assert!(e.reason.contains("something else") && e.apparmor.is_none(), "{e:?}");
     }
 
     /// The Landlock tier hands the helper a rules file in the turn's 0700

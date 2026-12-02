@@ -47,6 +47,7 @@ pub mod leave;
 pub mod phone;
 pub mod rules;
 pub mod rules4;
+pub mod rules5;
 
 use std::collections::BTreeMap;
 
@@ -68,7 +69,7 @@ use crate::session::ChatSession;
 pub struct RulesVersion(pub u32);
 
 /// The highest rules version this build enforces.
-pub const RULES_SUPPORTED: u32 = 4;
+pub const RULES_SUPPORTED: u32 = 5;
 /// Rules version 3 (identity model v2, "Rules 3 in 0.4"): a certificate
 /// counts only with its device's own acceptance, a retired member is
 /// removed, inline credentials and member records whose ids disagree are
@@ -78,10 +79,15 @@ pub const RULES_V3: u32 = 3;
 /// spec and placement, and the fold checks them (G1 to G14, [`rules4`]).
 /// Builds before 0.5 are read-only on a workspace that sets it.
 pub const RULES_V4: u32 = 4;
+/// Rules version 5 (0.6): a reply from a chat's own Ligus (its primary
+/// runtime, no agent id) comes from a device of the person whose devices
+/// run it, the chat's creator ([`rules5`], G15). Builds before 0.6 are
+/// read-only on a workspace that sets it.
+pub const RULES_V5: u32 = 5;
 /// The rules a workspace founded by this build starts at (decision D11:
-/// new workspaces start on rules 4 in 0.5; existing ones stay until an
+/// new workspaces start on the newest rules; existing ones stay until an
 /// Owner switches).
-pub const RULES_NEW_WORKSPACE: u32 = 4;
+pub const RULES_NEW_WORKSPACE: u32 = RULES_V5;
 /// The rules every workspace starts at (the seed's roster), and the lowest
 /// version a `WorkspaceRulesSet` may name.
 pub const RULES_GENESIS: u32 = 2;
@@ -201,6 +207,11 @@ pub struct AuthzState {
     /// Rules 4 (G14): each turn's "Run here this time", by the trigger
     /// message it answers (the first allowed `TurnDelegated` of it).
     pub delegations: BTreeMap<Uuid, Delegation>,
+    /// The rules version at the position each message was first appended
+    /// at (checked folds). Rules 5 (G15) judges a reply by the newer of its
+    /// own position's rules and its turn's, so a reply can't stamp an
+    /// older position to answer a turn asked under rules 5.
+    pub message_rules: BTreeMap<Uuid, u32>,
 }
 
 /// One allowed `TurnDelegated`: `device_id` may answer the turn for
@@ -567,6 +578,13 @@ pub fn authorize(env: &SessionEventEnvelope, ctx: &Ctx<'_>) -> Decision {
                 if new_output && !rules4::admitted(agent_id, device, rules4::trigger_of(&env.payload, fold), fold, at) {
                     return Decision::deny("this device doesn't run that agent here: its placement doesn't admit it and no turn was delegated to it");
                 }
+            }
+        }
+        // Rules 5 (G15): a reply from the chat's own Ligus (no agent id)
+        // comes from a device of the person whose devices run it.
+        if let Some(at) = ctx.workspace {
+            if let Some(why) = rules5::primary_reply_refusal(env, fold, at) {
+                return Decision::deny(why);
             }
         }
     }

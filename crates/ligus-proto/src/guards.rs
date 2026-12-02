@@ -43,7 +43,7 @@ pub struct GuardSignalDto {
     pub attrs_json: String,
 }
 
-/// A member waiting for a second Admin's approval (dearth mode).
+/// A member waiting for a second Admin's approval (Guarded mode).
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
@@ -72,7 +72,7 @@ pub struct EntranceDto {
     pub state: String,
 }
 
-/// Dearth mode as the desktop shows it.
+/// Guarded mode (`dearth` in code and on the wire) as the desktop shows it.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
@@ -88,8 +88,12 @@ pub struct DearthStateDto {
     pub can_manage: bool,
     pub default_brood_paths: Vec<String>,
     pub pending: Vec<PendingJoinDto>,
-    /// The workspace's entrances and what dearth mode does to each.
+    /// The workspace's entrances and what Guarded mode does to each.
     pub entrances: Vec<EntranceDto>,
+    /// Human members who are Admin or Owner: the two-Admin rule for new
+    /// members and devices only has a second Admin to ask when this is 2+.
+    #[serde(default)]
+    pub admin_count: u32,
 }
 
 /// One infection signal that locked a chat down.
@@ -238,7 +242,7 @@ pub struct EgressPresetsDto {
     /// On for every turn on this device via `LIGUS_SANDBOX_EGRESS_PRESETS`.
     pub host: Vec<String>,
     /// Why presets are ignored for that chat right now: "lockdown",
-    /// "dearth", or empty when they apply.
+    /// "dearth" (Guarded mode), or empty when they apply.
     pub restricted_by: String,
 }
 

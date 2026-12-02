@@ -3,7 +3,7 @@
 // Never imported by the production build.
 //
 // Scenario knobs (URL query): ?scenario=onboarding|empty|default
-//   &dearth=1 (dearth mode on)  &lockdown=1 (open chat locked down)
+//   &dearth=1 (Guarded mode on)  &admins=1 (one Admin)  &lockdown=1 (open chat locked down)
 //   &loading=1 (every call hangs) &error=1 (every list call fails)
 //   &inbox=1 (an agent question, an invite, a box request, repo commands
 //   to enable and changed sandbox grants, for the Inbox)
@@ -26,6 +26,7 @@ const params = new URLSearchParams(window.location.search);
 const scenario = params.get("scenario") ?? "default";
 const flags = {
   dearth: params.get("dearth") === "1",
+  oneAdmin: params.get("admins") === "1",
   lockdown: params.get("lockdown") === "1",
   loading: params.get("loading") === "1",
   error: params.get("error") === "1",
@@ -234,7 +235,7 @@ function handle(cmd: string, args: Args): unknown {
     case "ack_sandbox_reminder":
       return null;
     case "get_dearth_state":
-      return fx.dearth(flags.dearth);
+      return { ...fx.dearth(flags.dearth), adminCount: flags.oneAdmin ? 1 : 2 };
     case "get_egress_presets":
       return {
         available: [

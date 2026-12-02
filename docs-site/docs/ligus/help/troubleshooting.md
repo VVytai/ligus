@@ -257,7 +257,7 @@ and [If adding the phone fails](../features/phone-app.md#add-phone-troubleshooti
    `LIGUS_SANDBOX_EGRESS_PRESETS=package-registries`; for other hosts use
    `LIGUS_SANDBOX_EGRESS_ALLOW`.
 7. **Is it syncing at all?** Look for `sync: … retrying` lines in the log.
-8. **Egress restricted?** In dearth mode or a locked chat, runtimes Ligus
+8. **Egress restricted?** In Guarded mode or a locked chat, runtimes Ligus
    can't confine (aider, pi, Hermes, Antigravity, Copilot) are refused, with
    a note in the chat.
 
@@ -342,7 +342,7 @@ never touched.
   `LIGUS_TURN_IDLE_TIMEOUT_SECS` of silence (300); any turn after
   `LIGUS_TURN_TIMEOUT_SECS` (3600).
 - **"refused while egress is restricted"**: the chat is locked down or the
-  workspace is in dearth mode. See [Workspace guards](../features/guards.md).
+  workspace is in Guarded mode. See [Workspace guards](../features/guards.md).
 
 ## Can't reach a local runtime (e.g. Ollama)
 

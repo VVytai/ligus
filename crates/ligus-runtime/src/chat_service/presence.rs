@@ -155,7 +155,7 @@ pub fn summarize(payload: &SessionEvent) -> String {
             if approval.approved { "Approve a proposal".into() } else { "Reject a proposal".into() }
         }
         SessionEvent::ChatLockdownCleared { .. } => "Clear a chat's lockdown".into(),
-        SessionEvent::DearthModeChanged { .. } => "Change dearth mode".into(),
+        SessionEvent::DearthModeChanged { .. } => "Change Guarded mode".into(),
         // The sheet says what agents will reach on every host that runs them.
         SessionEvent::WorkspaceSandboxSet { unsandboxed_turns: Some(rule), .. } => match rule {
             ligus_core::sandbox::UnsandboxedTurns::Forbidden => "Forbid running agents without the sandbox in this workspace, on every device".into(),
