@@ -5,11 +5,14 @@
 //! The engine runs a turn that is **already claimed**, with the context and
 //! the policy the host decided ([`TurnInput`]): the author gate, the shell
 //! rule, the sandbox envelope, the base [`TurnPolicy`] and the executor are
-//! inputs. What differs per host (catalogs, the repo gate, worktree reuse,
-//! finalize follow-ups, the UI) is a [`TurnHost`].
+//! inputs. What differs per host (catalogs, the repo gate, finalize
+//! follow-ups, the UI) is a [`TurnHost`]. What agents coordinate through
+//! (hand-off notes, working notes, the full-queue note, the turn's tag) is
+//! added here on every host ([`prime`]).
 
 pub mod ligus;
 pub mod mcp;
+pub mod prime;
 pub mod stop;
 #[cfg(test)]
 mod tests;
@@ -208,9 +211,30 @@ pub trait TurnHost: Sync {
     fn ligus(&self) -> Option<Arc<LigusMcp>> {
         None
     }
-    /// Extra prompt blocks kept when the Ligus tools replace the directives.
+    /// Extra prompt blocks removed when the Ligus tools replace the
+    /// directives (the engine's own [`prime::DIRECTIVE_GUIDANCE`] always is).
     fn directive_guidance(&self) -> Vec<&'static str> {
         Vec::new()
+    }
+
+    /// What the turn's context is primed with: the hand-off notes waiting
+    /// for the responder, the working notes, the full-review-queue note
+    /// ([`prime::prime`]). The default (everything on) is for a host without
+    /// settings of its own; `None` primes nothing.
+    fn priming(&self, _session: &ChatSession) -> Option<prime::Priming> {
+        Some(prime::Priming::default())
+    }
+    /// The workspace's chats, for the review queue (a host with its own
+    /// cache of them overrides this).
+    fn workspace_chats(&self, svc: &ChatService, workspace_id: Uuid) -> Arc<Vec<ChatSession>> {
+        prime::workspace_chats(svc, workspace_id)
+    }
+    /// What the turn was primed with.
+    fn primed(&self, _primed: prime::Primed) {}
+    /// Record the finished turn's tag ([`prime::turn_tag`]) here. A host
+    /// that tags its turns itself, with more of its own facts, says no.
+    fn tags_turns(&self) -> bool {
+        true
     }
 
     /// The repo gate: where the turn runs. Called once the reply placeholder
@@ -227,8 +251,11 @@ pub trait TurnHost: Sync {
             crate::git_worktree::cut_turn_worktree(repo_root, chat_id, turn_id)
         }
     }
+    /// Park a finished turn's worktree for the chat's next turn (warm build
+    /// output) instead of removing it. On for every host: the pool is
+    /// bounded per chat and per checkout (`git_worktree`).
     fn reuse_worktrees(&self) -> bool {
-        false
+        true
     }
     /// Done with a turn's worktree (its diff is captured).
     fn release_worktree(&self, wt: Worktree, chat_id: Uuid) {
@@ -272,7 +299,8 @@ pub trait TurnHost: Sync {
             }
         }
     }
-    /// Adjust a turn's FileDiff proposal before it is filed.
+    /// Adjust a turn's FileDiff proposal before it is filed (after the
+    /// engine applied the review bar and flagged others' working notes).
     fn before_file_proposal(&self, _proposal: &mut ActionProposal) {}
     /// A proposal was filed from the turn's worktree.
     fn proposal_filed(&self, _svc: &mut ChatService, _proposal: Uuid) {}
@@ -313,6 +341,13 @@ pub trait TurnHost: Sync {
             "runtime timed out after {secs}s with no completion — the agent may be waiting on login/auth, input, or a blocked tool. Verify it with Settings \u{2192} Models \u{2192} Test, or raise LIGUS_TURN_TIMEOUT_SECS."
         )
     }
+}
+
+/// A failed turn's reason without the error type's raw prefix
+/// ("subprocess error: "): the reply's Failed footer already says it
+/// failed, so the reply reads as the plain sentence.
+pub fn plain_failure(error: &str) -> &str {
+    error.strip_prefix("subprocess error: ").unwrap_or(error)
 }
 
 /// The host's service, locked and pinned for this turn.
@@ -356,7 +391,6 @@ pub fn turn_timeout() -> Duration {
     )
 }
 
-/// Run one claimed turn end to end.
 /// Why a turn stopped right after its placeholder: another device's answer
 /// to the same turn committed first.
 pub const TURN_FENCED: &str = "another device answered this turn first";
@@ -366,15 +400,63 @@ fn placeholder_fenced(svc: &ChatService, chat_id: Uuid, mid: Uuid) -> bool {
     svc.load(chat_id).ok().flatten().is_some_and(|s| s.messages.iter().any(|m| m.id == mid && m.superseded))
 }
 
+/// Run one claimed turn end to end, and tag it (see [`TurnHost::tags_turns`]).
 pub async fn run<H: TurnHost>(host: &H, input: TurnInput) -> Result<TurnOutcome, TurnError> {
+    let started_ms = ligus_core::flow::now_ms();
+    let (chat_id, workspace_id, agent_id, runtime_id) = (input.chat_id, input.workspace_id, input.responder.agent_id, input.responder.runtime_id.clone());
+    let trigger = input.reply_to.and_then(|id| input.session.messages.iter().find(|m| m.id == id).cloned());
+    let decision = trigger.as_ref().and_then(|t| input.session.flow.route_decisions.get(&t.id).cloned());
+    let seen = Seen::default();
+    // On the heap: the turn's future is large, and a host may poll it on a
+    // small stack (a current-thread runtime's thread).
+    let result = Box::pin(run_turn(host, input, &seen)).await;
+    if host.tags_turns() {
+        let (message_id, error, proposals) = match &result {
+            Ok(o) => (Some(o.message_id), None, o.proposal.into_iter().collect()),
+            Err(e) if e.message == TURN_FENCED => (None, None, Vec::new()),
+            Err(e) => (e.message_id, (!e.stopped).then_some(e.message.as_str()), Vec::new()),
+        };
+        if let Some(message_id) = message_id {
+            let activity = seen.activity.lock().map(|a| a.clone()).unwrap_or_default();
+            let primed = seen.primed.lock().map(|p| *p).unwrap_or_default();
+            let mut svc = locked(host);
+            let tag = prime::turn_tag(prime::TagFacts {
+                message_id,
+                trigger: trigger.as_ref(),
+                decision: decision.as_ref(),
+                agent_id,
+                runtime_id: &runtime_id,
+                host_id: svc.device_id().to_string(),
+                error,
+                activity: &activity,
+                proposals,
+                primed,
+                started_ms,
+            });
+            if let Err(e) = svc.record_flow(chat_id, workspace_id, ligus_core::flow::FlowRecord::TurnTagged(tag)) {
+                tracing::warn!(target: "flow", "couldn't tag the turn: {e}");
+            }
+        }
+    }
+    result
+}
+
+/// What the engine saw of a turn, for its tag.
+#[derive(Default)]
+struct Seen {
+    primed: Mutex<prime::Primed>,
+    activity: Mutex<prime::TurnActivity>,
+}
+
+async fn run_turn<H: TurnHost>(host: &H, input: TurnInput, seen: &Seen) -> Result<TurnOutcome, TurnError> {
     let TurnInput {
         workspace_id,
         chat_id,
         session,
         reply_to,
         responder,
-        system,
-        turns,
+        mut system,
+        mut turns,
         gate,
         envelope,
         shell_allowed,
@@ -438,6 +520,20 @@ pub async fn run<H: TurnHost>(host: &H, input: TurnInput) -> Result<TurnOutcome,
         None => None,
     };
     let agent_use = agent_use.map(|(a, u, _)| (a, u));
+    // Prime the turn (every host): the hand-off notes waiting for this
+    // responder, the working notes, the full-review-queue note, and the
+    // directive guidance for them.
+    if let Some(p) = host.priming(&session) {
+        let primed = {
+            let mut svc = locked(host);
+            prime::prime(&mut svc, &session, responder.agent_id, &p, &|s| host.workspace_chats(s, workspace_id), &mut turns)
+        };
+        system = prime::guidance(&p, system);
+        if let Ok(mut slot) = seen.primed.lock() {
+            *slot = primed;
+        }
+        host.primed(primed);
+    }
     let rt = &responder.runtime;
     let tools_allowed = gate.allows_tools();
     let restricted = !envelope.egress.is_open();
@@ -611,7 +707,9 @@ pub async fn run<H: TurnHost>(host: &H, input: TurnInput) -> Result<TurnOutcome,
             timeout,
         },
     );
-    let system = iface.system(system, &host.directive_guidance());
+    let mut guidance = host.directive_guidance();
+    guidance.extend(prime::DIRECTIVE_GUIDANCE);
+    let system = iface.system(system, &guidance);
     let folded = iface.folded();
 
     // Built-in file tools, confined to the turn's dir: in a repo their edits
@@ -648,6 +746,9 @@ pub async fn run<H: TurnHost>(host: &H, input: TurnInput) -> Result<TurnOutcome,
         }
     };
     let on_activity = |act: StreamActivity| {
+        if let Ok(mut a) = seen.activity.lock() {
+            a.observe(&act);
+        }
         if options.scan_injections {
             if let StreamActivity::ToolResult { content, .. } = &act {
                 hits.scan(content);
@@ -835,6 +936,9 @@ pub async fn run<H: TurnHost>(host: &H, input: TurnInput) -> Result<TurnOutcome,
                         prop.body = b;
                         prop.task_class = tc;
                     }
+                    // The review bar from the path rules, and a plain note
+                    // when it touches someone else's working notes.
+                    prime::before_file_proposal(&mut locked(host), chat_id, workspace_id, responder.agent_id, &mut prop);
                     host.before_file_proposal(&mut prop);
                     let id = prop.id;
                     let mut s = locked(host);
@@ -890,10 +994,10 @@ pub async fn run<H: TurnHost>(host: &H, input: TurnInput) -> Result<TurnOutcome,
             }
             tracing::error!(target: "dispatch", error = %msg, "turn failed");
             host.usage_error(rt.provider, &msg);
-            let shown = host.error_text(&msg);
+            let shown = host.error_text(plain_failure(&msg));
             let _ = locked(host).complete_assistant_message_as(chat_id, workspace_id, mid, format!("[error] {shown}"), ligus_core::outcome::ReplyStatus::Failed);
             host.changed();
-            host.phase(mid, Phase::Error, &msg);
+            host.phase(mid, Phase::Error, plain_failure(&msg));
             Err(fail(shown))
         }
     }

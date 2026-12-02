@@ -2064,3 +2064,19 @@ fn unsandboxed_turn_reaches_its_ligus_mcp_socket() {
         assert!(accept.join().unwrap());
     }
 }
+
+/// Claude Code's sign-in needs its token host: OAuth exchange and refresh
+/// go to platform.claude.com for Console and claude.ai accounts alike, so a
+/// turn whose token needed refreshing failed with nothing to show. Its
+/// telemetry stays blocked.
+#[test]
+fn claude_code_reaches_its_sign_in_hosts_but_not_telemetry() {
+    let hosts: Vec<String> = provider_endpoints(ModelProviderKind::ClaudeCode).into_iter().map(|h| h.host).collect();
+    for needed in ["api.anthropic.com", "platform.claude.com", "claude.ai"] {
+        assert!(hosts.iter().any(|h| h == needed), "{needed} missing: {hosts:?}");
+    }
+    for h in provider_endpoints(ModelProviderKind::ClaudeCode) {
+        assert_ne!(crate::egress::classify_refused(&h), crate::egress::RefusedKind::Telemetry, "{h}");
+        assert!(!h.host.contains("datadoghq") && !h.host.contains("sentry"), "{h}");
+    }
+}

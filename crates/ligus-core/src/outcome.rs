@@ -133,6 +133,10 @@ pub enum TurnRoute {
     /// It waits for `on` (host device ids; empty: the owner's own devices)
     /// since `since` (the trigger's time).
     Queued { on: Vec<String>, since: Timestamp },
+    /// The host `host` is online but hasn't taken the turn since `since`
+    /// (the trigger's time), past the claim timeout: it may still, and the
+    /// owner may run it here this time.
+    NotPickedUp { host: String, since: Timestamp },
     /// It doesn't run, and why.
     Unrunnable(Why),
 }
@@ -175,7 +179,7 @@ impl TurnRoute {
     pub fn state(&self) -> Option<&'static str> {
         match self {
             TurnRoute::RunsHere | TurnRoute::RunsOn { .. } => None,
-            TurnRoute::Queued { .. } => Some("queued"),
+            TurnRoute::Queued { .. } | TurnRoute::NotPickedUp { .. } => Some("queued"),
             TurnRoute::Unrunnable(Why::HostGone { .. }) => Some("hostGone"),
             TurnRoute::Unrunnable(_) => Some("unrunnable"),
         }
@@ -184,7 +188,7 @@ impl TurnRoute {
     /// The host this route names, if any.
     pub fn host(&self) -> Option<&str> {
         match self {
-            TurnRoute::RunsOn { host } => Some(host),
+            TurnRoute::RunsOn { host } | TurnRoute::NotPickedUp { host, .. } => Some(host),
             TurnRoute::Queued { on, .. } => on.first().map(String::as_str),
             TurnRoute::Unrunnable(w) => w.host(),
             TurnRoute::RunsHere => None,

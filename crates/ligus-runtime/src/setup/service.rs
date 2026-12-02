@@ -128,6 +128,25 @@ pub fn add_agent_placed(svc: &mut ChatService, ws: Uuid, name: &str, runtime_id:
     Ok(id)
 }
 
+/// Add an agent owned by this device's author that carries its own run
+/// spec (rules 4): (harness, source, model) by the names hosts offer, and
+/// where it runs (`host_id` empty: its owner's own devices). One record,
+/// one event: no workspace runtime is defined for it.
+pub fn add_agent_run(svc: &mut ChatService, ws: Uuid, name: &str, run: &(String, String, String), host_id: &str) -> OpsResult<Uuid> {
+    let (harness, source, model) = run;
+    let run = ligus_core::agent_run::AgentRun { harness: harness.clone(), source: source.clone(), model: model.clone(), resolved: None };
+    let mut agent = WorkspaceAgent::new(name, ligus_core::agent_run::legacy_id(&run));
+    agent.run = Some(run);
+    agent.owner_actor_id = svc.author().id.clone();
+    agent.host_id = host_id.to_string();
+    let id = agent.id;
+    svc.add_agent(ws, ws, agent).map_err(|e| match e {
+        crate::chat_service::ChatError::Unauthorized(m) => OpsError::Refused(m),
+        e => failed(e),
+    })?;
+    Ok(id)
+}
+
 /// Whether agent `id`'s signed local-servers grant is on.
 pub fn local_servers(svc: &ChatService, ws: Uuid, id: Uuid) -> bool {
     svc.sandbox_grants(ws).local_servers_granted(id)

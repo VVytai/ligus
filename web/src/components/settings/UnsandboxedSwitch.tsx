@@ -125,6 +125,7 @@ export function UnsandboxedSheet({ s, onClose }: { s: SandboxSwitchDto; onClose:
               Also in shared workspaces
               <InfoTip
                 label="Also in shared workspaces"
+                help="sandbox.off-switch"
                 text="Only your own agents, in turns only you start, where the workspace's Owner allows it. A teammate's message to your agent still runs sandboxed."
               />
             </label>

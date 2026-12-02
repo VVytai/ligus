@@ -44,6 +44,13 @@ pub const DEFAULT_AGENT_NAME: &str = "Ligus";
 /// `UUIDv5(workspace_id, "ligus-default-agent")`. Reserved under rules 4:
 /// known without a record, and its record (when written) is locked to
 /// [`DEFAULT_AGENT_NAME`] and the `chatCreator` placement.
+///
+/// No client writes that record, by design: `@ligus` is the chat's primary
+/// runtime (`turn_dispatch::DispatchTarget::Primary`), answered on the chat
+/// creator's devices, and its replies carry no responder id. The record
+/// only exists to keep the id and the placement from being taken.
+/// (`computer_link_tests::the_default_agent_answers_on_the_chat_creators_devices_without_a_record`
+/// in ligus-runtime runs it end to end.)
 pub fn default_agent_id(workspace_id: Uuid) -> Uuid {
     Uuid::new_v5(&workspace_id, b"ligus-default-agent")
 }

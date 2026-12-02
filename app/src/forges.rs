@@ -54,6 +54,12 @@ pub(crate) fn forge_for(data_dir: &Path, id: Option<&str>) -> Option<Arc<dyn For
     Some(forge(&c, data_dir))
 }
 
+/// The connection on this device whose code host `url` (a remote) is on,
+/// with its credentials.
+pub(crate) fn forge_for_remote(data_dir: &Path, url: &str) -> Option<Arc<dyn Forge>> {
+    Connections::load(data_dir).forges.iter().map(|c| forge(c, data_dir)).find(|f| f.repo_of_remote(url).is_some())
+}
+
 /// `<exe> forge git-credential <id> --data-dir <dir> <action>`: answer git
 /// from the secret store and exit. Run first thing in `main`.
 pub fn maybe_run_git_credential() {

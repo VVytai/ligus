@@ -256,22 +256,39 @@ pub enum Attempt<T> {
     Failed(String),
 }
 
+/// How long the native path waits before its one retry after the system
+/// dialog failed to come up (a dialog still closing from the ceremony just
+/// before, as when one step asks for the passkey twice in a row).
+pub const NATIVE_RETRY_AFTER: Duration = Duration::from_millis(400);
+
 /// Run `call` on its own thread and wait for it or for the person's choice
 /// on the sheet. A pending call is cancelled whenever the wait ends without
 /// its result, and never waited for after that (a late result is dropped).
+///
+/// When the platform serves the workspace's RP but the call fails
+/// (unavailable, an error), it is tried once more after
+/// [`NATIVE_RETRY_AFTER`]; if that fails too, the sheet shows its choices
+/// ([`Stage::Dismissed`]: the browser, the recovery key, Cancel). The
+/// browser is never opened on its own: only when the person picks it.
 pub fn attempt<T: Send + 'static>(
     auth: Arc<dyn NativeAuthenticator>,
     sig: &Signals,
     recovery_for: Option<&str>,
     wait: Duration,
     events: &dyn Events,
-    call: impl FnOnce(&dyn NativeAuthenticator) -> Result<T, NativeError> + Send + 'static,
+    call: impl Fn(&dyn NativeAuthenticator) -> Result<T, NativeError> + Send + Sync + 'static,
 ) -> Attempt<T> {
-    let (tx, rx) = mpsc::channel();
-    let worker = auth.clone();
-    std::thread::spawn(move || {
-        let _ = tx.send(call(&*worker));
-    });
+    let call = Arc::new(call);
+    let spawn = |tx: mpsc::Sender<Result<T, NativeError>>| {
+        let worker = auth.clone();
+        let call = call.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(call(&*worker));
+        });
+    };
+    let (tx, mut rx) = mpsc::channel();
+    spawn(tx);
+    let mut retried = false;
     let deadline = Instant::now() + wait;
     let mut pending = true;
     let stop = |pending: bool| {
@@ -309,10 +326,27 @@ pub fn attempt<T: Send + 'static>(
                 pending = false;
                 events.stage(Stage::Dismissed);
             }
-            Ok(Err(NativeError::Unavailable(why) | NativeError::Failed(why))) => return Attempt::Browser(why),
+            Ok(Err(NativeError::Unavailable(why) | NativeError::Failed(why))) => {
+                tracing::info!(target: "presence", retried, "native passkey failed: {why}");
+                if retried {
+                    // Never the browser on its own: the sheet offers it.
+                    pending = false;
+                    events.stage(Stage::Dismissed);
+                } else {
+                    retried = true;
+                    std::thread::sleep(NATIVE_RETRY_AFTER);
+                    let (tx, again) = mpsc::channel();
+                    rx = again;
+                    spawn(tx);
+                }
+            }
             Ok(Err(NativeError::Refused(why))) => return Attempt::Failed(why),
             Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(mpsc::RecvTimeoutError::Disconnected) => return Attempt::Browser("the native authenticator stopped".into()),
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                tracing::info!(target: "presence", "the native authenticator stopped");
+                pending = false;
+                events.stage(Stage::Dismissed);
+            }
         }
     }
 }

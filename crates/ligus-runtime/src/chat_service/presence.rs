@@ -126,7 +126,9 @@ pub fn summarize(payload: &SessionEvent) -> String {
         }
         SessionEvent::PasskeyRegistered { credential } => format!("Register passkey {}", shown(&credential.label)),
         SessionEvent::PasskeyRemoved { .. } => "Remove a passkey".into(),
-        SessionEvent::MemberLeft { .. } => "Leave this workspace (you're listed as asked to leave)".into(),
+        // The sheet can't tell the rules: rules 3 lists you as asked to
+        // leave, rules 4 removes you (the leave sheet before it says which).
+        SessionEvent::MemberLeft { .. } => "Leave this workspace".into(),
         // The relying party decides where every later passkey ceremony
         // happens: the sheet names it, never just the version.
         SessionEvent::WorkspaceRulesSet { version, presence: Some(p) } => {
@@ -760,6 +762,14 @@ mod summary_tests {
     use super::summarize;
     use ligus_core::identity::{ActorIdentity, ActorKind, WorkspaceMember, WorkspaceRole};
     use ligus_core::SessionEvent;
+
+    /// The passkey sheet for leaving doesn't promise "asked to leave":
+    /// on rules 4 leaving removes you.
+    #[test]
+    fn the_leave_sheet_doesnt_promise_asked_to_leave() {
+        let s = summarize(&SessionEvent::MemberLeft { member_id: "m".into(), account_id: None, watermark: Default::default() });
+        assert!(s.starts_with("Leave this workspace") && !s.contains("asked to leave"), "{s}");
+    }
 
     /// Review P-A5: confirming a relying-party change shows the new RP,
     /// not only the version (the sheet is what the person consents to).
