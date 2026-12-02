@@ -72,6 +72,8 @@ fn plan_in(envelope: &SandboxEnvelope, grants: &PathGrants) -> EnforcementPlan {
         grants,
         extra_home_read: &[],
         user_config: false,
+        linked_hosts: &[],
+        github_login: false,
     })
 }
 

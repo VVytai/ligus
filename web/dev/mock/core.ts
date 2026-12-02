@@ -234,6 +234,10 @@ function handle(cmd: string, args: Args): unknown {
       return null;
     case "get_workspace_cli_user_config":
       return false;
+    case "get_github_login_for_agents":
+      return { enabled: false, source: "gh", detail: "Uses the GitHub CLI's login on this device (gh auth login)." };
+    case "set_github_login_for_agents":
+      return null;
     case "get_chat_lockdown":
       return fx.lockdown(flags.lockdown);
     case "list_guard_signals":
@@ -265,6 +269,10 @@ function handle(cmd: string, args: Args): unknown {
       return fx.board;
     case "flow_home":
       return fx.home;
+    case "flow_ask_reviewers":
+      return 1;
+    case "flow_routed_replies":
+      return [];
     case "get_connection_settings":
       return fx.connection;
     case "get_agent_tool_settings":

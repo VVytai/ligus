@@ -6,50 +6,56 @@ import { Button, EmptyHint, ErrorState, Section, SelectField, LoadingState } fro
 import { toast, errMsg } from "@/components/Toast";
 import { listZones, removeZone, setZone, type PathZone, type Role, type ZoneKind } from "@/lib/flow";
 
-/// Path zones: core paths carry a high review bar, low-bar paths (docs,
-/// tests, generated files) a light one. A change's approval floor and quorum
-/// come from where it lands. Admins set them.
-export function ZonesSection({ adding, onAdding }: { adding?: boolean; onAdding?: (v: boolean) => void } = {}) {
+/// Review rules by path (stored as path zones): some folders need a stricter
+/// review (more approvals, a higher role), some a lighter one (docs, tests,
+/// generated files). A change's bar comes from where it lands, and the
+/// strictest rule always wins. Admins set them.
+export function ReviewRulesByPathSection() {
   const q = useQuery({ queryKey: ["flow-zones"], queryFn: listZones });
-  if (q.isError) return <ErrorState text="Couldn't load zones." onRetry={() => void q.refetch()} />;
-  if (q.isPending) return <LoadingState rows={2} label="Loading zones" />;
+  const [adding, setAdding] = useState(false);
+  if (q.isError) return <ErrorState text="Couldn't load the review rules." onRetry={() => void q.refetch()} />;
+  if (q.isPending) return <LoadingState rows={2} label="Loading the review rules" />;
   return (
-    <ZonesView
+    <ReviewRulesByPathView
       zones={q.data ?? []}
       adding={adding}
-      onAdding={onAdding}
+      onAdding={setAdding}
       onAdd={(z) =>
         setZone(z)
           .then(() => q.refetch())
-          .catch((e) => toast.error(`Couldn't add the zone: ${errMsg(e)}`))
+          .catch((e) => toast.error(`Couldn't add the rule: ${errMsg(e)}`))
       }
       onRemove={(id) =>
         removeZone(id)
           .then(() => q.refetch())
-          .catch((e) => toast.error(`Couldn't remove the zone: ${errMsg(e)}`))
+          .catch((e) => toast.error(`Couldn't remove the rule: ${errMsg(e)}`))
       }
     />
   );
 }
 
+const ROLE_WORD: Record<string, string> = { owner: "the Owner", admin: "an Admin", contributor: "a Contributor", viewer: "a Viewer" };
+const approvals = (n: number) => `${n} approval${n === 1 ? "" : "s"}`;
+const fromRole = (r: string) => `from ${ROLE_WORD[r] ?? r}${r === "owner" ? "" : " or above"}`;
+
 export function zoneSummary(z: PathZone): string {
   if (z.kind === "core") {
-    return `core · ${z.requiredApprovals ?? 2} approval(s) from ${z.approvalFloor ?? "admin"}+`;
+    return `Stricter review · ${approvals(z.requiredApprovals ?? 2)} ${fromRole(z.approvalFloor ?? "admin")}`;
   }
-  const parts = ["low bar"];
-  if (z.requiredApprovals != null) parts.push(`${Math.max(1, z.requiredApprovals)} approval(s)`);
-  if (z.approvalFloor) parts.push(`from ${z.approvalFloor}+`);
+  const parts = ["Lighter review"];
+  if (z.requiredApprovals != null) parts.push(approvals(Math.max(1, z.requiredApprovals)));
+  if (z.approvalFloor) parts.push(fromRole(z.approvalFloor));
   return parts.join(" · ");
 }
 
-export function ZonesView({
+export function ReviewRulesByPathView({
   zones,
   onAdd,
   onRemove,
   adding: addingProp,
   onAdding,
 }: {
-  /// The "Add a zone" sheet, opened from the pane header.
+  /// The "Add a rule" sheet.
   adding?: boolean;
   onAdding?: (v: boolean) => void;
   zones: PathZone[];
@@ -65,15 +71,22 @@ export function ZonesView({
   return (
     <div className="space-y-4">
       <Section
-        title="Zones"
-        help="flow.zones" info="A change touching any core path needs its bar (a core zone only ever raises it). A change whose every file is low-bar may need fewer approvals, never fewer than one. Patterns: a folder (crates/core/), a file, or a glob (**/*.md)."
+        title="Review rules by path"
+        help="flow.zones" info="A change touching a stricter path needs that path's bar; a stricter rule only ever raises it. A change whose every file is on a lighter path may need fewer approvals, never fewer than one. With guards and proposal sets, the strictest rule always wins. Patterns: a folder (crates/core/), a file, or a glob (**/*.md). Admins set them."
+        action={
+          zones.length > 0 ? (
+            <Button size="sm" onClick={() => setAdding(true)}>
+              Add a rule
+            </Button>
+          ) : undefined
+        }
       >
         {zones.length === 0 ? (
           <EmptyHint
-            text="No zones yet."
+            text="Every path has the workspace's usual review."
             action={
               <Button size="sm" onClick={() => setAdding(true)}>
-                Add a zone
+                Add a rule
               </Button>
             }
           />
@@ -86,7 +99,7 @@ export function ZonesView({
         )}
       </Section>
       {adding && (
-      <Sheet title="Add a zone" side="center" width={420} onClose={() => setAdding(false)}>
+      <Sheet title="Add a review rule" side="center" width={420} onClose={() => setAdding(false)}>
       <div className="space-y-2.5">
         <input
           aria-label="Pattern"
@@ -96,9 +109,9 @@ export function ZonesView({
           value={pattern}
           onChange={(e) => setPattern(e.target.value)}
         />
-        <SelectField value={kind} onChange={(v) => setKind(v as ZoneKind)} ariaLabel="Zone kind">
-          <option value="core">Core (high bar)</option>
-          <option value="lowBar">Low bar (docs, tests, generated)</option>
+        <SelectField value={kind} onChange={(v) => setKind(v as ZoneKind)} ariaLabel="Review rule">
+          <option value="core">Stricter review</option>
+          <option value="lowBar">Lighter review (docs, tests, generated)</option>
         </SelectField>
         <input
           aria-label="Approvals"
@@ -120,7 +133,7 @@ export function ZonesView({
             setAdding(false);
           }}
         >
-          Add zone
+          Add rule
         </Button>
       </div>
       </Sheet>
@@ -130,7 +143,7 @@ export function ZonesView({
 }
 
 function ZoneItem({ z, onRemove }: { z: Parameters<typeof zoneSummary>[0] & { id: string; pattern: string; note?: string | null }; onRemove: (id: string) => void }) {
-  const menu = useRowMenu(`Actions for zone ${z.pattern}`, [{ label: "Remove", danger: true, onSelect: () => onRemove(z.id) }]);
+  const menu = useRowMenu(`Actions for review rule ${z.pattern}`, [{ label: "Remove", danger: true, onSelect: () => onRemove(z.id) }]);
   return (
     <li className="ligus-listrow flex items-center justify-between gap-2 px-1" {...menu.rowProps}>
       <span className="min-w-0 truncate" data-tip={z.note || undefined}>

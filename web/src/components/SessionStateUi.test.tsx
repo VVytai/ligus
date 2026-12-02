@@ -62,7 +62,7 @@ describe("ShortcutsSheet", () => {
       expect(within(dialog).getAllByText(keyLabel(s.keys, true)).length).toBeGreaterThan(0);
     }
     expect(within(dialog).getByText("Open Activity")).toBeInTheDocument();
-    expect(within(dialog).getByText("⌘⌥0")).toBeInTheDocument();
+    expect(within(dialog).getByText("⌘⌥9")).toBeInTheDocument();
   });
 
   it("spells keys out off a Mac", () => {

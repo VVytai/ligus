@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, FormDisclosure, Section } from "@/components/ui";
 import { toast, errMsg } from "@/components/Toast";
 import { confirmDialog } from "@/components/Dialog";
+import { ReviewRulesByPathSection } from "@/components/work/ReviewRulesByPath";
 import { setupRun, workspaceRules4Status, workspaceRulesUpgrade, type PinOfferDto } from "@/lib/ipc";
 
 /// Settings > Workspace rules (workspace model v3, 15.2). Below the newest
@@ -10,8 +11,18 @@ import { setupRun, workspaceRules4Status, workspaceRulesUpgrade, type PinOfferDt
 /// readiness list (devices on an older Ligus by name and build: they go
 /// read-only here), and one button: one passkey, never back. On rules 4 and
 /// later, agents that still name a runtime can be pinned to what it runs, so
-/// their model is theirs to change.
+/// their model is theirs to change. Below that, review rules by path (any
+/// rules level; Admins change them).
 export function WorkspaceRulesSection() {
+  return (
+    <>
+      <WorkspaceRulesStatus />
+      <ReviewRulesByPathSection />
+    </>
+  );
+}
+
+function WorkspaceRulesStatus() {
   const qc = useQueryClient();
   const status = useQuery({ queryKey: ["rules4-status"], queryFn: workspaceRules4Status });
   const [showChanges, setShowChanges] = useState(false);
@@ -56,7 +67,7 @@ export function WorkspaceRulesSection() {
   if (!st) return <p className="text-xs text-ink-soft">Loading…</p>;
 
   const behind = st.rules < st.latest;
-  const readOnly = st.oldDevices.map((d) => d.name);
+  const readOnly = st.readOnly ?? st.oldDevices.map((d) => d.name);
   const rulesSection = !behind ? (
     <Section title="Workspace rules">
       <p className="text-xs text-ink-soft" data-testid="rules4-on">

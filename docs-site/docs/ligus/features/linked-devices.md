@@ -144,8 +144,10 @@ asks no name and makes no workspace.
     it asks **Link this computer as Ana?**. Choose **Link**.
 
 The new desktop is now one more of your devices in that workspace: the same
-member, with your name and your role. It names itself after the computer
-(rename it in My devices). If your account has no passkey yet, the first run
+member, with your name and your role. It's called by the name you typed on
+the link screen, or by what it is ("Mac") when you left that empty, never by
+the computer's own name (rename it in My devices; see
+[Device names](#device-names)). If your account has no passkey yet, the first run
 says to add one on your first desktop.
 
 Problems are said on the screen, with **Try again** when trying again can
@@ -285,8 +287,9 @@ role, your chats.
 When it redeems the code, the computer **accepts** your desktop's approval
 (it publishes its own copy of the certificate; on a workspace on rules 3,
 every workspace 0.4 creates, the approval counts only then), names itself
-after its link request (rename it in My devices, or with `ligus devices
-rename this NAME` or `lt --plain device-rename NAME` on it), and, if it was
+after its link request ("lt on Mac", "ligus on Linux box" unless you gave it a
+name; rename it in My devices, or with `ligus devices rename this NAME` or
+`lt --plain device-rename NAME` on it), and, if it was
 already a separate member here, **retires** that member into you: the member
 leaves, and its history stays its own. It does that only when it's safe (the
 earlier member ranks no higher than you, isn't the founder or the last
@@ -358,12 +361,51 @@ lt for its setup steps.
 
 ## Removing it
 
-**Settings → Profile → My devices → Revoke** on the computer's row (it is
-listed as soon as you add it, linked yet or not). Every member stops
-accepting what it writes after that. Revoking doesn't take back what it has
-already read; to cut that too, an Admin rotates the workspace key (Settings →
-Team sync). To link it again, make a new request on it: it uses a new device
-key.
+**Settings → Profile → My devices → Revoke everywhere…** on the computer's
+row (it is listed as soon as you add it, linked yet or not). See
+[Revoke everywhere](#revoke-everywhere). Every member stops accepting what it
+writes after that. Revoking doesn't take back what it has already read; to
+cut that too, an Admin rotates the workspace key (Settings → Team sync). To
+link it again, make a new request on it: it uses a new device key.
+
+## Revoke everywhere {#revoke-everywhere}
+
+A device of yours is certified separately in each workspace, so revoking it
+means revoking it in each. **Revoke everywhere…** in a device's row menu (or
+**Remove…** for a Pending or Idle one) opens one sheet for all of them:
+
+1. It lists every workspace on this computer where the device is one of
+   yours: **to revoke**, or **already revoked**. Workspaces where it isn't
+   yours aren't listed, and neither are workspaces this computer isn't in.
+2. **Revoke in 3 workspaces** revokes it in each, in turn, with one passkey
+   per workspace; the passkey sheet names the workspace and the count ("in
+   “Beta” (2 of 3)").
+3. Each workspace then shows what happened:
+    - **revoked**: written, and on that workspace's relay;
+    - **waiting for the relay**: written on this computer, but the relay
+      didn't answer. Ligus keeps sending it while it's open, and it goes
+      when you open that workspace; **Retry** sends it now. Members
+      refuse the device once they have it;
+    - **not revoked**: nothing was written (you cancelled the passkey, or the
+      workspace's rules refused it). **Retry** asks again.
+
+In every workspace that gets it, every member stops accepting the device,
+and every `ligus serve` box there cuts its pairings, push and sessions. A
+revoked device keeps what it already read: to cut that too, rotate the
+workspace key.
+
+A device revoked in some of your workspaces and still active in others (you
+revoked it from the CLI or an older desktop, or closed the sheet half way)
+stays at the top of My devices with **revoked here · still active in Beta**,
+or **Revoked in Acme, still active here**, and **Finish revoking**, which opens
+the same sheet. Any of your desktops can finish it. A box's **Remove** for a
+phone it unpaired, in the Inbox, opens it too.
+
+Without a desktop: `ligus devices revoke <device-id>` revokes it in that data
+dir's workspace (a data dir holds one), with your passkey on your desktop or
+phone, or your recovery key; your desktop then shows where it's still active.
+The phone app can't revoke another device: a phone's key may only revoke
+itself.
 
 ## Already invited yourself?
 
@@ -425,9 +467,42 @@ already on the workspace log and from presence (nothing new is written):
 passkey: every member stops accepting what it writes. **People** shows a
 device or box idle for 30 days with a hollow dot, and a box as **idle**.
 
-A phone gets its name when it is added: the one it chose, or **Phone ·
-added 24 Nov** when it chose none. The name syncs, so every desktop and box
-shows it; rename it here.
+A phone gets its name when it is added: the one you typed on the phone
+("iPhone" unless you changed it), or **Phone · added 24 Nov** when it has
+none. Rename it here. Who sees the name is under
+[Device names](#device-names).
+
+## Device names {#device-names}
+
+A device's name is for you. Other members need its key, to check what it
+signs, and whether it's revoked; never what you call it.
+
+- **New devices are named for what they are**: "Mac", "Windows PC", "Linux
+  box", "lt on Mac", "ligus on Linux box", "iPhone"; never the computer's
+  host name or Sharing name (those are often a real name: "Michael's MacBook
+  Air"). A `ligus serve` box without `--label` is named the same way. Type a
+  name on the link screen when you link a computer, or rename any device
+  later.
+- **The name is kept on the device where you set it.**
+- **Settings → Profile → Privacy → Show my device names here**, per
+  workspace: on, your device names go on that workspace's log, so your other
+  devices there show them too (and so does everyone else in it). Off, the log
+  gets no name and other members see "one of Mike's devices". Your desktop's
+  host name follows it too ("Mac" when off).
+- **The default** is on while you're the workspace's only person, and off
+  once anyone else is in it: when someone joins a workspace you were alone
+  in, your desktop clears your device names there.
+- **Names used before stay in older history.** Turning it off hides them from
+  the current view, not from the log.
+- Passkey names ("MacBook Touch ID") never go on a workspace's log.
+- The rules-4 readiness list (Settings → Workspace rules) counts other
+  people's devices without names ("2 of Ben's devices are on 0.4.1"); your
+  own devices and boxes keep theirs.
+
+An older Ligus shows "Device 1a2b3c4d" for a device without a name. What
+members can verify doesn't change: device keys, revocations and signatures
+stay on each workspace's log. A phone that renames itself (in the phone app)
+writes the name it chose to that workspace.
 
 ## Revoked devices
 

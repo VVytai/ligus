@@ -105,7 +105,8 @@ const plural = (n: number) => `${n} workspace${n === 1 ? "" : "s"}`;
 const OPEN = new Set(["waiting", "code", "approving", "checking", "confirmPerson", "paste", "confirmApprover"]);
 
 /// "I already use Ligus on another device": link this computer to the
-/// person's existing account. It never asks for a name and never makes or
+/// person's existing account. It asks only for this computer's name
+/// (optional: left empty it's "Mac", never the computer's own name) and never makes or
 /// joins a workspace: this computer ends as one more device of the same
 /// person, or nothing happens.
 ///
@@ -123,6 +124,9 @@ export function LinkThisDevice({ onBack, onLinked }: { onBack: () => void; onLin
   // other device names another.
   const [relay, setRelay] = useState("");
   const [relayOpen, setRelayOpen] = useState(false);
+  // This computer's name, optional: kept on your devices, and shown to
+  // other members only where you show your device names.
+  const [deviceName, setDeviceName] = useState("");
   const [grant, setGrant] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -166,7 +170,12 @@ export function LinkThisDevice({ onBack, onLinked }: { onBack: () => void; onLin
 
   const isCode = parseShortCode(address) !== null;
   const start = () =>
-    act(() => (isCode && relay.trim() ? linkRequestStart(address.trim(), relay.trim()) : linkRequestStart(address.trim())));
+    act(() => {
+      const r = isCode && relay.trim() ? relay.trim() : undefined;
+      const n = deviceName.trim();
+      if (n) return linkRequestStart(address.trim(), r, n);
+      return r ? linkRequestStart(address.trim(), r) : linkRequestStart(address.trim());
+    });
   const usePaste = () => act(linkRequestPaste);
   const cancel = () => act(linkRequestCancel);
   const back = () => {
@@ -422,6 +431,17 @@ export function LinkThisDevice({ onBack, onLinked }: { onBack: () => void; onLin
               style={fieldStyle}
             />
           )}
+          <input
+            value={deviceName}
+            onChange={(e) => setDeviceName(e.target.value)}
+            maxLength={48}
+            placeholder="Name this computer (optional)"
+            aria-label="This computer's name"
+            data-testid="link-device-name"
+            className="w-full rounded-xl border px-3 py-2 text-xs"
+            style={fieldStyle}
+          />
+          {soft("Left empty, it's called by what it is, like “Mac”. Other members see “one of your devices” unless you show your device names in a workspace.")}
           {primary("Continue", () => void start(), address.trim().length === 0)}
           <div className="flex items-center gap-1.5">
             {quiet("Use a request code instead", () => void usePaste())}

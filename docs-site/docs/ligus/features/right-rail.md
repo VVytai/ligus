@@ -1,18 +1,17 @@
 # Right Rail
 
 The right side of the window is a single utility pane with a
-vertical icon strip you click to switch contents. Ten panes:
+vertical icon strip you click to switch contents. Nine panes:
 
 | Pane      | What's in it                                                    |
 |-----------|-----------------------------------------------------------------|
 | Agents & tools | Runtimes, workspace agent CRUD, MCP servers                |
 | Context   | Context-budget telemetry + summarize/compact controls           |
-| Review    | Pending proposals (quorum votes + agreement-gated implement) **and** queued work: unanswered agent mentions + host status |
+| Review    | Pending proposals (quorum votes + agreement-gated implement) **and** queued work: unanswered agent mentions + host status. Above them, only when there is some, the [backed-up review line and unassigned work](approvals.md); below, the [workspace notes](working-notes.md) |
 | People    | Members, presence, roles, invites                               |
 | Vaults    | Reference-material sources mounted into the session             |
 | Skills    | Instruction bundles injected into participants' prompts         |
 | Workflows | Agent-written pipelines: read-only definitions (run, pause, delete, ask an agent to change), live runs, gates. See [Agentic workflows](workflows.md) |
-| Flow      | The task board, review queue and hand-off waits, workspace marks, routing, careers, path zones and the home beacon. See [Flow](flow.md) |
 | Memory    | The workspace memory: shared notes agents read and propose changes to, and the proposals waiting for a person. See [Workspace memory and task state](memory.md) |
 | Activity  | Streaming runtime activity for the workspace                    |
 
@@ -140,10 +139,12 @@ to its section in these docs, or click it to open that section.
   enrolls a headless agent and generates the one copy-paste command to run on its
   box. See [Headless agents](../../operate/concepts/headless-agents.md).
 
-- <span id="flow"></span>**Flow**: when work is piling up or nobody picked something up. The
-  Board lists unassigned work and who would take it; Queue shows the
-  review gate and where work waits; Marks, Routing, Roster, Zones and Home
-  cover the rest. See [Flow](flow.md).
+<a id="flow"></a>
+
+- **Review**, also when work is piling up or nobody picked something up:
+  the line at the top says how many changes wait and offers **Ask
+  reviewers**, and **Unassigned work** lists failing tests and Please review
+  notes to hand to an agent. See [Review: what waits for you](approvals.md).
 - <span id="activity"></span>**Activity**: recent runtime activity in the
   workspace (agents, sync and errors) and the live chat stream, for when
   something happened and you want to see what and when.

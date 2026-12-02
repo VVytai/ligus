@@ -246,8 +246,14 @@ export function setupMock(cmd: string, args: Args): { handled: boolean; value?: 
       return { handled: true, value: outcome(flow, inputs) };
     case "setup_cancel":
       return { handled: true, value: null };
-    case "setup_checklist":
-      return { handled: true, value: settledChecklist };
+    case "setup_checklist": {
+      // This device starts chats from another branch than the workspace home.
+      const home = { id: "home", title: "Workspace home", state: "attention", detail: "This device starts chats from dev; home uses main", action: { id: "home", label: "Review" } };
+      const rows = [...settledChecklist.rows];
+      const at = rows.findIndex((r) => r.id === "cleanup");
+      rows.splice(at < 0 ? rows.length : at, 0, home as (typeof rows)[number]);
+      return { handled: true, value: { ...settledChecklist, rows } };
+    }
     case "setup_hide":
     case "setup_remove_host":
       return { handled: true, value: null };

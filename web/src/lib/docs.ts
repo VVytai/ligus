@@ -18,7 +18,6 @@ export const PANE_DOCS = {
   vaults: "pane.vaults",
   skills: "pane.skills",
   workflows: "pane.workflows",
-  flow: "pane.flow",
   memory: "pane.memory",
   context: "pane.context",
   activity: "pane.activity",

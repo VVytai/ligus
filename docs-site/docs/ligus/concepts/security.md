@@ -127,9 +127,13 @@ an API model calling MCP tools:
 - **Filesystem allow-list.** Agents never write into `.git`, `.ligus`,
   `.claude`, `.vscode` or the workspace config files. Ligus's built-in file
   tools and the OS sandbox (below) both read this list from the envelope.
-- **Egress policy.** Normally open (each runtime's own permission tier
-  applies). Tightened, it is either *allow-listed MCP servers only* or
-  *closed*. Ligus enforces it per runtime: Claude Code loses its web and shell
+- **Egress policy.** Normally *open*, which does **not** mean the whole
+  internet: an agent reaches the network only through its turn's [egress
+  proxy](#os-sandbox), which allows its model provider, the chat's MCP
+  servers, any [network presets](#egress-presets) you switched on, and the
+  [links you sent](#linked-hosts) in the message that started the turn.
+  Everything else is blocked, and the chat says so. Tightened, it is either
+  *allow-listed MCP servers only* or *closed*. Ligus enforces it per runtime: Claude Code loses its web and shell
   tools and every MCP server outside the list; Codex runs with network access
   off; API models only see allowed MCP servers and never `run_command`.
   Runtimes Ligus can't confine from outside (aider, pi, Hermes, Antigravity,
@@ -206,13 +210,16 @@ turns refused, where neither is available. The table shows the first.
   servers this chat may reach. Under Guarded mode only the allow-listed MCP
   servers' hosts are added; under a chat lockdown only the model endpoints
   remain. The `CONNECT` host and the TLS server name (SNI) must both match;
-  there is no TLS interception. Every refused endpoint is recorded as a
+  there is no TLS interception, except for the three GitHub hosts when you
+  turned on [your GitHub login](../features/code-hosts.md#github-login) for
+  agents on this device. Every refused endpoint is recorded as a
   content-free decision and logged (host and port). A refused endpoint that
   may have mattered shows as a system note in the chat naming it; [known
   optional hosts](#refused-optional) are blocked quietly. A tool that ignores `HTTPS_PROXY`
   simply has no network. To let agents reach more hosts on your device under
-  the normal envelope, switch on an [egress preset](#egress-presets) or set
-  `LIGUS_SANDBOX_EGRESS_ALLOW`.
+  the normal envelope, send the link in your message ([links you
+  send](#linked-hosts)), switch on an [egress preset](#egress-presets), or
+  set `LIGUS_SANDBOX_EGRESS_ALLOW`.
 - **Keychain (macOS).** Copilot and Antigravity keep read access to the
   login keychain files, because their sign-ins live there. Claude Code's
   keychain sign-in is copied into its turn home as a credentials file and
@@ -563,7 +570,8 @@ allow-list. Every preset is **off by default**.
 
 | Preset | Adds (port 443 only) | For |
 |---|---|---|
-| `package-registries` | npm: `registry.npmjs.org`; crates.io: `crates.io`, `static.crates.io`, `index.crates.io`; PyPI: `pypi.org`, `files.pythonhosted.org`; GitHub: `github.com`, `api.github.com`, `codeload.github.com`, `objects.githubusercontent.com`, `raw.githubusercontent.com` | agents, `run_command` and pre-flight tests that install dependencies (`npm install`, `cargo build`, `pip install`, git dependencies) |
+| `github` | `github.com`, `api.github.com`, `codeload.github.com`, `objects.githubusercontent.com`, `raw.githubusercontent.com`, `release-assets.githubusercontent.com` | reading GitHub: READMEs, source, issues and releases of public repositories, `git clone` of a public repository. Read-only in practice, because the agent has no GitHub credentials; to let agents push or open pull requests as you, turn on [your GitHub login](../features/code-hosts.md#github-login) instead |
+| `package-registries` | npm: `registry.npmjs.org`; crates.io: `crates.io`, `static.crates.io`, `index.crates.io`; PyPI: `pypi.org`, `files.pythonhosted.org`; and every host of the `github` preset | agents, `run_command` and pre-flight tests that install dependencies (`npm install`, `cargo build`, `pip install`, git dependencies). It keeps GitHub because git dependencies need it, so it works as it did before the `github` preset existed |
 | `claude-connectors` | `mcp-proxy.anthropic.com` | Claude Code turns only. Lets Claude Code use your claude.ai MCP connectors inside Ligus turns. **This lets the agent reach every service you connected there** (Google Drive, Gmail, and so on) with your access, so switch it on only for chats where you want that. Claude Code loads connectors only without its strict MCP mode, so with this preset on your own Claude Code MCP servers load too ([details](#claude-code-turn)). Claude Code's telemetry hosts stay blocked |
 
 Where to switch them on:
@@ -592,6 +600,42 @@ while that is the case. Preset hosts go through the same proxy as
 everything else: exact host and port match, and the TLS server name must
 equal the `CONNECT` host.
 
+### Links you send {#linked-hosts}
+
+When your own message contains a link, the turn it starts may open it, with
+no extra click:
+
+- The turn's egress allow-list gains exactly the hosts of the `http://` and
+  `https://` links in your message, on port 443, plus each host's `www.`
+  twin (`amazon.com` and `www.amazon.com`), so the usual redirect between
+  them works. At most 8 hosts per message.
+- Claude Code's web fetch is pre-approved for those hosts.
+- The chat shows one quiet line, for example *Allowed amazon.com for this
+  turn (you linked it)*.
+
+It stays narrow:
+
+- **This turn only.** The next turn needs the link again (or a preset).
+- **Only your own message counts.** Links in an agent's reply, a hand-off,
+  a workflow stage, or someone else's earlier message never widen a turn.
+  A teammate's links widen only the turns their own messages start.
+- **Public addresses only.** A linked host that resolves to this machine,
+  your LAN, a tailnet (`100.64.0.0/10`), link-local or cloud metadata
+  addresses is refused. Links to IP addresses, `localhost`, single-label
+  names and private suffixes (`.local`, `.internal`, `.lan`, `.home.arpa`
+  and similar) are never allowed this way, and neither are known telemetry
+  hosts or links that carry a user name or password.
+- **Redirects:** followed only within the linked host and its `www.` twin.
+  A redirect to any other host is blocked (the chat names it); send that
+  link too if you want the agent to follow it.
+- **Never under a guard.** Under Guarded mode or a chat lockdown, links
+  widen nothing.
+- The agent gets the hosts, not more: it can't add hosts of its own, and
+  links it finds on a page stay blocked.
+
+Open-ended browsing stays off: for that, switch on a preset or set
+`LIGUS_SANDBOX_EGRESS_ALLOW`.
+
 ### What a Claude Code turn can and can't do inside Ligus {#claude-code-turn}
 
 Ligus runs Claude Code with your Claude login, but not with your personal
@@ -610,7 +654,8 @@ never sees. So every Claude Code turn Ligus starts (desktop, `ligus serve`,
 | Shell (`Bash`) | At the *Edits + shell* tier and up, while egress is open, in a turn the workspace Owner started (or with an Owner's grant to the agent) | `--tools`; denied under Guarded mode or a lockdown, and [for other members' turns](#owner-only-shell) |
 | Ligus's own tools (`mcp__ligus__*`) | **Yes**, pre-approved | `--allowedTools mcp__ligus`. Ligus authorizes each call itself. |
 | The chat's MCP servers (Settings → MCP, filtered by the envelope) | **Yes**; pre-approved when the author may write | `--strict-mcp-config` with only those servers, `--allowedTools mcp__<id>` |
-| Web search and web fetch | Only while the chat's egress is open | Web search runs on Anthropic's side, so the egress proxy never sees it; Ligus follows the chat's egress policy instead and removes both tools when egress is restricted. |
+| Web search (`WebSearch`) | **Yes**, pre-approved, while the chat's egress is open | Web search runs on Anthropic's side, so the egress proxy never sees it; Ligus follows the chat's egress policy instead and removes it when egress is restricted. |
+| Web fetch (`WebFetch`) | For exactly the hosts the turn's sandbox lets through, while the chat's egress is open: [links you sent](#linked-hosts), your network presets' hosts, your `LIGUS_SANDBOX_EGRESS_ALLOW` hosts on port 443, and GitHub with [your GitHub login](../features/code-hosts.md#github-login) | `--allowedTools WebFetch(domain:<host>)` for each. Claude Code refuses any other domain in a Ligus turn (it runs without a person to ask), and the egress proxy would block it anyway. |
 | Cloud routines and remote triggers (`RemoteTrigger`) | **No** | `--disallowedTools`, denied again in the turn home's settings |
 | Scheduled tasks and wake-ups (`CronCreate`, `CronList`, `CronDelete`, `ScheduleWakeup`) | **No** | `--disallowedTools`, `CLAUDE_CODE_DISABLE_CRON=1` |
 | Background tasks and monitors (`Monitor`, `TaskStop`, background shells) | **No** | `--disallowedTools`, `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` |

@@ -100,9 +100,43 @@ impl ChatService {
     }
 
     /// Name `device` (one of this account's, or this device itself) in
-    /// `workspace_id`; an empty `label` clears it. Returns whether anything
-    /// was written.
+    /// `workspace_id`; an empty `label` clears it. The name is kept on this
+    /// device; the workspace's log gets it only where "Show my device names
+    /// here" is on ([`Self::device_names_shown`]), else an empty label
+    /// (`crate::device_names`). A box's own name is always shown: it is a
+    /// host for others. Returns whether anything was written to the log.
     pub fn set_device_label(&mut self, workspace_id: Uuid, device: Uuid, label: &str) -> Result<bool> {
+        if device != self.device_id && self.delegated {
+            return Err(refused("rename your other devices on your desktop"));
+        }
+        let label = ligus_proto::names::clean_display_name(label);
+        ligus_core::profile::label_ok(&label).map_err(refused)?;
+        if self.author.kind != ligus_core::ActorKind::Service {
+            crate::device_names::remember_name(&self.store, device, &label)?;
+        }
+        let shared = if self.device_names_shown(workspace_id) { label } else { String::new() };
+        self.publish_device_label(workspace_id, device, &shared, false)
+    }
+
+    /// [`Self::set_device_label`] for this device as it is linked or enrolled
+    /// into `workspace_id`: its first word there as its person (identity
+    /// model v2, 7.6) is its name, or, where names are hidden, an empty
+    /// label, still written while this device has signed nothing there.
+    pub fn name_this_device_at_link(&mut self, workspace_id: Uuid, label: &str) -> Result<bool> {
+        let device = self.device_id;
+        if self.set_device_label(workspace_id, device, label)? {
+            return Ok(true);
+        }
+        if self.store.newest_signed_at(workspace_id, device)?.is_some() {
+            return Ok(false);
+        }
+        self.publish_device_label(workspace_id, device, "", true)
+    }
+
+    /// Write `label` as `device`'s name under this account on
+    /// `workspace_id`'s log as it is, with no name policy (a box's own name;
+    /// a clear). `force` writes it even when the log already says the same.
+    pub fn publish_device_label(&mut self, workspace_id: Uuid, device: Uuid, label: &str, force: bool) -> Result<bool> {
         let account = self.author.account_id.ok_or_else(|| refused("this device has no account"))?;
         if device != self.device_id && self.delegated {
             return Err(refused("rename your other devices on your desktop"));
@@ -111,7 +145,7 @@ impl ChatService {
         ligus_core::profile::label_ok(&label).map_err(refused)?;
         let config = self.load_in(workspace_id, workspace_config_session_id(workspace_id))?;
         let current = config.as_ref().and_then(|c| c.device_labels.get(&device)).and_then(|m| m.get(&account)).cloned().unwrap_or_default();
-        if current == label {
+        if current == label && !force {
             return Ok(false);
         }
         self.append_signed(

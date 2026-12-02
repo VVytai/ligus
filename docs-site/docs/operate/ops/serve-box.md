@@ -17,7 +17,7 @@ and [Start at login on macOS](../deploy/personal-fleet.md#start-at-login-on-maco
 
 | | The box (a service member) |
 |---|---|
-| Phone messages show as | you, when the phone signs them with its own key ([phone actions](../reference/serve-api.md#phone-actions)); the box (`LIGUS_SERVE_NAME`, else its label, else its host name) for the older `POST /v1/chats/{id}/messages` |
+| Phone messages show as | you, when the phone signs them with its own key ([phone actions](../reference/serve-api.md#phone-actions)); the box (`LIGUS_SERVE_NAME`, else its label, else "Linux box" or "Mac") for the older `POST /v1/chats/{id}/messages` |
 | Role | at most Contributor, never raised above it |
 | Votes and review notes | the phone's vote, signed with its own key, counts as yours; the box never votes from the API (`/v1/proposals/{id}/approve` and `/reject` answer 410) |
 | Chats the phone creates | owned by the box |
@@ -46,8 +46,8 @@ admit it again.
 
 `--label` (or `LIGUS_SERVE_LABEL`) names the box's device. The box writes it
 only when it changed since the last name it wrote (kept in
-`<data dir>/last_self_label`), and writes its host name only on its first
-start. So a rename made in My devices or People on a desktop stays after a
+`<data dir>/last_self_label`). Without `--label` it is named for what the
+machine is ("Linux box", "Mac"), never its host name. So a rename made in My devices or People on a desktop stays after a
 restart. To rename it from the box, start it with a new `--label`.
 
 ### Leaving {#leaving}

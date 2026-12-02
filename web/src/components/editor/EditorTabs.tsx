@@ -1,6 +1,7 @@
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { editorStore, useEditorStore } from "@/state/editorStore";
 import { IconX, IconFile } from "@/lib/icons";
+import { NoteDot, useWorkspaceNotes } from "@/components/work/WorkspaceNotes";
 
 /// The editor's tab strip: one tab per open file, active highlight, a dirty dot
 /// (unsaved edits) and a close affordance. Middle-click closes too — the usual
@@ -8,6 +9,8 @@ import { IconX, IconFile } from "@/lib/icons";
 /// `EditorView` just renders `<EditorTabs/>`.
 export function EditorTabs() {
   const { tabs, activePath } = useEditorStore();
+  // Working on / Don't touch / Please review notes: a dot after the name.
+  const notes = useWorkspaceNotes();
 
   if (tabs.length === 0) return null;
 
@@ -55,6 +58,7 @@ export function EditorTabs() {
               <IconFile size={13} />
             </span>
             <span className="max-w-[14rem] truncate font-mono">{baseName(t.path)}</span>
+            <NoteDot marks={notes} path={t.path} />
             {/* Dirty dot swaps to a close X on hover, VS Code-style. */}
             <span className="relative ml-1 flex h-4 w-4 shrink-0 items-center justify-center">
               {t.dirty && (

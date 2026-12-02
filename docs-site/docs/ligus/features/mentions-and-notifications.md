@@ -70,7 +70,7 @@ quiet about everything else:
 | *builder asked you something in “Chat”* | an agent stopped in a run **you** asked for to ask a question |
 | *builder finished in “Chat”* | a run you asked for finished, on this device or on another (a worker, a box) |
 | *builder's run failed in “Chat”* | a run you asked for failed |
-| *"A proposal waits on your vote"* | the review queue needs your vote (at most hourly, see [Flow](flow.md)) |
+| *"A proposal waits on your vote"* | the review queue backed up and someone asked for reviewers (at most hourly, see [When reviews back up](approvals.md#when-reviews-back-up)); it reaches your phone too |
 | *"Sam is using scout"* | someone else used an agent of yours, only if you turned on [Notify me](agent-access.md#notify-me-and-usage) for it |
 
 "A run you asked for" means the reply answers a message you wrote, through
