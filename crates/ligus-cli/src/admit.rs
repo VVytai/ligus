@@ -266,7 +266,7 @@ where
 
 /// `ligus admit <request|redeem|issue>`.
 pub fn cmd_admit(cfg: &Config, positional: &[&String], flag: impl Fn(&str) -> Option<String>) -> Result<()> {
-    let label = flag("--label").or_else(|| crate::env_opt("LIGUS_SERVE_LABEL")).or_else(ligus_runtime::machine_hostname).unwrap_or_else(|| "box".into());
+    let label = flag("--label").unwrap_or_else(crate::default_box_label);
     match positional.first().map(|s| s.as_str()) {
         Some("request") => print_request(cfg, &label),
         Some("redeem") => {

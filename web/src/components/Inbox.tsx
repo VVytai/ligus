@@ -6,7 +6,8 @@ import { WorkspaceTrustSheet } from "@/components/WorkspaceTrustBanner";
 import { RepoSuggestionNotice, REPOS_KEY } from "@/components/settings/RepositoriesSection";
 import { InboxItem } from "@/components/kit";
 import { Button, InfoTip, SectionCap } from "@/components/ui";
-import { approvalDecline, approvalDismissFact, keepUnpairedPhone, listWorkspaceRepos, revokeMyDevice } from "@/lib/ipc";
+import { approvalDecline, approvalDismissFact, keepUnpairedPhone, listWorkspaceRepos } from "@/lib/ipc";
+import { RevokeEverywhereSheet } from "@/components/settings/RevokeEverywhereSheet";
 import { UNPAIRED_KEY } from "@/state/useNeedsYou";
 import { approvalTitle, needsYouCount, needsYouLabel, type ApprovalRef, type NeedsYouItem } from "@/lib/needsYou";
 import { COPY as APPROVAL_COPY } from "@/components/ApprovalSheet";
@@ -40,6 +41,8 @@ export function shortAgo(ms: number, now: number = Date.now()): string {
 export function Inbox({ items, actions }: { items: readonly NeedsYouItem[]; actions: InboxActions }) {
   const [trustOpen, setTrustOpen] = useState(false);
   const [severalOpen, setSeveralOpen] = useState(false);
+  // Remove a phone a box unpaired: revoke it everywhere, one sheet.
+  const [removing, setRemoving] = useState<{ deviceId: string; name: string } | null>(null);
   const qc = useQueryClient();
   // One request: one line, opening the sheet. Nothing is approved here.
   const approvalRow = (a: ApprovalRef) =>
@@ -160,18 +163,7 @@ export function Inbox({ items, actions }: { items: readonly NeedsYouItem[]; acti
             when={item.at ? shortAgo(item.at) : undefined}
             whenInline
             actions={
-              <Button
-                size="sm"
-                onClick={() =>
-                  void revokeMyDevice(u.deviceId)
-                    .then(() => {
-                      toast.success(`Removed ${u.name}.`);
-                      void refresh();
-                      void qc.invalidateQueries({ queryKey: ["my-devices"] });
-                    })
-                    .catch((e) => toast.error(errMsg(e)))
-                }
-              >
+              <Button size="sm" onClick={() => setRemoving({ deviceId: u.deviceId, name: u.name })}>
                 Remove
               </Button>
             }
@@ -296,6 +288,17 @@ export function Inbox({ items, actions }: { items: readonly NeedsYouItem[]; acti
         )}
       </div>
       {trustOpen && <WorkspaceTrustSheet onClose={() => setTrustOpen(false)} />}
+      {removing && (
+        <RevokeEverywhereSheet
+          deviceId={removing.deviceId}
+          name={removing.name}
+          onClose={() => setRemoving(null)}
+          onChanged={() => {
+            void qc.invalidateQueries({ queryKey: UNPAIRED_KEY });
+            void qc.invalidateQueries({ queryKey: ["my-devices"] });
+          }}
+        />
+      )}
     </div>
   );
 }

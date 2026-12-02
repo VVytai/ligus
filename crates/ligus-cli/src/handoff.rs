@@ -225,7 +225,7 @@ async fn wait(req: &mut PresenceRequester, mine: &HashSet<Uuid>, timeout: Durati
 /// The name a command's hand-off shows on your desktop or phone (a hint:
 /// the approver prefers this device's name on the log).
 pub fn command_label() -> String {
-    crate::env_opt("LIGUS_HOST_LABEL").or_else(ligus_runtime::machine_hostname).unwrap_or_else(|| "this computer".into())
+    crate::env_opt("LIGUS_HOST_LABEL").unwrap_or_else(|| ligus_runtime::device_names::generic_tool_name("ligus"))
 }
 
 /// What [`install_for_command`] installed.

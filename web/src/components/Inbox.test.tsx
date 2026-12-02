@@ -7,7 +7,7 @@ import { needsYouItems } from "@/lib/needsYou";
 import { liveTurns } from "@/state/liveTurns";
 import { phoneAlerts } from "@/state/phoneAlerts";
 import { approvalSheet } from "@/state/approvals";
-import { keepUnpairedPhone, revokeMyDevice } from "@/lib/ipc";
+import { keepUnpairedPhone, revokeEverywherePlan } from "@/lib/ipc";
 
 vi.mock("@/lib/ipc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/ipc")>()),
@@ -25,7 +25,9 @@ vi.mock("@/lib/ipc", async (importOriginal) => ({
   getSandboxPolicy: vi.fn(async () => ({ changed: false, appliesHere: true, grants: {} })),
   ackSandboxGrants: vi.fn(async () => {}),
   getWorkspaceTrust: vi.fn(async () => ({ root: "/r", items: [] })),
-  revokeMyDevice: vi.fn(async () => {}),
+  revokeEverywherePlan: vi.fn(async () => ({ deviceId: "d1", rows: [] })),
+  revokeDeviceInWorkspace: vi.fn(),
+  revokeRetrySync: vi.fn(),
   keepUnpairedPhone: vi.fn(async () => {}),
 }));
 
@@ -200,7 +202,8 @@ describe("Inbox", () => {
     expect(screen.getByText("box-1 unpaired your phone \u201COld phone\u201D")).toBeInTheDocument();
     expect(screen.getByText("2 need you")).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]);
-    expect(revokeMyDevice).toHaveBeenCalledWith("d1");
+    expect(revokeEverywherePlan).toHaveBeenCalledWith("d1");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await userEvent.click(screen.getAllByRole("button", { name: /^Actions for / })[1]);
     await userEvent.click(screen.getByRole("menuitem", { name: "Keep the device" }));
     expect(keepUnpairedPhone).toHaveBeenCalledWith("h1", "d2", 1_800_000_000);

@@ -52,3 +52,18 @@ export function revokeConfirmText(d: MyDeviceDto, pairings: DevicePairingDto[], 
     `Anything it signed stays in the history. To use that phone again, choose Reset this phone's key in the app, then add it again.`
   );
 }
+
+/// The Revoke everywhere sheet's line about this device: which phone it is
+/// ("This is the iPhone paired with home-server right now"), and how to use
+/// it again. None for a computer with nothing to add.
+export function revokeDetail(d: MyDeviceDto, pairings: DevicePairingDto[], nowMs: number = Date.now()): string | null {
+  if (!d.phone) return "To use it again later, make a new request on it and add it again.";
+  const ps = pairingsOf(d.deviceId, pairings);
+  const recent = ps.find((p) => p.lastSeen != null && nowMs / 1000 - p.lastSeen < 86_400);
+  const which = recent
+    ? `This is the iPhone paired with ${recent.hostLabel} right now (seen ${ago(recent.lastSeen!, nowMs)}). `
+    : ps.length > 0
+      ? `This iPhone is paired with ${ps.map((p) => p.hostLabel).join(", ")}. `
+      : "";
+  return `${which}It can't be added back with its current key: to use it again, choose Reset this phone's key in the app.`;
+}

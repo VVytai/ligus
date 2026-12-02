@@ -37,9 +37,12 @@ the app data dir; the theme is stored locally per device.
   here: **Contact forges to check linked identities** (on by default) and the
   self-managed forges this device may ask. See [Linked accounts](linked-identities.md).
 - **My devices** — devices that act as you in this workspace. **Rename…**
-  on a row gives it a name every member sees ("Ana's MacBook Air"); a box
-  names itself after its `--label`, and a linked computer after its link
-  request. A computer you approved that never redeemed its code says
+  on a row names it; other members see the name only where **Show my device
+  names here** (under **Privacy**) is on, else "one of *your* devices"
+  ([Device names](linked-devices.md#device-names)). A box names itself after
+  its `--label`, and a linked computer after its link request. **Revoke
+  everywhere…** revokes a device in every workspace on this computer
+  ([Revoke everywhere](linked-devices.md#revoke-everywhere)). A computer you approved that never redeemed its code says
   *Approved on …, it hasn't written anything yet* and offers **Remove**.
   Each device reads **pending**, **active**, **idle** or **revoked** (see
   [Device states](linked-devices.md#device-states)). **Add a computer**

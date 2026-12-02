@@ -17,10 +17,10 @@ use uuid::Uuid;
 
 use crate::{map_err, AppState};
 
-/// This desktop's host label (its computer name).
+/// This desktop's host label in repo bindings and chat notes: what it is
+/// ("Mac"), never the computer's Sharing name (a note goes to every member).
 pub(crate) fn host_label() -> String {
-    static L: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    L.get_or_init(|| crate::computer_name().unwrap_or_else(|| "this device".into())).clone()
+    ligus_runtime::device_names::generic_computer_name().to_string()
 }
 
 /// Whether this desktop reports coverage by default in `ws`: when its

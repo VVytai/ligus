@@ -64,6 +64,7 @@ mod first_run_ui;
 mod link_code_ui;
 mod link_request_ui;
 mod link_more;
+mod revoke_everywhere_ui;
 mod turn_host;
 mod attention;
 mod notices;
@@ -5274,6 +5275,13 @@ struct MyDeviceDto {
     never_written: bool,
     /// "pending" | "active" | "idle" | "revoked" (workspace model v3, 10.1).
     state: &'static str,
+    /// A revocation to finish: the other workspaces on this computer where
+    /// this device is already revoked, while it is active here (or the
+    /// reverse, `active_in`). Both empty when it stands the same everywhere.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    revoked_in: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    active_in: Vec<String>,
 }
 
 /// A host that names you as its owner but isn't certified as your device
@@ -5532,9 +5540,10 @@ fn first_profile(app: &AppHandle, ws: Uuid) {
     }
 }
 
-/// Rename one of your devices (or this one) in the active workspace: a
-/// synced `DeviceLabelSet` every member sees (identity model v2, 6). Empty
-/// clears it.
+/// Rename one of your devices (or this one) in the active workspace. The
+/// name is kept on this computer, and synced (`DeviceLabelSet`, identity
+/// model v2, 6) only where "Show my device names here" is on
+/// (`ligus_runtime::device_names`). Empty clears it.
 #[tauri::command]
 async fn rename_device(ligus_app: tauri::AppHandle, device_id: String, label: String) -> Result<(), String> {
     crate::off_main(ligus_app, move |ligus_app| rename_device_sync(tauri::Manager::state::<AppState>(ligus_app), device_id, label)).await
@@ -5557,6 +5566,8 @@ pub(crate) fn list_my_devices_sync(state: State<AppState>) -> Result<Vec<MyDevic
     let ws = state.active_workspace_id();
     // Read before the service lock: never hold both.
     let phone_labels = state.settings.lock().unwrap().phone_labels.clone();
+    let conns = crate::revoke_everywhere_ui::workspaces(&state);
+    let here_name = conns.iter().find(|w| w.id() == ws).map(|w| shown(&w.display_name()));
     let svc = state.service.lock().unwrap();
     let here = svc.device_id();
     let hosts = svc.list_hosts(ws).unwrap_or_default();
@@ -5569,14 +5580,8 @@ pub(crate) fn list_my_devices_sync(state: State<AppState>) -> Result<Vec<MyDevic
         .filter(|d| !d.revoked && !d.also_certified_by.is_empty())
         .filter_map(|d| Some((d.device_id, device_note(&svc, ws, roster.as_ref()?, d.device_id, phones.contains(&d.device_id))?)))
         .collect();
-    // Synced names (identity model v2, 6.3) under this account.
-    let me = svc.author().account_id;
-    let synced: HashMap<Uuid, String> = svc
-        .load_in(ws, ligus_core::workspace_config_session_id(ws))
-        .ok()
-        .flatten()
-        .map(|c| c.device_labels.iter().filter_map(|(d, m)| Some((*d, m.get(&me?)?.clone()))).collect())
-        .unwrap_or_default();
+    // A revocation to finish elsewhere (revoke everywhere).
+    let partly = crate::revoke_everywhere_ui::partly_revoked(&conns, &svc);
     let certified: HashMap<Uuid, Option<ligus_core::Timestamp>> = devices.iter().map(|d| (d.device_id, d.certified_at)).collect();
     let beats: HashMap<String, ligus_core::Timestamp> = hosts.iter().map(|h| (h.id.clone(), state.host_presence.last_seen(h))).collect();
     let mut rows = my_device_rows(devices, here, |d| phones.contains(&d), |d| {
@@ -5586,9 +5591,19 @@ pub(crate) fn list_my_devices_sync(state: State<AppState>) -> Result<Vec<MyDevic
     let now = ligus_core::Timestamp::now();
     for r in &mut rows {
         let Ok(d) = Uuid::parse_str(&r.device_id) else { continue };
-        if let Some(l) = synced.get(&d) {
-            r.label = shown(l);
+        // The name this computer knows it by, else the synced one under this
+        // account (identity model v2, 6.3; `device_names`).
+        if let Some(l) = svc.own_device_name(ws, d) {
+            r.label = shown(&l);
             r.named = true;
+        }
+        if let Some((revoked_in, active_in)) = partly.get(&d) {
+            let others = |v: &Vec<String>| v.iter().filter(|n| Some(*n) != here_name.as_ref()).cloned().collect::<Vec<_>>();
+            if r.revoked {
+                r.active_in = others(active_in);
+            } else {
+                r.revoked_in = others(revoked_in);
+            }
         }
         r.note = notes.get(&d).cloned();
         if !r.phone && !r.revoked && !r.this_device {
@@ -5705,6 +5720,8 @@ fn my_device_rows(
                 note: None,
                 never_written: false,
                 state: if d.revoked { "revoked" } else { "active" },
+                revoked_in: Vec::new(),
+                active_in: Vec::new(),
             }
         })
         .collect()
@@ -13836,20 +13853,6 @@ fn set_schedule_enabled(state: State<AppState>, id: String, enabled: bool) -> Re
 /// peers (and `ligus serve`) count a host online for 90 s.
 const DEVICE_HOST_TICK: std::time::Duration = std::time::Duration::from_secs(15);
 
-/// The name this computer shows other members (macOS "Computer Name", else the
-/// host name), for the Device host label: "@ligus · on <name>" on the phone.
-fn computer_name() -> Option<String> {
-    #[cfg(target_os = "macos")]
-    {
-        let out = std::process::Command::new("scutil").args(["--get", "ComputerName"]).output().ok()?;
-        let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if out.status.success() && !name.is_empty() {
-            return Some(name);
-        }
-    }
-    hostname_label()
-}
-
 /// Keep this desktop registered as a `Device` host in the synced room's
 /// workspace (spec §12.4: a member's machine, online while its app runs) and
 /// beating on the room's relay presence channel. The phone's `ligus serve`
@@ -13862,11 +13865,6 @@ fn computer_name() -> Option<String> {
 /// the old durable heartbeat appended a signed host upsert a minute, forever.
 /// Each tick also refreshes everyone else's beats into `host_presence`.
 async fn run_device_host_loop(app: AppHandle) {
-    let label = tauri::async_runtime::spawn_blocking(computer_name)
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or_else(|| "Desktop".to_string());
     let beat_every = std::time::Duration::from_secs(ligus_runtime::host_presence::HOST_BEAT_EVERY_SECS as u64);
     let mut last_beat: Option<(String, std::time::Instant)> = None;
     let mut tick = tokio::time::interval(DEVICE_HOST_TICK);
@@ -13888,7 +13886,15 @@ async fn run_device_host_loop(app: AppHandle) {
             if !matches!(svc.load_in(ws, ligus_core::workspace_config_session_id(ws)), Ok(Some(_))) {
                 continue;
             }
-            let mut host = ligus_core::WorkspaceHost::new(host_id.clone(), ligus_core::HostKind::Device, label.clone());
+            // Your device names on this log follow "Show my device names
+            // here" (and the default: off once anyone else is in it).
+            if let Err(e) = svc.reconcile_device_names(ws) {
+                tracing::debug!(target: "identity", "device names not brought in line yet: {e}");
+            }
+            // Its name where your names show here, else what it is ("Mac"):
+            // never the computer's Sharing name by default.
+            let label = crate::revoke_everywhere_ui::desktop_host_label(&svc, ws);
+            let mut host = ligus_core::WorkspaceHost::new(host_id.clone(), ligus_core::HostKind::Device, label);
             // What this computer offers (names and kinds only; workspace
             // model v3, 5.1), unless Settings says "Don't list this
             // computer's tools".
@@ -15636,13 +15642,6 @@ fn configured_relay(state: &AppState) -> Result<String, String> {
 }
 
 /// A friendly device label (the machine's hostname).
-fn hostname_label() -> Option<String> {
-    std::env::var("HOSTNAME")
-        .ok()
-        .or_else(|| std::env::var("COMPUTERNAME").ok())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-}
 
 /// Whether this device's relay token names an account (an unexpired `hrt1`
 /// token with a subject). Without one the relay can't tell who is calling, so
@@ -17396,6 +17395,11 @@ pub fn run() {
             keep_unpaired_phone,
             list_device_requests,
             revoke_my_device,
+            revoke_everywhere_ui::revoke_everywhere_plan,
+            revoke_everywhere_ui::revoke_device_in_workspace,
+            revoke_everywhere_ui::revoke_retry_sync,
+            revoke_everywhere_ui::device_names_status,
+            revoke_everywhere_ui::set_device_names_shown,
             list_device_revocations,
             retry_device_revocation,
             set_member_role,

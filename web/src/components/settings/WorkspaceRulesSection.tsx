@@ -67,7 +67,7 @@ function WorkspaceRulesStatus() {
   if (!st) return <p className="text-xs text-ink-soft">Loading…</p>;
 
   const behind = st.rules < st.latest;
-  const readOnly = st.oldDevices.map((d) => d.name);
+  const readOnly = st.readOnly ?? st.oldDevices.map((d) => d.name);
   const rulesSection = !behind ? (
     <Section title="Workspace rules">
       <p className="text-xs text-ink-soft" data-testid="rules4-on">

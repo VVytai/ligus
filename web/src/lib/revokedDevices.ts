@@ -72,6 +72,9 @@ export type DeviceGroups = {
   active: MyDeviceDto[];
   /// Revoked, cleanup unfinished somewhere: shown with the active ones.
   attention: MyDeviceDto[];
+  /// Revoked here and still active in another workspace on this computer:
+  /// shown with the active ones, with Finish revoking.
+  unfinished: MyDeviceDto[];
   /// Revoked and done, not hidden: the collapsed "Revoked (N)" group.
   revoked: MyDeviceDto[];
   /// Revoked and hidden here.
@@ -79,9 +82,11 @@ export type DeviceGroups = {
 };
 
 export function groupDevices(list: MyDeviceDto[], reports: DeviceRevocationDto[], hidden: Set<string>): DeviceGroups {
-  const g: DeviceGroups = { active: [], attention: [], revoked: [], hidden: [] };
+  const g: DeviceGroups = { active: [], attention: [], unfinished: [], revoked: [], hidden: [] };
   for (const d of list) {
     if (!d.revoked) g.active.push(d);
+    // Revoked here, still active in another workspace: finish it (never hidden).
+    else if ((d.activeIn?.length ?? 0) > 0) g.unfinished.push(d);
     else if (unfinishedCleanup(d.deviceId, reports).length > 0) g.attention.push(d);
     else if (hidden.has(d.deviceId)) g.hidden.push(d);
     else g.revoked.push(d);

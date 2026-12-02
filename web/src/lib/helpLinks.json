@@ -86,6 +86,7 @@
     "phone.add-to-my-devices": "ligus/features/phone-app/#add-this-phone",
     "phone.push": "ligus/features/phone-app/#push-notifications",
     "phone.rename": "ligus/features/phone-app/#rename-phone",
+    "privacy.device-names": "ligus/features/linked-devices/#device-names",
     "privacy.ligus-for-members": "ligus/features/agent-access/#ligus-the-built-in-assistant",
     "privacy.share-typing": "ligus/features/settings/#privacy",
     "relay.membership": "operate/ops/server-side-membership/#how-it-works",
