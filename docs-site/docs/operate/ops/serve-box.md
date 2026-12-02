@@ -78,10 +78,13 @@ this way (exit 6): a person leaves from their desktop.
 
 ## Securing the box {#securing-the-box}
 
-- **Prefer the relay tunnel, or a tailnet address, over a LAN bind.** The
-  direct path is plain HTTP with one bearer token. On a tailnet (Tailscale,
-  Headscale) WireGuard encrypts it; on a LAN anyone on the network can read
-  the token as it passes. With the tunnel only, keep
+- **Turn on remote access and update the phones.** A 0.6 phone paired with
+  remote access runs the relay tunnel's Noise session over the direct path
+  too (`/v1/tunnel/local`), so a LAN bind is safe for it. A 0.5 app, or a
+  pairing without remote access, uses plain HTTP with a bearer token: on a
+  tailnet (Tailscale, Headscale) WireGuard encrypts it; on a LAN anyone on
+  the network can read the token as it passes. The box logs once per phone
+  that still uses the plain path. With the tunnel only, keep
   `LIGUS_SERVE_LISTEN=127.0.0.1:8787`.
 - **`LIGUS_SERVE_ALLOW_ANY_BIND=1` turns the bind guard off.** The box then
   listens on whatever you name, `0.0.0.0` or a public address included, and

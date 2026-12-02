@@ -86,7 +86,7 @@ impl ContextParcel {
 
     /// The parcel as the receiver sees it in its context.
     pub fn render(&self, from: &str) -> String {
-        let mut out = format!("Context parcel from {from} (their summary of the work so far):\n");
+        let mut out = format!("Hand-off notes from {from} (their summary of the work so far):\n");
         let section = |out: &mut String, title: &str, items: &[String]| {
             if !items.is_empty() {
                 out.push_str(title);

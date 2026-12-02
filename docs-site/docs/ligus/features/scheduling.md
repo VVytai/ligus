@@ -8,7 +8,7 @@ periodic dependency-audit run, or any recurring "go check this" task.
 Open **Settings → Schedules** to manage them. There are no schedules by
 default; the scheduler stays dormant until you add one.
 
-## Create a schedule
+## Create a schedule {#create-a-schedule}
 
 Each schedule captures:
 

@@ -234,6 +234,17 @@ describe("Add an agent", () => {
     (ipc.setupForm as ReturnType<typeof vi.fn>).mockImplementation(async (_flow: string, inputs: Record<string, string>) => agentForm(inputs));
   });
 
+  it("says how many passkeys an add asks for when it is three", async () => {
+    (ipc.setupForm as ReturnType<typeof vi.fn>).mockImplementation(async (_flow: string, inputs: Record<string, string>) => ({
+      ...(await agentForm(inputs)),
+      confirmations: 3,
+    }));
+    renderSheet();
+    await userEvent.type(await screen.findByRole("textbox", { name: "Name" }), "agy");
+    expect(await screen.findByTestId("add-agent-confirmations")).toHaveTextContent("Asks for your passkey 3 times, once for each change it signs.");
+    (ipc.setupForm as ReturnType<typeof vi.fn>).mockImplementation(async (_flow: string, inputs: Record<string, string>) => agentForm(inputs));
+  });
+
   it("an API key goes in secrets, never in the inputs", async () => {
     renderSheet();
     await userEvent.type(await screen.findByRole("textbox", { name: "Name" }), "claude");

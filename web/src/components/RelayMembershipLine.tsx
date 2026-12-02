@@ -113,7 +113,7 @@ export function RelayMembershipLine({
   return (
     <div className="flex items-center gap-1.5 px-1 text-[11.5px] leading-5" style={{ color: "var(--ligus-ink-soft)" }}>
       <span>{copy.line}</span>
-      <InfoTip label="relay membership" text={copy.detail} />
+      <InfoTip label="relay membership" help="relay.membership" text={copy.detail} />
       <span className="flex-1" />
       {copy.action === "claim" && (
         <Button size="sm" variant="quiet" disabled={claiming} onClick={onClaim}>

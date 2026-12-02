@@ -9,7 +9,7 @@ what's left over, and nothing is removed until you confirm it.
 ![Settings, Set up Ligus: you, your passkeys, this device, your other devices, your phone, a box with an update available, your agents, the workspace on rules 3 with Upgrade, and Clean up (demo data)](../images/desktop-setup-checklist-light.png#only-light){ width="920" loading=lazy }
 ![Settings, Set up Ligus: you, your passkeys, this device, your other devices, your phone, a box with an update available, your agents, the workspace on rules 3 with Upgrade, and Clean up (demo data)](../images/desktop-setup-checklist-dark.png#only-dark){ width="920" loading=lazy }
 
-## The rows
+## The rows {#the-rows}
 
 ```
 ✓ You          Ana · picture

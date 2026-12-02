@@ -61,7 +61,7 @@ the lockdown allows.
 
 ## The flows
 
-### Add an agent
+### Add an agent {#add-an-agent}
 
 One sheet, the same in the desktop (**Add an agent** in ⌘K, `/setup agent`,
 the **Tools** pane and the first run), in `lt` and in `ligus setup agent`:
@@ -105,12 +105,16 @@ the **Tools** pane and the first run), in `lt` and in `ligus setup agent`:
    agent on a host is tested by asking it something in a chat.
 
 One button, **Add @name**, writes the agent with where it runs in one
-record. Underneath, the agent still names a runtime: the sheet reuses one
-that runs the same source and model, or defines one. In a shared workspace
-the new agent needs your passkey. An agent on a host needs a workspace
-runtime the host can run; when a new one is defined, that is a second
-confirmation, and the sheet says **Confirm 1 of 2**, then **2 of 2**. A
-reused runtime takes no second one.
+record. In a shared workspace the new agent needs your passkey. On rules 4
+an agent on a host carries its own source and model, so that is the only
+confirmation. On rules 3 the agent still names a runtime: the sheet reuses
+one that runs the same source and model, or defines one, and a new one the
+host must run is a second confirmation: the sheet says **Confirm 1 of 2**,
+then **2 of 2**. A reused runtime takes no second one. Turning on **May run
+local servers** (agy) is one more, the Owner's own, and the sheet counts it
+with the others. On the desktop each confirmation uses this computer's
+passkey dialog; the browser opens only if you pick **Use the browser
+instead**.
 
 Afterwards, the agent's **⋯** menu in the Tools pane has **Change model…**
 and **Runs on…**: the same form with only that field, listing the models
@@ -141,7 +145,7 @@ ligus setup agent --name local --source local --model llama3.2
 a host's id or name (`ligus hosts` lists them and what each offers). The
 older `--harness H` and `--gateway NAME` still work and mean `--source`.
 
-### Connect a tool
+### Connect a tool {#connect-a-tool}
 
 An MCP server is a command on this device or an `https://` URL (plain
 `http://` only for a server on this machine). A URL with a user name or a
@@ -154,7 +158,7 @@ choice is kept on this device, never in a file a commit could change, and
 the default agent (`@ligus`) is offered only tools every agent may use. See
 [MCP servers](../addons/mcp.md).
 
-### Add a code folder
+### Add a code folder {#add-a-code-folder}
 
 Pick a git checkout. The flow checks it is a main checkout (not a linked
 worktree), that another host on this machine doesn't manage it and that it
@@ -163,7 +167,7 @@ repository by its remote, adding the repository (with its default branch:
 `origin`'s HEAD, else `main` or `master`) when you are an Admin, and binds
 it. See [Repositories](../features/repositories.md).
 
-### Add a box
+### Add a box {#add-a-box}
 
 On the box, with its own data dir (never the desktop app's), give it the
 workspace's approval address (`ligusaddr1:…`, not a secret: **Admit a
@@ -195,7 +199,7 @@ newer release is out, the box's row in **People → Workers & hosts** says
 so ("0.4.1 → 0.5.0 available · how"): run `ligus-local upgrade` on the
 box. Ligus never upgrades a box on its own.
 
-### Add a phone
+### Add a phone {#add-a-phone}
 
 The desktop checks this device can pair a phone (a shared workspace, a
 reachable box) and opens **Add a phone**, which shows a code in your own
@@ -206,7 +210,7 @@ you to run `ligus pair` yourself, in your own terminal: it prints a secret
 link, so never in a job or a logged session. See
 [The phone app](../features/phone-app.md).
 
-### Invite a person
+### Invite a person {#invite-a-person}
 
 The flow checks you are an Admin and the workspace has a relay, and says
 what the person may do (they join as a Contributor; an Admin can change
@@ -216,7 +220,7 @@ again to see whether it was accepted. The CLI never creates an invite
 (the code carries the workspace key); `ligus setup invite` lists your
 invites and which were accepted. See [Invites](../features/invites.md).
 
-### Set up a relay
+### Set up a relay {#set-up-a-relay}
 
 Choose the community relay (`relay.langstroth.ai`, best-effort) or your
 own. The flow checks the relay (reachable, your access token accepted, or

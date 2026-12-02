@@ -301,6 +301,21 @@ async fn not_me_and_cancel_end_the_request_on_the_other_side() {
     req.settle().await.unwrap();
 }
 
+/// Not me races the terminal: it reads the declined result and deletes the
+/// request before the desktop's trailing abort (or the whole decline) is
+/// posted. The decline still stands: no error on the desktop or phone,
+/// whichever order the two sides run in.
+#[tokio::test]
+async fn not_me_after_the_terminal_deleted_the_request_is_still_a_decline() {
+    let mut d = desk().await;
+    let mut req = d.post("coder").await;
+    let l = d.live(&req.rid_hex()).await;
+    let mut a = PresenceApproval::begin(d.client.clone(), &d.epoch, &l.request, d.me(), &mut SeenSet::in_memory()).await.unwrap();
+    req.settle().await.unwrap();
+    a.decline().await.expect("a decline of a request that is already gone is done");
+    a.decline().await.expect("and stays done");
+}
+
 /// Expiry: past 15 minutes the terminal stops and the desktop refuses; a
 /// card opened in time can't confirm once it expired. Three dead hand-offs
 /// stop the terminal.

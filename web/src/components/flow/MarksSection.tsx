@@ -63,7 +63,7 @@ export function MarksView({
     <div className="space-y-4">
       <Section
         title="Active"
-        info="Agents read active marks on their own schedule, so they coordinate without mentioning each other. Claims last 4 h and locks 1 h unless cleared."
+        help="flow.marks" info="Agents read active marks on their own schedule, so they coordinate without mentioning each other. Claims last 4 h and locks 1 h unless cleared."
       >
         {marks.length === 0 ? (
           <EmptyHint

@@ -27,7 +27,7 @@ refuses writes (and reads) from accounts that aren't members of a claimed
 workspace. The roster is deliberate, bounded metadata (account ids and coarse
 roles), never content.
 
-## How it works
+## How it works {#how-it-works}
 
 **Identity.** The relay keys the roster on the caller's token subject (`sub`),
 so it needs a signed `hrt1` token to know who is calling: either the relay's
@@ -125,6 +125,24 @@ boxes needs its own identified token, and other people need one and a roster
 entry, before they can sync. Add boxes with **Add a remote agent** (it enrolls
 the box's `ligus-box:` identity) or `langstroth-relay bootstrap-agent
 --admin-sub ...`.
+
+### Relay-only accounts {#relay-only}
+
+On a claimed workspace the People pane lists, under **Relay only**, the
+accounts on the relay's roster that match no member of the workspace, for
+example a box that was added on the relay but never joined. The relay accepts
+writes from them; every device still drops anything they author, because
+they aren't in the signed roster. Remove one there (it is removed on the
+relay and the key rotated), or let it finish joining.
+
+### Relay invite codes {#relay-invite-codes}
+
+On a claimed workspace an Admin can also make a **relay invite code**
+(People → invite → **Options: a relay invite code**): it puts the person on
+the relay's roster at a set role. A code is revocable, can expire (0 days =
+never) and can cap its uses (0 = unlimited), and it shows once, when it is
+made. It only admits someone to the relay's roster: they still join the
+workspace with an invite.
 
 ## How it composes with access tokens
 

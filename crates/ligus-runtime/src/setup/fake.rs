@@ -207,6 +207,25 @@ impl SetupOps for Fake {
         self.agents.push(AgentFact { id, name: name.into(), runtime_id: runtime_id.into(), host_id: host_id.into(), owner: "me".into(), mine: true, ..Default::default() });
         Ok(id)
     }
+    fn add_agent_run(&mut self, name: &str, run: &(String, String, String), host_id: &str) -> OpsResult<Uuid> {
+        let (h, s, m) = run;
+        let at = if host_id.is_empty() { String::new() } else { format!(" on {host_id}") };
+        self.write("add_agent_run", format!("{name}{at} {h}/{s}/{m}"))?;
+        let id = Uuid::new_v4();
+        self.agents.push(AgentFact {
+            id,
+            name: name.into(),
+            runtime_id: format!("run:{s}/{m}"),
+            host_id: host_id.into(),
+            owner: "me".into(),
+            mine: true,
+            harness: h.clone(),
+            source: s.clone(),
+            model: m.clone(),
+            ..Default::default()
+        });
+        Ok(id)
+    }
     fn change_agent(&mut self, agent_id: Uuid, edit: &AgentEdit) -> OpsResult<()> {
         let name = self.agents.iter().find(|a| a.id == agent_id).map(|a| a.name.clone()).unwrap_or_default();
         let what = format!(

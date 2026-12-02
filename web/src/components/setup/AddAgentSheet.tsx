@@ -196,6 +196,7 @@ export function AddAgentSheet({
           return (
             <div key={f.id}>
               <FieldView
+                help="setup.agent"
                 field={field}
                 value={inputs[f.id] ?? ""}
                 onChange={(v) => set(f.id, v)}
@@ -223,7 +224,7 @@ export function AddAgentSheet({
         )}
         {confirmations > 1 && !running && !ok && (
           <p className="text-[12px]" style={{ color: "var(--ligus-ink-soft)" }} data-testid="add-agent-confirmations">
-            Asks for your passkey twice: once for the model source, once for the agent.
+            Asks for your passkey {confirmations === 2 ? "twice" : `${confirmations} times`}, once for each change it signs.
           </p>
         )}
         {running && (
@@ -262,7 +263,7 @@ export function AddAgentSheet({
   return (
     <Sheet
       title={title}
-      titleAddon={!editing && form.data?.flow.why ? <InfoTip text={form.data.flow.why} label="About agents" /> : undefined}
+      titleAddon={!editing && form.data?.flow.why ? <InfoTip text={form.data.flow.why} label="About agents" help="setup.agent" /> : undefined}
       side="center"
       width={460}
       onClose={close}

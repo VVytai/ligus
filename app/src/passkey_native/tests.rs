@@ -15,6 +15,8 @@ enum Mode {
     WrongChallenge,
     Unavailable,
     Failed,
+    /// Fail the first call (a dialog still closing), answer the next.
+    FailOnce,
     Refused,
     /// The person closes the system dialog.
     Dismiss,
@@ -53,8 +55,10 @@ impl Mock {
         Arc::new(m)
     }
     fn outcome(&self) -> Result<(), NativeError> {
-        self.calls.fetch_add(1, Ordering::SeqCst);
+        let n = self.calls.fetch_add(1, Ordering::SeqCst);
         match self.mode {
+            Mode::FailOnce if n == 0 => Err(NativeError::Unavailable("the request couldn't be handled".into())),
+            Mode::FailOnce => Ok(()),
             Mode::Answer | Mode::WrongChallenge => Ok(()),
             Mode::Unavailable => Err(NativeError::Unavailable("not associated with the domain".into())),
             Mode::Failed => Err(NativeError::Failed("authenticator error".into())),
@@ -187,19 +191,43 @@ fn no_native_or_unserved_rp_uses_the_hand_off() {
     assert!(log.take().is_empty(), "the hand-off emits its own events");
 }
 
-/// An unavailable or failing native API falls back to the hand-off.
+/// A native API that fails when the platform serves the RP never opens
+/// the browser on its own: it is tried once more, then the sheet shows its
+/// choices, and the browser runs only when the person picks it.
 #[test]
-fn native_failure_falls_back_to_the_hand_off() {
+fn native_failure_never_opens_the_browser_by_itself() {
     for mode in [Mode::Unavailable, Mode::Failed] {
         let m = Mock::new(mode);
         let req = request(vec![]);
         let log = Log::default();
-        let out = run_get(as_native(&m), &req, &Signals::new(), WAIT, &log, browser_marker).unwrap();
+        let e = run_get(as_native(&m), &req, &Signals::new(), Duration::from_millis(1500), &log, || panic!("no browser by itself")).unwrap_err();
+        assert!(e.contains("timed out"), "{mode:?}: {e}");
+        assert_eq!(m.calls.load(Ordering::SeqCst), 2, "tried once more");
+        assert_eq!(log.take(), ["Native", "Dismissed", "done:false"], "{mode:?}");
+        // The person picks the browser on the sheet: then, and only then.
+        let sig = Arc::new(Signals::new());
+        let s2 = sig.clone();
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(900));
+            s2.use_browser();
+        });
+        let out = run_create(as_native(&m), &req, req.account_id.as_bytes(), "Ana", &sig, WAIT, &log, browser_marker).unwrap();
+        t.join().unwrap();
         assert_eq!(out.credential_id, "from-the-browser", "{mode:?}");
-        let out = run_create(as_native(&m), &req, req.account_id.as_bytes(), "Ana", &Signals::new(), WAIT, &log, browser_marker).unwrap();
-        assert_eq!(out.credential_id, "from-the-browser", "{mode:?}");
-        assert_eq!(m.calls.load(Ordering::SeqCst), 2);
     }
+}
+
+/// Two ceremonies back to back (one step that asks for the passkey twice):
+/// a dialog that can't come up yet is retried natively, with no browser.
+#[test]
+fn a_transient_native_failure_is_retried_natively() {
+    let m = Mock::new(Mode::FailOnce);
+    let req = request(vec![]);
+    let log = Log::default();
+    let a = run_get(as_native(&m), &req, &Signals::new(), WAIT, &log, || panic!("no browser")).unwrap();
+    assert_eq!(a.credential_id, b64url(&m.soft.credential_id));
+    assert_eq!(m.calls.load(Ordering::SeqCst), 2);
+    assert_eq!(log.take(), ["Native", "done:true"]);
 }
 
 /// A refusal the browser would hit too is an error, not a fallback.

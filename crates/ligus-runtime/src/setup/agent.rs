@@ -646,7 +646,7 @@ pub(crate) fn action(ops: &dyn SetupOps, inputs: &Inputs) -> (Option<String>, us
     let name = inputs.get("name").unwrap_or("").trim().to_string();
     let label = if name.is_empty() { "Add the agent".to_string() } else { format!("Add @{name}") };
     let n = match plan(ops, inputs) {
-        Some(p) if !p.exists => confirmations(ops, &p),
+        Some(p) if !p.exists => confirmations(ops, &p, inputs.on("local-servers")),
         _ => 0,
     };
     (Some(label), n)
@@ -656,6 +656,8 @@ pub(crate) fn action(ops: &dyn SetupOps, inputs: &Inputs) -> (Option<String>, us
 struct Plan {
     spec: RuntimeSpec,
     reuse: Option<String>,
+    /// Rules 4: the agent carries its own run spec (no runtime first).
+    run_route: bool,
     /// An agent of this name already runs on a matching runtime.
     exists: bool,
 }
@@ -718,16 +720,16 @@ fn plan(ops: &dyn SetupOps, inputs: &Inputs) -> Option<Plan> {
         .agents()
         .iter()
         .any(|a| a.name.eq_ignore_ascii_case(name) && runtimes.iter().any(|r| r.id == a.runtime_id && runtime_matches(r, &spec)));
-    Some(Plan { spec, reuse, exists })
+    let run_route = reuse.is_none() && run_spec_route(ops, s, &t);
+    Some(Plan { spec, reuse, run_route, exists })
 }
 
-/// Passkey confirmations a plan asks for: the agent, and a workspace
-/// runtime when one is defined (rules 3, 5.9).
-fn confirmations(ops: &dyn SetupOps, p: &Plan) -> usize {
-    if !ops.passkey_writes() {
-        return 0;
-    }
-    1 + usize::from(p.reuse.is_none() && ops.runtime_on_log(p.spec.shared))
+/// Passkey confirmations a plan asks for: the agent, a workspace runtime
+/// when one is defined (rules 3, 5.9; never on rules 4's run-spec route),
+/// and the local-servers grant when asked for.
+fn confirmations(ops: &dyn SetupOps, p: &Plan, grant: bool) -> usize {
+    let on_log = !p.run_route && p.reuse.is_none() && ops.runtime_on_log(p.spec.shared);
+    passkeys(ops, on_log, grant)
 }
 
 pub(crate) fn preflight(ctx: &mut Ctx, ops: &dyn SetupOps) {
@@ -883,14 +885,17 @@ pub(crate) fn run(ctx: &mut Ctx, ops: &mut dyn SetupOps, inputs: &Inputs, secret
     }
     ctx.ok("runs-on", "runs on", where_.clone());
 
-    // 5. The runtime: reuse one that runs the same thing, else define one.
+    // 5. The runtime: reuse one that runs the same thing, else define one;
+    // on rules 4 an agent on a host carries its own run spec instead.
     let reuse = runtimes.iter().find(|r| runtime_matches(r, &spec)).map(|r| r.id.clone());
-    let on_log = reuse.is_none() && ops.runtime_on_log(spec.shared);
-    let total = if ops.passkey_writes() { 1 + usize::from(on_log) } else { 0 };
+    let run = (reuse.is_none() && run_spec_route(ops, &source, &t)).then(|| new_run(&source, &model));
+    let on_log = run.is_none() && reuse.is_none() && ops.runtime_on_log(spec.shared);
+    let grant = inputs.on("local-servers");
+    let total = passkeys(ops, on_log, grant);
     if total > 0 {
         ctx.result("confirmations", total.to_string());
     }
-    if reuse.is_none() && (on_log || ops.runtimes_need_admin()) && !gate::need(ctx, ops, WorkspaceRole::Admin, "defining a workspace runtime") {
+    if run.is_none() && reuse.is_none() && (on_log || ops.runtimes_need_admin()) && !gate::need(ctx, ops, WorkspaceRole::Admin, "defining a workspace runtime") {
         return;
     }
     if inputs.on("local-servers") && !ctx.dry_run() && !gate::need(ctx, ops, WorkspaceRole::Owner, "letting an agent run local servers") {
@@ -910,6 +915,10 @@ pub(crate) fn run(ctx: &mut Ctx, ops: &mut dyn SetupOps, inputs: &Inputs, secret
     }
     let mut step = 0;
     let runtime_id = match reuse {
+        _ if run.is_some() => {
+            ctx.ok("runtime", "runtime", format!("@{name} names {label} itself"));
+            String::new()
+        }
         Some(id) => {
             ctx.ok("runtime", "runtime", format!("reusing '{id}'"));
             id
@@ -956,7 +965,11 @@ pub(crate) fn run(ctx: &mut Ctx, ops: &mut dyn SetupOps, inputs: &Inputs, secret
         step += 1;
         ops.confirming(step, total, &format!("Add @{name}"));
     }
-    let id = match ops.add_agent_placed(&name, &runtime_id, t.host_id()) {
+    let added = match &run {
+        Some(r) => ops.add_agent_run(&name, r, t.host_id()),
+        None => ops.add_agent_placed(&name, &runtime_id, t.host_id()),
+    };
+    let id = match added {
         Ok(id) => {
             ctx.ok("agent", "agent", format!("@{name} created, runs on {where_}"));
             if total > 1 {
@@ -968,6 +981,10 @@ pub(crate) fn run(ctx: &mut Ctx, ops: &mut dyn SetupOps, inputs: &Inputs, secret
         }
         Err(e) => return ctx.fail("agent", "agent", format!("couldn't create @{name}: {e}"), "fix what it says and run this again", ops_code(&e)),
     };
+    if grant && total > 0 && !ops.local_servers(id) {
+        step += 1;
+        ops.confirming(step, total, &format!("Let @{name} run local servers"));
+    }
     if !local_servers(ctx, ops, inputs, id, &name) {
         return;
     }
@@ -989,6 +1006,31 @@ pub(crate) fn runs_on_fix(s: &Source, inputs: &Inputs) -> String {
         }
         _ => "pick a host that offers it (ligus hosts lists what each offers)".into(),
     }
+}
+
+/// Whether a new agent goes in as its own run spec (rules 4): placed on a
+/// host, from a source hosts offer by name (a CLI, a gateway, a hosted
+/// API's secret). Then no workspace runtime is written, and the add asks
+/// for one passkey, not two.
+fn run_spec_route(ops: &dyn SetupOps, s: &Source, t: &Target) -> bool {
+    ops.rules() >= ligus_core::authz::RULES_V4 && matches!(t, Target::Host(_)) && !s.offer.is_empty() && !matches!(s.kind, Kind::Local | Kind::Key)
+}
+
+/// The run spec a new agent on `s` names: (harness, source, model). A
+/// gateway's harness comes from its wire on the host, never from here.
+fn new_run(s: &Source, model: &str) -> (String, String, String) {
+    let harness = if s.kind == Kind::Gateway { String::new() } else { s.provider.clone() };
+    (harness, s.offer.clone(), model.to_string())
+}
+
+/// The passkey confirmations an add asks for, each a separate signed
+/// write: the agent, a workspace runtime (`on_log`), and the local-servers
+/// grant (`grant`), the Owner's own write.
+fn passkeys(ops: &dyn SetupOps, on_log: bool, grant: bool) -> usize {
+    if !ops.passkey_writes() {
+        return 0;
+    }
+    1 + usize::from(on_log) + usize::from(grant)
 }
 
 /// Only what was given: a surface sends the toggle's default as an input

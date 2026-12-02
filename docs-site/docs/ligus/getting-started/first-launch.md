@@ -105,7 +105,7 @@ Everything is local. Nothing leaves your machine unless you
 explicitly configure a transport (relay endpoint or LAN discovery
 toggle).
 
-## Your account and safety code
+## Your account and safety code {#your-account-and-safety-code}
 
 There is no sign-in. On first launch Ligus makes an account key and a random
 account id on this device, silently, and certifies this device with it.
