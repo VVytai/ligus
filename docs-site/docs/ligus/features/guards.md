@@ -136,7 +136,7 @@ repository (**Sweep now** in Settings → Guards runs it at once):
 - a turn worktree with no turn running is removed; any unfinished edits are
   saved first as a patch under `.ligus/stopped-turns/`. One a turn is still
   using, or one parked for a live chat's next turn
-  ([worktree reuse](flow.md#reusing-worktrees)), is never touched;
+  ([worktree reuse](repositories.md#worktree-reuse)), is never touched;
 - the checkout of a deleted or archived chat is removed, along with any
   worktrees parked for it, but its `ligus/chat/...` branch is kept, since it
   may hold applied work nobody has merged yet;

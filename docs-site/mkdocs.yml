@@ -217,7 +217,9 @@ nav:
           - Workspace guards: ligus/features/guards.md
           - Workspace rules: ligus/features/workspace-rules.md
           - Sharing files: ligus/features/attachments.md
-          - Flow (routing, hand-offs, task board): ligus/features/flow.md
+          - "Review: what waits for you": ligus/features/approvals.md
+          - Working notes: ligus/features/working-notes.md
+          - "Experimental: automatic assignment": ligus/features/experimental-assignment.md
           - Workspace memory and task state: ligus/features/memory.md
           - Ligus on your phone: ligus/features/phone-app.md
           - Add a computer: ligus/features/linked-devices.md

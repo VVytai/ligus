@@ -143,3 +143,26 @@ workspace's agent, and new copies are refused. An Admin opening a chat that
 still has one sees "This chat has an old copy of @x." with **Use the
 workspace's @x**, which only hides the notice on this device: nothing is
 written, and the chat already uses the workspace's agent.
+
+<a id="path-zones"></a>
+
+## Review rules by path {#review-rules-by-path}
+
+Some folders need a stricter review, some a lighter one. In **Settings →
+Workspace rules → Review rules by path** an Admin adds a rule for a folder
+(`crates/core/`), a file, or a glob (`**/*.md`):
+
+- **Stricter review**: a change touching any of these paths needs this
+  rule's bar, two approvals from an Admin or above by default. A stricter
+  rule only ever raises a bar.
+- **Lighter review** (docs, tests, generated files): a change whose every
+  file is on a lighter path may need fewer approvals, never fewer than one.
+
+The strictest rule always wins. Review rules by path,
+[proposal sets](proposal-sets.md) and the [workspace guards](guards.md) feed
+one review bar: a set's dial can raise an alternative's bar but never lowers
+what a path rule set, and a lighter rule can't lower the bar of a change to
+a path the guards protect or in a locked-down chat. Stricter rules
+are checked by every device; the lighter bar applies on every host that
+files the change. These rules work on any rules version.
+

@@ -1,18 +1,17 @@
 # Right Rail
 
 The right side of the window is a single utility pane with a
-vertical icon strip you click to switch contents. Ten panes:
+vertical icon strip you click to switch contents. Nine panes:
 
 | Pane      | What's in it                                                    |
 |-----------|-----------------------------------------------------------------|
 | Agents & tools | Runtimes, workspace agent CRUD, MCP servers                |
 | Context   | Context-budget telemetry + summarize/compact controls           |
-| Review    | Pending proposals (quorum votes + agreement-gated implement) **and** queued work: unanswered agent mentions + host status |
+| Review    | Pending proposals (quorum votes + agreement-gated implement) **and** queued work: unanswered agent mentions + host status. Above them, only when there is some, the [backed-up review line and unassigned work](approvals.md); below, the [workspace notes](working-notes.md) |
 | People    | Members, presence, roles, invites                               |
 | Vaults    | Reference-material sources mounted into the session             |
 | Skills    | Instruction bundles injected into participants' prompts         |
 | Workflows | Agent-written pipelines: read-only definitions (run, pause, delete, ask an agent to change), live runs, gates. See [Agentic workflows](workflows.md) |
-| Flow      | The task board, review queue and hand-off waits, workspace marks, routing, careers, path zones and the home beacon. See [Flow](flow.md) |
 | Memory    | The workspace memory: shared notes agents read and propose changes to, and the proposals waiting for a person. See [Workspace memory and task state](memory.md) |
 | Activity  | Streaming runtime activity for the workspace                    |
 
@@ -106,19 +105,33 @@ to its section in these docs, or click it to open that section.
   offline, a **Run on worker** button reassigns it to an online worker
   so the backlog drains without waiting for that laptop to wake. See
   [Headless agents](../../operate/concepts/headless-agents.md).
-- <span id="people"></span>**People**: members, online status, invites, cross-network
-  rendezvous status, nearby-on-LAN peers. A member's role picker,
+- <span id="people"></span>**People**: one **Members** list grouped by owner, invites,
+  cross-network rendezvous status, nearby-on-LAN peers. **You** is your
+  name and role as your profile shows it ("Mike · Owner"), with your
+  devices nested under it as small rows (the desktop, `lt` on a computer,
+  your phone): each has a status dot and, when agents run there, a short
+  "runs @ligus" hint (two names at most, then "+N"). **Boxes** lists each
+  `ligus serve` or worker box once ("home-server · online · offers rdna");
+  a box is also its own service member, and its role and member actions
+  are in its **⋯** menu. **Other people** has the same shape as You: each
+  person and role, with their devices nested under them. Rows carry no
+  "device" or "worker" tags; details are on hover and actions are in each
+  row's **⋯** menu (right-click or Shift+F10 also opens it). A member's role picker,
   **Remove**, **Remove & revoke** and **Allow new passkey** are disabled
   where the workspace would refuse them, with the reason on hover: an
   Admin can't remove or demote another Admin, only the founder cuts an
   Owner, nobody cuts the founder, a service member (a box) is never raised
   above Contributor and holds no passkey. The pane asks the same rule
-  function every device's fold uses. Under Members, one line says whether
-  the relay checks membership for this workspace, with the details behind
-  **?** and at most one action: **Claim ownership** only when this device's
-  relay token names an account, **Add a relay token** on a self-hosted relay
-  when it doesn't, and nothing on the community relay or a relay with
-  membership off. See
+  function every device's fold uses. In a team (other people are
+  members) on a relay that doesn't check membership, a **?** next to the
+  **Members** title says so and what Ligus checks regardless; a person on
+  their own sees nothing about it. The one action that can work from this
+  device is in the pane's **⋯** menu: **Claim this workspace on the
+  relay…** only when this device's relay token names an account, **Add a
+  relay token…** on a self-hosted relay when it doesn't, and nothing on
+  the community relay or a relay with membership off. When the relay
+  refuses this device (the workspace is claimed there and your token names
+  no member), one line under Members says so. See
   [Claiming a workspace](../../operate/ops/server-side-membership.md#claiming-a-workspace).
   On a membership-enforcing relay it also
   manages the server-side roster + issues join codes, and — for an admin with a
@@ -126,10 +139,12 @@ to its section in these docs, or click it to open that section.
   enrolls a headless agent and generates the one copy-paste command to run on its
   box. See [Headless agents](../../operate/concepts/headless-agents.md).
 
-- <span id="flow"></span>**Flow**: when work is piling up or nobody picked something up. The
-  Board lists unassigned work and who would take it; Queue shows the
-  review gate and where work waits; Marks, Routing, Roster, Zones and Home
-  cover the rest. See [Flow](flow.md).
+<a id="flow"></a>
+
+- **Review**, also when work is piling up or nobody picked something up:
+  the line at the top says how many changes wait and offers **Ask
+  reviewers**, and **Unassigned work** lists failing tests and Please review
+  notes to hand to an agent. See [Review: what waits for you](approvals.md).
 - <span id="activity"></span>**Activity**: recent runtime activity in the
   workspace (agents, sync and errors) and the live chat stream, for when
   something happened and you want to see what and when.
