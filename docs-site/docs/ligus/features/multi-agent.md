@@ -161,13 +161,42 @@ When there's more than one reasonable answer, an agent can instead offer
 several **alternatives** for scouts to assess independently before you
 choose. See [Exploring options: proposal sets](proposal-sets.md).
 
-## Hand-offs, routing and the task board
+<a id="hand-offs-routing-and-the-task-board"></a>
 
-When an agent hands work to another, Ligus records a hand-off card and can
-pass along the sender's context parcel; agents can leave claims, locks and
-review markers on files instead of mentioning each other; un-addressed
-messages can be routed by measured outcomes (shadow mode first); and work
-nobody was asked to do lands on a task board. See [Flow](flow.md).
+## Hand-offs and hand-off notes
+
+When an agent's reply hands work to another agent (it `@mentions` one), or a
+workflow stage feeds the next, the chat shows one quiet line under the
+message:
+
+```text
+→ @scout · test · 2 files · tests passed · notes ▸
+```
+
+That's who it went to, what kind of work it is, how many files are
+involved and whether the last test command passed. Click the agent's name to
+jump to its reply. **notes ▸** opens what the sender left for the receiver.
+
+An agent leaves those **hand-off notes** (key files, decisions, what it ruled
+out, a short note) by ending its reply with:
+
+```text
+[[handoff: {"keyFiles": ["src/parser.rs"], "decisions": ["kept the old API"],
+            "ruledOut": ["a regex rewrite"], "notes": "edge cases in tests/p.rs"}]]
+```
+
+or by calling the `ligus_handoff` tool. Any runtime can use the directive
+(Claude Code, Codex, Aider, Pi, an HTTP model, an API turn with MCP tools):
+it's plain text, stripped before the reply is shown, and it uses no tool
+slot. The receiver's next turn starts with the notes, wherever it runs: on
+this desktop, another member's computer, a worker or `ligus serve`. Hand-offs
+are always recorded; there's no setting.
+
+Related: agents and people can leave [working notes](working-notes.md) on
+files instead of mentioning each other, and the
+[Review pane](approvals.md) lists work nobody was asked to do. Picking an
+agent for a message that names nobody is an
+[experiment, off by default](experimental-assignment.md).
 
 ### Hand-offs can't widen who uses an agent
 

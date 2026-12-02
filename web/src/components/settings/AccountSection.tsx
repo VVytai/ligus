@@ -42,7 +42,7 @@ import { deviceName, pairingLine, revokeConfirmText } from "@/lib/myDevices";
 import { deviceState } from "@/lib/lifecycle";
 import { confirmDialog, promptDialog } from "@/components/Dialog";
 import { Button, Hint, InfoTip, ListRow, RowList, Section, Switch, fieldStyle } from "@/components/ui";
-import { Row } from "@/components/settings/FlowSection";
+import { Row } from "@/components/settings/shared";
 import { toast, errMsg } from "@/components/Toast";
 import { Avatar } from "@/components/Avatar";
 import { fileToAvatarDataUrl } from "@/lib/avatar";

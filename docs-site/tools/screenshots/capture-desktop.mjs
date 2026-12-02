@@ -220,6 +220,28 @@ const VIEWS = {
   "settings-guards-one-admin": [settings("Guards"), "&admins=1", { "settings-guards-one-admin": settingsDialog }],
   "guarded-banner": [async () => {}, "&dearth=1", { "guarded-banner": [0, 0, 1440, 160] }],
   workflows: [pane("Workflows"), "", { workflows: null }],
+  // Review: the backed-up line, unassigned work and workspace notes on top.
+  "review-pane": [pane("Review"), "", { "review-pane": [1100, 56, 1440, 876] }],
+  // A hand-off between two agents, as the chat shows it.
+  "chat-handoff": [
+    async (p) => {
+      await p.locator('.tt[data-message-id="m4"]').first().scrollIntoViewIfNeeded();
+    },
+    "",
+    { "chat-handoff": null },
+  ],
+  "settings-rules": [settings("Workspace rules"), "", { "settings-rules": settingsDialog }],
+  "settings-review": [settings("Review"), "", { "settings-review": settingsDialog }],
+  "settings-experimental": [
+    async (p) => {
+      await settings("Experimental")(p);
+      await p.waitForTimeout(300);
+      await p.getByRole("dialog").getByRole("switch", { name: "Automatic assignment" }).click();
+    },
+    "",
+    { "settings-experimental": settingsDialog },
+  ],
+  "settings-setup": [settings("Set up Ligus"), "", { "settings-setup": settingsDialog }],
   // A "?" with its explanation and Learn more link: in a settings section
   // and on a rail pane's title.
   "help-tip-settings": [

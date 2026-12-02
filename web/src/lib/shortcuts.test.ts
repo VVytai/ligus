@@ -31,17 +31,18 @@ describe("matchShortcut", () => {
     expect(matchShortcut(key({ key: "Escape", metaKey: false }))).toBeNull();
   });
 
-  it("opens panes with ⌘⌥1…9 and the tenth, Activity, with ⌘⌥0", () => {
+  it("opens the nine panes with ⌘⌥1…9, Activity last", () => {
     expect(matchShortcut(key({ code: "Digit1", key: "¡", altKey: true }))).toEqual({ id: "pane", pane: PANES[0].id });
-    expect(matchShortcut(key({ code: "Digit0", key: "º", altKey: true }))).toEqual({ id: "pane", pane: "activity" });
-    expect(PANES[9].id).toBe("activity");
+    expect(matchShortcut(key({ code: "Digit9", key: "ª", altKey: true }))).toEqual({ id: "pane", pane: "activity" });
+    expect(matchShortcut(key({ code: "Digit0", key: "º", altKey: true }))).toBeNull();
+    expect(PANES[8].id).toBe("activity");
   });
 });
 
 describe("SHORTCUTS", () => {
   it("lists a key for every pane, Activity included", () => {
     for (const p of PANES) expect(paneKey(p.id)).toBeDefined();
-    expect(paneKey("activity")).toBe("⌘⌥0");
+    expect(paneKey("activity")).toBe("⌘⌥9");
   });
 
   it("has no two entries on the same keys", () => {

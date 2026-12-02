@@ -122,7 +122,9 @@ import { PANES, type UtilityPane } from "@/lib/panes";
 import { WorkflowsPane, WorkflowStages } from "@/components/WorkflowsPane";
 import { ProposalSets, useProposalSets } from "@/components/ProposalSets";
 import { withoutSetAlternatives } from "@/lib/proposalSets";
-import { FlowPane } from "@/components/flow/FlowPane";
+import { ReviewBacklogLine } from "@/components/work/ReviewBacklog";
+import { UnassignedWorkSection } from "@/components/work/UnassignedWork";
+import { WorkspaceNotesSection } from "@/components/work/WorkspaceNotes";
 import { ProposalBadges } from "@/components/ReviewBadges";
 import { ImplementPreview } from "@/components/ImplementPreview";
 import { AgentAsks } from "@/components/AgentAsks";
@@ -244,7 +246,6 @@ export function RightRail({
         {pane === "vaults" && <VaultsPane sessionId={sessionId} />}
         {pane === "skills" && <SkillsPane sessionId={sessionId} />}
         {pane === "workflows" && <WorkflowsPane sessionId={sessionId} />}
-        {pane === "flow" && <FlowPane />}
         {pane === "memory" && <MemoryPane sessionId={sessionId} />}
         {pane === "context" && <ContextPane sessionId={sessionId} activeRuntimeId={activeRuntimeId} />}
         {pane === "activity" && <ActivityPane />}
@@ -253,7 +254,7 @@ export function RightRail({
   );
 }
 
-// Scroll offsets per rail pane, so flipping Review → Flow → Review returns you
+// Scroll offsets per rail pane, so flipping Review → Workflows → Review returns you
 // to where you were instead of the top (module-level: survives remounts).
 const railScroll = new Map<string, number>();
 
@@ -1781,6 +1782,8 @@ function ReviewPane({ sessionId }: { sessionId: string }) {
   // proposals leave the pane for the Archived proposals view (⋯); nothing is
   // deleted.
   const [showSettled, setShowSettled] = useState(false);
+  // "Leave a note…" (⋯): a Working on / Don't touch / Please review note on a file.
+  const [leavingNote, setLeavingNote] = useState(false);
 
   // Alternatives of a proposal set render inside their set, not on their own.
   const sets = useProposalSets(sessionId);
@@ -1828,15 +1831,18 @@ function ReviewPane({ sessionId }: { sessionId: string }) {
   return (
     <RailFrame
       title="Review"
-      about="Pending decisions and proposal quorum for this chat."
+      about="Pending decisions and proposal quorum for this chat, plus what waits in the whole workspace: unassigned work and notes on files."
       docs={PANE_DOCS.review}
       more={[
         {
           label: "Archived proposals",
           onSelect: openArchivedProposals,
         },
+        { label: "Leave a note…", onSelect: () => setLeavingNote(true) },
       ]}
     >
+      <ReviewBacklogLine />
+      <UnassignedWorkSection sessionId={sessionId} />
       <AgentAsks sessionId={sessionId} />
       <QueuedWorkSection />
       {failed && (
@@ -1887,6 +1893,7 @@ function ReviewPane({ sessionId }: { sessionId: string }) {
           </FormDisclosure>
         </Section>
       )}
+      <WorkspaceNotesSection adding={leavingNote} onAdding={setLeavingNote} />
 
 
           </>

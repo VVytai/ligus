@@ -47,8 +47,8 @@ takes you back.
   *Done* (finished since you last looked). The desktop's chat rows use the
   same words.
 - **Review** has a filter: *All*, *Needs my vote*, *Waiting on others*,
-  *Mine* and *Workspace* (the review queue, task board and notes;
-  see [Flow](#flow)).
+  *Mine* and *Workspace* (the backed-up line, unassigned work and
+  workspace notes; see [Workspace](#flow)).
 - **Agents → Health** is the box's dashboard ([Dashboard](#dashboard)).
 
 ## Add your phone {#add-this-phone}
@@ -800,16 +800,18 @@ the lockdown signals the bar showed you: a signal raised after you looked
 stays in force until someone clears it too, however long the box holds the
 clear. Switching Guarded mode and approving joins stay on the desktop.
 
-## Flow
+## Workspace {#flow}
 
-`GET /v1/flow` gives the phone a compact, read-only view of
-[Flow](flow.md), under **Review → Workspace**: the task board (open work and who claimed it), the review
-queue with its backpressure alert, active workspace marks, and a summary of
-the routing shadow report. The thresholds are the defaults (queue limit 5,
-long wait two hours), since a desktop's Flow settings are its own. Hand-off
-cards appear in the chat at the reply that handed the work on
-(`GET /v1/chats/{id}/handoffs`). Picking up board work, marks, zones and route
-stops stay on the desktop.
+**Review → Workspace** shows, read-only, what waits in the whole workspace
+(`GET /v1/flow`): the line [when reviews back up](approvals.md#when-reviews-back-up),
+[unassigned work](approvals.md#unassigned-work) and who took it, and the
+[working notes](working-notes.md) on files (Working on, Don't touch, Please
+review). The queue limit is the default (5, long wait two hours), since a
+desktop's own choice stays on that desktop. Reviewer requests reach the
+phone as a push through `ligus serve`. Hand-offs appear in the chat as one
+line at the reply that handed the work on (`GET /v1/chats/{id}/handoffs`).
+Handing work to an agent, leaving notes and review rules by path stay on
+the desktop.
 
 ## Memory and task state
 

@@ -9,6 +9,8 @@ import {
 } from "@/lib/ipc";
 import { editorStore } from "@/state/editorStore";
 import { confirmDialog, promptDialog } from "@/components/Dialog";
+import { NoteDot, useWorkspaceNotes } from "@/components/work/WorkspaceNotes";
+import type { MarkRow } from "@/lib/flow";
 
 // Lazy, VS-Code-style workspace file tree. Each directory level is fetched on
 // demand via `listWorkspaceTree(relDir)` (root = ""); the backend returns
@@ -108,6 +110,8 @@ interface TreeState {
 }
 
 export function FileTree() {
+  // Working on / Don't touch / Please review notes: a dot on the file.
+  const notes = useWorkspaceNotes();
   const [tree, setTree] = useState<TreeState>({
     children: {},
     expanded: new Set(),
@@ -334,6 +338,7 @@ export function FileTree() {
           onToggle={toggleDir}
           onOpenFile={(p) => editorStore.openFile(p)}
           onMenu={openMenu}
+          notes={notes}
         />
       </div>
 
@@ -413,9 +418,11 @@ function TreeLevel({
   onToggle,
   onOpenFile,
   onMenu,
+  notes,
 }: {
   dir: string;
   depth: number;
+  notes: MarkRow[];
   tree: TreeState;
   onToggle: (dir: string) => void;
   onOpenFile: (path: string) => void;
@@ -450,6 +457,7 @@ function TreeLevel({
           onToggle={onToggle}
           onOpenFile={onOpenFile}
           onMenu={onMenu}
+          notes={notes}
         />
       ))}
     </>
@@ -463,9 +471,11 @@ function TreeNode({
   onToggle,
   onOpenFile,
   onMenu,
+  notes,
 }: {
   entry: FsEntryDto;
   depth: number;
+  notes: MarkRow[];
   tree: TreeState;
   onToggle: (dir: string) => void;
   onOpenFile: (path: string) => void;
@@ -488,6 +498,7 @@ function TreeNode({
           {entry.isDir ? <FolderIcon open={!!expanded} /> : <FileIcon />}
         </span>
         <span className="truncate">{entry.name}</span>
+        {!entry.isDir && <NoteDot marks={notes} path={entry.path} />}
       </RowButton>
       {expanded && (
         <TreeLevel
@@ -497,6 +508,7 @@ function TreeNode({
           onToggle={onToggle}
           onOpenFile={onOpenFile}
           onMenu={onMenu}
+          notes={notes}
         />
       )}
     </>

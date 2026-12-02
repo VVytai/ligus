@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { RosterView } from "./RosterSection";
+import { RosterView } from "./RosterReport";
 import type { RosterReport } from "@/lib/flow";
 
 const report: RosterReport = {
@@ -9,14 +9,14 @@ const report: RosterReport = {
 };
 
 describe("roster", () => {
-  it("shows careers and diversity, and pins a career", () => {
+  it("shows what work each agent gets, with no warning box, and pins it", () => {
     const changes: unknown[] = [];
     render(<RosterView report={report} onChange={(row, patch) => changes.push([row.name, patch])} />);
-    expect(screen.getByText(/Every agent runs on the same runtime/)).toBeInTheDocument();
-    expect(screen.getByText(/Probation \(low-risk work\) · new · 1\/1 approved/)).toBeInTheDocument();
-    fireEvent.click(screen.getByText(/Probation \(low-risk work\) · new · 1\/1 approved/));
-    fireEvent.change(screen.getByLabelText("Career for newbie"), { target: { value: "proposer" } });
-    fireEvent.click(screen.getByLabelText("Task board for newbie"));
+    expect(screen.queryByText(/Every agent runs on the same runtime/)).not.toBeInTheDocument();
+    expect(screen.getByText(/New: low-risk work only · new · 1\/1 approved/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/New: low-risk work only · new · 1\/1 approved/));
+    fireEvent.change(screen.getByLabelText("Work for newbie"), { target: { value: "proposer" } });
+    fireEvent.click(screen.getByLabelText("Unassigned work for newbie"));
     expect(changes).toEqual([
       ["newbie", { career: "proposer" }],
       ["newbie", { boardOptOut: true }],

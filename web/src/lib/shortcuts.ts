@@ -37,7 +37,7 @@ export interface Shortcut {
   pane?: string;
 }
 
-/// ⌘⌥1…9 open the first nine panes and ⌘⌥0 the tenth.
+/// ⌘⌥1…9 open the first nine panes and ⌘⌥0 a tenth, if there is one.
 export const PANE_DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
 
 export const SHORTCUTS: Shortcut[] = [

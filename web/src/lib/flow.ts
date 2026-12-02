@@ -1,6 +1,8 @@
-// Flow: routing, hand-offs, backpressure, the task board and workspace marks.
-// Typed wrappers around the `flow_*` Tauri commands (app/src/flow.rs). The
-// shapes mirror the serde (camelCase) structs in ligus_core::flow.
+// Teamwork plumbing: hand-offs, the review backlog, unassigned work, working
+// notes on files, review rules by path and the experimental automatic
+// assignment. Typed wrappers around the `flow_*` Tauri commands
+// (app/src/flow.rs; the wire names stay). The shapes mirror the serde
+// (camelCase) structs in ligus_core::flow.
 import { invoke } from "@tauri-apps/api/core";
 import { shownWorkspace } from "@/lib/shownWorkspace";
 
@@ -39,9 +41,13 @@ export interface HandoffCard {
   atMs: number;
 }
 
+/// "shadow" is an old stored value; the app reads it as "off".
 export type RouteMode = "off" | "shadow" | "live";
 export type StopUpstream = "off" | "on" | "ab";
 
+/// This device's choices. `handoffCards`, `offerIdleHost` and `reuseWorktrees`
+/// are kept for the stored shape but no longer shown: hand-offs are always
+/// recorded, idle takeover is gone and worktree reuse is always on.
 export interface FlowSettings {
   handoffCards: boolean;
   routeMode: RouteMode;
@@ -162,17 +168,28 @@ export function minutesLeft(untilMs: number, now = Date.now()): number {
   return Math.max(0, Math.ceil((untilMs - now) / 60_000));
 }
 
+/// Replies the experimental automatic assignment picked (empty when it was
+/// never on). Older apps don't have the command: treat that as none.
+export interface RoutedReply {
+  messageId: string;
+  triggerId: string;
+  agentId: string;
+  agentName: string;
+}
+export const routedReplies = (sessionId: string) =>
+  invoke<RoutedReply[]>("flow_routed_replies", { sessionId }).catch(() => [] as RoutedReply[]);
+
 export const routingReport = (days?: number) => invoke<RoutingReport>("flow_routing_report", { days: days ?? null });
 
 export const pct = (x: number | null | undefined) => (x == null ? "—" : `${Math.round(x * 100)}%`);
 
 export const REASON_LABEL: Record<RouteReason, string> = {
-  sampled: "sampled by score",
-  explore: "exploring",
+  sampled: "best record for this kind of work",
+  explore: "giving another agent a try",
   threadMemory: "kept the thread",
   fileMemory: "knows the file",
-  only: "only candidate",
-  fallback: "all stopped → primary",
+  only: "only choice",
+  fallback: "all paused, so the primary",
 };
 
 export interface GateQueue {
@@ -224,9 +241,22 @@ export function duration(ms: number): string {
 
 export const RECRUIT_LABEL: Record<string, string> = {
   approvers: "asked more reviewers",
-  idle_host: "an idle host took a queued stage",
-  stop_upstream: "told agents to stop opening new proposals",
+  idle_host: "another device ran a queued stage",
+  stop_upstream: "asked agents to finish open work first",
 };
+
+/// The one line at the top of Review when changes back up (over the queue
+/// limit), or null.
+export function backlogLine(r: QueueReport): string | null {
+  const g = r?.gate;
+  if (!g?.overLimit || !g.open) return null;
+  return `${g.open} wait for review · oldest ${duration(g.oldestWaitMs)}`;
+}
+
+/// Ask members who could approve and haven't voted to take a look, now.
+/// Resolves to how many were asked (0: nobody eligible, or asked within the
+/// hour).
+export const askReviewers = () => invoke<number>("flow_ask_reviewers");
 
 export type MarkKind = "claim" | "underConstruction" | "needsReview";
 
@@ -250,11 +280,30 @@ export const addMark = (kind: "claim" | "lock" | "review", path: string, note: s
   invoke<void>("flow_add_mark", { kind, path, note, sessionId: sessionId ?? null });
 export const clearMark = (markId: string) => invoke<void>("flow_clear_mark", { markId });
 
+/// Working notes: what people and agents leave on files. Wire kinds stay
+/// (claim, underConstruction/lock, needsReview/review); the words are plain.
 export const MARK_LABEL: Record<MarkKind, string> = {
-  claim: "Claim",
-  underConstruction: "Under construction",
-  needsReview: "Needs review",
+  claim: "Working on",
+  underConstruction: "Don't touch",
+  needsReview: "Please review",
 };
+
+/// The notes that apply to a file: on the file itself, or on a folder it's in.
+export function notesForPath(marks: MarkRow[], path: string): MarkRow[] {
+  const p = path.replace(/^\.\//, "");
+  return (Array.isArray(marks) ? marks : []).filter((m) => {
+    if (!m.path) return false;
+    const q = m.path.replace(/^\.\//, "").replace(/\/+$/, "");
+    return p === q || p.startsWith(`${q}/`);
+  });
+}
+
+/// One line for a note: "Working on · by @builder · 40 min left — note".
+export function noteLine(m: MarkRow, now = Date.now()): string {
+  const parts = [MARK_LABEL[m.kind], `by ${m.by}`];
+  if (m.expiresMs != null) parts.push(`${minutesLeft(m.expiresMs, now)} min left`);
+  return parts.join(" · ") + (m.note ? ` — ${m.note}` : "");
+}
 
 export type ZoneKind = "core" | "lowBar";
 export type Role = "owner" | "admin" | "contributor" | "viewer";
@@ -320,9 +369,9 @@ export const setAgentProfile = (agentId: string, career: Career | null, threshol
   invoke<void>("flow_set_agent_profile", { agentId, career, thresholdBias, boardOptOut });
 
 export const CAREER_LABEL: Record<Career, string> = {
-  probation: "Probation (low-risk work)",
-  proposer: "Proposer (full range)",
-  reviewer: "Reviewer duty",
+  probation: "New: low-risk work only",
+  proposer: "Any work",
+  reviewer: "Reviewing first",
 };
 
 export type BoardItemKind = "failingTests" | "unreviewedProposal" | "failedStage" | "needsReview";
@@ -348,10 +397,14 @@ export const pickupItem = (itemId: string, agent?: string) => invoke<void>("flow
 
 export const BOARD_KIND_LABEL: Record<BoardItemKind, string> = {
   failingTests: "Failing tests",
-  unreviewedProposal: "Unreviewed proposal",
+  unreviewedProposal: "Waiting for review",
   failedStage: "Failed stage",
-  needsReview: "Needs review",
+  needsReview: "Please review",
 };
+
+/// Unassigned work as Review shows it: only what isn't already listed
+/// elsewhere (proposals are in Review, failed stages in Workflows).
+export const unassigned = (rows: BoardRow[]) => (Array.isArray(rows) ? rows : []).filter((r) => r.kind === "failingTests" || r.kind === "needsReview");
 
 export interface HomeBeacon {
   relayUrl: string;
