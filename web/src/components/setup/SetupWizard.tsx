@@ -300,6 +300,7 @@ export function FieldView({
                   role="radio"
                   aria-checked={on}
                   disabled={o.disabled}
+                  data-tip={o.disabled && o.fix ? o.fix : undefined}
                   onClick={() => onChange(o.value)}
                   className="ligus-press flex w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-[13px] disabled:opacity-50"
                   style={{

@@ -107,6 +107,41 @@ limit (Google AI quota, Copilot premium requests / AI credits) says so instead
 of failing silently. Copilot bills premium models at several requests per turn
 — set a cheaper model on the runtime if that matters.
 
+### Where agy can run {#where-agy-runs}
+
+agy listens on 127.0.0.1 for its own helper server. Inside the agent
+sandbox that is safe only where each turn gets a private network
+namespace, so **agy runs only on a Linux host with the bubblewrap
+sandbox**:
+
+| Host | agy |
+|---|---|
+| Linux, bubblewrap tier | runs (turn on [May run local servers](../concepts/security.md#local-servers) for the agent) |
+| Linux, Landlock tier only (no bubblewrap) | can't run: get bubblewrap there (below) |
+| macOS | can't run: the Mac's sandbox can't keep a listener private to the turn |
+| Windows | can't run: there's no agent sandbox |
+
+Setup checks this wherever you place an agent: **Add an agent**, the
+agent's **⋯ → Runs on…**, `ligus setup agent`, `ligus agents set
+--runs-on`, lt and the setup tools. A place agy can't run is shown dimmed,
+with why ("agy can't run on macOS"), and picking it is refused with the
+fix: place it on a Linux host with bubblewrap, or pick another harness.
+When nowhere listed can run it, the picker says so. A host on an older
+build that hasn't reported its sandbox can still be picked, with a
+warning that agy needs bubblewrap there.
+
+An agy agent placed on such a host before this check shows one quiet line
+in the Tools pane, **Can't run where it's placed.**, with the reason
+behind the **?** and **Move it…**. The host itself turns its turns down
+before running them, and the chat says why.
+
+**Getting bubblewrap on a Linux host.** `ligus doctor --sandbox` and the
+setup checks name the fix for that host when it runs on the Landlock tier.
+Usually: install bubblewrap (`bwrap`), and on Ubuntu 24.04 and later add the
+[AppArmor profile for bwrap](../../operate/ops/linux-sandbox.md#apparmor-profile)
+(Ubuntu blocks unprivileged user namespaces without one). Then restart
+Ligus there; the next `ligus doctor` says `agent sandbox: bwrap`.
+
 **On `ligus serve` / `ligus worker` hosts.** Install and sign in to the CLI on
 that host. The host then lists it, with its sign-in state, and **Add an
 agent** offers it under **What answers** ("GitHub Copilot CLI · signed in ·

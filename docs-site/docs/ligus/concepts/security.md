@@ -533,7 +533,7 @@ What it allows depends on the sandbox:
 |---|---|
 | Linux, bubblewrap | Nothing changes: every turn has its own network namespace with a loopback of its own, where agy's server already works. That loopback can't reach this machine's servers. |
 | Linux, Landlock tier | It stays off: without a network namespace there's nothing to contain a listener, so agy can't run here (`ligus doctor --sandbox` says why bubblewrap doesn't work on this host). |
-| macOS (Seatbelt) | **Not available yet.** The switch is stored but has no effect: agy fails with "agy needs a local helper server, which the macOS sandbox can't allow safely yet". Run agy agents on a Linux host with bubblewrap, or use another harness. |
+| macOS (Seatbelt) | **Not available yet.** The switch is stored but has no effect: agy fails with "agy needs a local helper server, which the macOS sandbox can't allow safely yet". Run agy agents on a Linux host with bubblewrap, or use another harness. Setup no longer places an agy agent on a Mac ([Where agy can run](../addons/byo-agents.md#where-agy-runs)). |
 
 Why macOS is held: Seatbelt's `localhost` means *this machine* (each of its
 addresses, not just loopback), and its rules can't hold a listening socket
