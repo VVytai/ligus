@@ -298,6 +298,7 @@ mod tests {
     fn the_status_serializes_for_settings() {
         let dto = Rules4StatusDto {
             rules: 3,
+            latest: ligus_core::authz::RULES_V5,
             is_owner: true,
             changes: vec!["x".into()],
             readiness: vec!["lt on mbp (Ana) is on 0.4.1: it goes read-only here until it's updated".into()],
