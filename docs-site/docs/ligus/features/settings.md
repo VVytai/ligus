@@ -427,7 +427,7 @@ developer to copy and run on the agent's box. Detached agents run on
   work from the keyboard: arrow keys to move, Enter to pick, Esc to close.
 - **Focus mode** — **⌘.** (or "Focus mode" in the ⌘K palette) hides
   everything but the chat and the message box: the workspace rail, the
-  sidebar, the tools rail and the status bar. A lockdown or dearth-mode
+  sidebar, the tools rail and the status bar. A lockdown or Guarded mode
   banner still shows. The chat header keeps one quiet "N need you" badge
   that opens the [Inbox](inbox.md), and **Leave focus**. Press **⌘.** again
   to bring everything back as it was; **⌘B**, **⌘J** or opening a pane also

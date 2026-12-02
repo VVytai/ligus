@@ -194,7 +194,7 @@ pub fn gate_ingest(
             // A dearth-mode device awaiting its second approval: hold it (as
             // Option C holds), so the approval binds in Relay mode too.
             Verdict::Unverifiable(QuarantineReason::PendingApproval) => {
-                IngestAction::Hold("device awaits a second approval (dearth mode)")
+                IngestAction::Hold("device awaits a second approval (Guarded mode)")
             }
             // A known member's account on a device nobody certified: hold
             // until the certificate arrives (or forever, for a forgery).

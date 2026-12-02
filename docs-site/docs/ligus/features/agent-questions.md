@@ -52,7 +52,7 @@ request), the card is a **grant**:
   scrolling box, then "builder describes it as: …" for the agent's own,
   unverified, title.
 - **Allow once** needs a 2-second hold, so it isn't granted by a stray
-  click. When the chat is in lockdown, dearth mode is on, the call reaches
+  click. When the chat is in lockdown, Guarded mode is on, the call reaches
   outside the agent's sandbox, or the request came from outside Ligus, it
   asks for your passkey instead.
 - Only the host's person or the agent's owner can grant one.

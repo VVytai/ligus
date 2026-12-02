@@ -556,8 +556,8 @@ phone with the same collaboration state as the desktop's Review card:
   so far and whether quorum is met.
 - **Approve or reject.** The phone signs the vote as you with its own key,
   bound to the content digest it shows; it counts at your role, as your
-  approval. A workflow proposal or a human-gated one (a lockdown, dearth-mode
-  brood paths) asks for your passkey first. Quorum, the role floor and the
+  approval. A workflow proposal or a human-gated one (a lockdown, Guarded mode's
+  protected paths) asks for your passkey first. Quorum, the role floor and the
   no-self-approval rule apply unchanged; a refused vote gets an error before
   the phone signs anything.
 - **Apply on ‹host›.** Once approved, pick a host (from the host list) to
@@ -785,9 +785,9 @@ logs the device token or the notification.
 ## Workspace guards
 
 The box exposes the workspace's guard state at `GET /v1/guards`: whether
-[dearth mode](guards.md#dearth-mode) is on and why, which chats are
+[Guarded mode](guards.md#guarded-mode) is on and why, which chats are
 [locked down](guards.md#chat-lockdown) and by what kind of signal, and which
-host holds the workspace coordinator lease. The app shows a dearth-mode banner
+host holds the workspace coordinator lease. The app shows a Guarded mode banner
 and a lockdown bar on a locked chat. A workflow run in the chat's details names
 the device coordinating it.
 
@@ -798,7 +798,7 @@ with its own key and always with your passkey (the `clearLockdown` phone
 action); anyone else gets an error and nothing is written. The clear names
 the lockdown signals the bar showed you: a signal raised after you looked
 stays in force until someone clears it too, however long the box holds the
-clear. Switching dearth mode and approving joins stay on the desktop.
+clear. Switching Guarded mode and approving joins stay on the desktop.
 
 ## Flow
 
@@ -921,7 +921,7 @@ app:
   host (an Admin's act the phone tier doesn't include);
 - managing skills, vaults, MCP servers and settings;
 - applying a proposal-set alternative (you can vote on it from the phone);
-- switching dearth mode and approving joins (the phone clears a chat
+- switching Guarded mode and approving joins (the phone clears a chat
   lockdown with your passkey);
 - answering `@ligus`: only a desktop runs a chat's primary runtime;
 - removing or re-roling members, and issuing invite links to people (the

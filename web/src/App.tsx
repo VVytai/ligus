@@ -752,7 +752,7 @@ export function App() {
   // Settings and grant commands act on this workspace, the one on screen.
   setShownWorkspace(activeWorkspaceId);
   const activeWorkspaceName = activeWorkspace?.name?.trim();
-  // The one banner: a lockdown of the open chat, else dearth mode.
+  // The one banner: a lockdown of the open chat, else Guarded mode.
   const lockdown = useQuery({
     queryKey: ["chat-lockdown", selectedId],
     queryFn: () => getChatLockdown(selectedId!),
@@ -1529,7 +1529,7 @@ export function App() {
           </>
         )}
         {/* State that doesn't need you lives here, at the foot of the canvas;
-            only a blocking state (Lockdown, Dearth) gets the one banner up top. */}
+            only a blocking state (Lockdown, Guarded mode) gets the one banner up top. */}
         <AppStatusBar
           onOpenSettings={(tab) => openSettings(tab)}
           onOpenReview={() => {
@@ -1556,6 +1556,11 @@ export function App() {
           onAppearanceModeChange={setAppearanceMode}
           onClose={() => setSettingsOpen(false)}
           activeChat={selectedId ? { id: selectedId, title: activeChat.data?.title ?? "" } : null}
+          onOpenPeople={() => {
+            setSettingsOpen(false);
+            setView("workspace");
+            openUtilityPane("people");
+          }}
         />
       )}
       {/* After Settings so it stacks above it when opened from there. */}
