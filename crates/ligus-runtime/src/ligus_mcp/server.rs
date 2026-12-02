@@ -770,7 +770,7 @@ impl LigusMcp {
                     return (ToolResult::err(Outcome::Denied, json!({"error": "denied", "message": "no such chat in this workspace"})), Some(chat));
                 };
                 if !self.cross_read_allowed(st, &session) {
-                    return (ToolResult::err(Outcome::Denied, json!({"error": "denied", "message": "that chat is more restricted than this one (locked down or allow-listed); its content can't be read from here"})), Some(chat));
+                    return (ToolResult::err(Outcome::Denied, json!({"error": "denied", "message": "that chat is more restricted than this one (locked down, or limited by Guarded mode); its content can't be read from here"})), Some(chat));
                 }
                 let msgs = read_messages(&session, since, limit);
                 if let Err(r) = Self::charge_reads(st, msgs.len() as u32) {
@@ -785,7 +785,7 @@ impl LigusMcp {
                     return (ToolResult::err(Outcome::Denied, json!({"error": "denied", "message": "no such chat in this workspace"})), Some(chat));
                 };
                 if !self.cross_read_allowed(st, &session) {
-                    return (ToolResult::err(Outcome::Denied, json!({"error": "denied", "message": "that chat is more restricted than this one (locked down or allow-listed); its content can't be read from here"})), Some(chat));
+                    return (ToolResult::err(Outcome::Denied, json!({"error": "denied", "message": "that chat is more restricted than this one (locked down, or limited by Guarded mode); its content can't be read from here"})), Some(chat));
                 }
                 let status = s("status");
                 let set = Uuid::parse_str(&s("setId")).ok();

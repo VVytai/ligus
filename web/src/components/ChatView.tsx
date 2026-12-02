@@ -39,11 +39,14 @@ import {
   founderStatus,
   toggleReaction,
   type ChatMessageDto,
+  type ChatSessionDto,
   type RuntimeSummaryDto,
   type WorkspaceAgentDto,
   listAsks,
+  answerAsk,
   type AskDto,
 } from "@/lib/ipc";
+import { cancelAskReply, useAskReply } from "@/lib/askReply";
 import { splitAttachments, fileBaseName, isImagePath } from "@/lib/attachments";
 import { SharedAttachmentCard } from "@/components/SharedAttachmentCard";
 import { useContextMenu } from "@/components/ContextMenu";
@@ -289,6 +292,13 @@ export function ChatView({
     }
     return m;
   }, [asks.data]);
+  // A question being answered from the composer (its card's Reply). It ends
+  // when the question settles or stops waiting.
+  const askReply = useAskReply(sessionId);
+  useEffect(() => {
+    if (!askReply || !asks.data) return;
+    if (!asks.data.some((a) => a.askId === askReply.askId && a.live)) cancelAskReply(askReply.askId);
+  }, [askReply, asks.data]);
 
   // The local user's display name — the same author the backend stamps on a
   // persisted message. Used to label the optimistic bubble so it doesn't flip
@@ -858,14 +868,24 @@ export function ChatView({
     setSending(true);
     lastActivityRef.current = Date.now();
     setStalled(false);
+    // The transcript's messages before this send: `send_message` posts the
+    // message and then runs the whole turn, so it can fail long after the
+    // message went out (an agent's turn failing after its questions).
+    const before = new Set((qc.getQueryData<ChatSessionDto | null>(["chat", sessionId])?.messages ?? []).map((m) => m.id));
     try {
       await sendMessage(sessionId, body, runHere || undefined);
     } catch (e) {
-      // Keep the draft + attachments so nothing is lost, and offer a retry.
       setSending(false);
       setOptimisticUser(null);
-      setInput((cur) => cur || body);
-      setAttachments((cur) => (cur.length ? cur : sentAttachments));
+      // Posted, and its turn failed: the transcript shows the failure on the
+      // reply. The message is sent; never put it back in the composer.
+      const posted = await wasPosted(sessionId, body, before);
+      // Not posted: keep the draft + attachments so nothing is lost, and
+      // offer a retry. Only in the chat it was written in.
+      if (!posted && sessionRef.current === sessionId) {
+        setInput((cur) => cur || body);
+        setAttachments((cur) => (cur.length ? cur : sentAttachments));
+      }
       if (looksModelUnavailable(errMsg(e))) {
         // The chat shows its one line with "Pick another model" (the
         // backend's event); no second error here.
@@ -874,6 +894,7 @@ export function ChatView({
         }
         return;
       }
+      if (posted) return;
       if (isWaitingForFounder(errMsg(e))) {
         // Not a failure: the workspace's founding hasn't synced yet.
         void founder.refetch();
@@ -887,6 +908,13 @@ export function ChatView({
     }
   }
 
+  // Whether a send that came back with an error had already posted `body`
+  // (a new user message with that text since `before`).
+  async function wasPosted(sid: string, body: string, before: Set<string>): Promise<boolean> {
+    const fresh = await qc.fetchQuery({ queryKey: ["chat", sid], queryFn: () => getChat(sid), staleTime: 0 }).catch(() => null);
+    return (fresh?.messages ?? []).some((m) => m.role === "user" && !before.has(m.id) && m.body.trim() === body.trim());
+  }
+
   // "Run here this time" for the next message to a pinned agent whose host
   // lacks the chat's repository (one message; reset on send or chat switch).
   const [runHereOnce, setRunHereOnce] = useState(false);
@@ -894,6 +922,26 @@ export function ChatView({
 
   async function handleSend() {
     const text = input.trim();
+    if (askReply) {
+      // The composer answers the question its card's Reply pointed at: the
+      // words are the answer, nothing is posted as a message.
+      if (!text) return;
+      try {
+        await answerAsk(sessionId, askReply.askId, { text });
+      } catch (e) {
+        toast.error(`Couldn't send your answer: ${errMsg(e)}`);
+        return;
+      }
+      cancelAskReply(askReply.askId);
+      setInput("");
+      setMention(null);
+      setSlash(null);
+      clearTyping();
+      if (taRef.current) taRef.current.style.height = "auto";
+      void qc.invalidateQueries({ queryKey: ["asks", sessionId] });
+      void qc.invalidateQueries({ queryKey: ["chatAttention"] });
+      return;
+    }
     if (!text && attachments.length === 0) return;
     // `/setup agent` opens the wizard; it is never sent as a message.
     const setup = attachments.length === 0 ? parseSetupCommand(text) : undefined;
@@ -1564,6 +1612,20 @@ export function ChatView({
               runHere={runHereOnce}
               onRunHere={setRunHereOnce}
             />
+          )}
+          {askReply && (
+            <div data-testid="ask-reply-chip" className="mb-2 flex items-center gap-1.5 text-xs text-ink-soft">
+              <span className="min-w-0 truncate">{`Replying to ${askReply.agentName}'s question`}</span>
+              <button
+                type="button"
+                className="shrink-0 rounded-md px-1 leading-none hover:text-ink"
+                aria-label="Cancel the reply"
+                data-tip="Cancel the reply"
+                onClick={() => cancelAskReply()}
+              >
+                <IconX size={11} />
+              </button>
+            </div>
           )}
           <div className={`cmp${composerFocused ? " is-focused" : ""}${sending ? " is-sending" : ""}`}>
             <div

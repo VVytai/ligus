@@ -175,7 +175,7 @@ on ingest. Its session id is a UUIDv5 of the workspace id. It carries:
 | device revocations | Admin (the desktop offers revocation only for your own devices) |
 | workspace runtimes (they may carry credentials) | Admin |
 | agents, hosts, skills, vaults, workflows, channels | Contributor |
-| dearth mode, join approvals | Admin |
+| Guarded mode, join approvals | Admin |
 | chat lockdown | raised by anyone in the workspace (Viewer); cleared by a human Contributor+ |
 | leases | Contributor, signed by the holder device |
 | review rules by path (path zones), workspace home | Admin |

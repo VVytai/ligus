@@ -66,7 +66,7 @@ it, then rotate the workspace key and treat the secret as leaked.
 ### Restricted notes
 
 A note remembers the egress of the chat it was written from. Written from a
-chat whose egress is restricted (dearth mode's allow-list) or closed (a
+chat whose egress is restricted (Guarded mode's allow-list) or closed (a
 lockdown), it shows a **Restricted** badge, and only agent turns whose own
 egress is at least as strict read it: an agent on a chat with open egress
 doesn't find it in a search and can't read it by id, so it can't carry the

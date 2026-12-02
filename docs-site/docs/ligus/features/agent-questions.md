@@ -23,8 +23,10 @@ Agents ask with `ligus_ask_person` or `ligus_ask_room` (see
 - **The quote is the agent's words**, shown as plain text. Markdown is not
   rendered and links are not clickable; you can still select and copy a
   URL. This holds for questions from the older `ligus_ask_human` too.
-- **Options** are buttons. **Reply…** opens a one-line field when the agent
-  allows a free-text answer. **Not now** says no to a card put to you
+- **Options** are buttons. When the agent allows a free-text answer,
+  **Reply…** moves you to the chat's message box with a small "Replying to
+  builder's question" chip above it; what you send there is your answer
+  (✕ on the chip cancels, and the box sends messages again). **Not now** says no to a card put to you
   alone; on a card for the room it only means you abstain, and the others
   can still answer. On an older question, Not now just hides it on this
   device.
@@ -36,7 +38,8 @@ Agents ask with `ligus_ask_person` or `ligus_ask_room` (see
 
 A card for someone else shows read-only ("Waiting on Maya", "Waiting on
 Admins · 1 of 2"). Once settled it shrinks to one line in the transcript
-("Theo answered On disk · 10:49 AM"); hover it to see which device signed
+("Theo answered On disk · 10:49 AM"; a written answer shows its words,
+"Theo answered “keep the dev db” · 10:49 AM"); hover it to see which device signed
 the answer. A card whose agent stopped waiting says so, and its buttons go.
 
 ## Permission requests
@@ -49,7 +52,7 @@ request), the card is a **grant**:
   scrolling box, then "builder describes it as: …" for the agent's own,
   unverified, title.
 - **Allow once** needs a 2-second hold, so it isn't granted by a stray
-  click. When the chat is in lockdown, dearth mode is on, the call reaches
+  click. When the chat is in lockdown, Guarded mode is on, the call reaches
   outside the agent's sandbox, or the request came from outside Ligus, it
   asks for your passkey instead.
 - Only the host's person or the agent's owner can grant one.

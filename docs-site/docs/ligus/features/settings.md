@@ -169,15 +169,17 @@ paste it into the **Relay access token** field above.
 
 ## Workspace rules
 
-What every device accepts on this workspace. Below rules 4 the Owner sees
+What every device accepts on this workspace. Below rules 5 the Owner sees
 **Upgrade workspace rules**: the readiness list (devices on Ligus before
-0.5 by name and build, which go read-only there; agents whose host wouldn't
-count; members with no account; model server addresses kept on the
-workspace), **What changes** behind a disclosure, and one button that asks
-for the passkey once and can't be undone. On rules 4, agents that still name
-a runtime are listed with **Pin**. Below that, on any rules version,
-**Review rules by path**: Stricter review or Lighter review for a folder,
-file or glob. See [Workspace rules](workspace-rules.md).
+0.6 by name and build, which go read-only there; from rules 3, also agents
+whose host wouldn't count, members with no account and model server
+addresses kept on the workspace), **What changes** behind a disclosure, and
+one button that asks for the passkey once and can't be undone. Other members
+see the rules version and that the Owner can upgrade it. On rules 4 and
+later, agents that still name a runtime are listed with **Pin**. Below
+that, on any rules version, **Review rules by path**: Stricter review or
+Lighter review for a folder, file or glob. See
+[Workspace rules](workspace-rules.md).
 
 ## Schedules
 
@@ -404,6 +406,15 @@ developer to copy and run on the agent's box. Detached agents run on
 
 ## Notes
 
+- **Reopens where you left off.** Quit and relaunch, and each workspace
+  opens the chat you last had open there, in the mode you left it in
+  (Chat, Diff or Code). In Code, that chat's open files come back with
+  the active tab and the cursor and scroll position; a file that has
+  since been deleted is skipped. The Inbox or Friends view comes back
+  too; Settings doesn't. This is remembered on this device only (chat
+  ids, file paths and modes, never file contents or messages), and
+  **Reset local data** forgets it. If the chat was archived or deleted,
+  Ligus opens the workspace's most recent chat instead.
 - New chats are **auto-titled** from the opening exchange using the
   chat's primary runtime — no setting required. Rename any chat with the
   ✎ pencil next to its title.
@@ -432,7 +443,7 @@ developer to copy and run on the agent's box. Detached agents run on
   work from the keyboard: arrow keys to move, Enter to pick, Esc to close.
 - **Focus mode** — **⌘.** (or "Focus mode" in the ⌘K palette) hides
   everything but the chat and the message box: the workspace rail, the
-  sidebar, the tools rail and the status bar. A lockdown or dearth-mode
+  sidebar, the tools rail and the status bar. A lockdown or Guarded mode
   banner still shows. The chat header keeps one quiet "N need you" badge
   that opens the [Inbox](inbox.md), and **Leave focus**. Press **⌘.** again
   to bring everything back as it was; **⌘B**, **⌘J** or opening a pane also

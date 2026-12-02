@@ -55,7 +55,7 @@ Documentation: https://docs.langstroth.ai/ — pages below are the canonical ref
 - [Collaborative editing](https://docs.langstroth.ai/ligus/features/collaboration/): Real-time collaboration behavior.
 - [Onboarding](https://docs.langstroth.ai/ligus/features/onboarding/): The first-run onboarding flow.
 - [Workspace guards](https://docs.langstroth.ai/ligus/features/guards/): Guards that keep a workspace inside safe bounds, whatever runtime the agents use.
-- [Workspace rules](https://docs.langstroth.ai/ligus/features/workspace-rules/): Rules 4 (new workspaces start on it): who may place an agent where, changing an agent's model or where it runs, and upgrading an existing workspace.
+- [Workspace rules](https://docs.langstroth.ai/ligus/features/workspace-rules/): Rules 5 (new workspaces start on it): a chat's Ligus answers only from its creator's devices; rules 4: who may place an agent where, changing an agent's model or where it runs, and upgrading an existing workspace.
 - [Add a computer](https://docs.langstroth.ai/ligus/features/linked-devices/): Linking another device as you with a short code, one link for all your workspaces, device states, and the passkey hand-off.
 - [Set up Ligus](https://docs.langstroth.ai/ligus/features/set-up-ligus/): One checklist on every surface (desktop, `ligus setup`, `lt`, the phone's Health) and Clean up.
 - [People, contacts & DMs](https://docs.langstroth.ai/ligus/features/collaborators/): Reaching people through shared workspaces or a contact card, presence, and direct messages.

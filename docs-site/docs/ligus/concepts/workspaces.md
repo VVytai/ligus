@@ -31,7 +31,7 @@ Account ──── Device ──── Ligus instance
 - **Ligus instance** — the running app + its config.
 - **Workspace** — a folder; one workspace per `ligus.config.toml`. Each
   workspace has a rules version that every device enforces; new workspaces
-  start on rules 4 (see [Workspace rules](../features/workspace-rules.md)).
+  start on rules 5 (see [Workspace rules](../features/workspace-rules.md)).
 - **Chat** — a conversation; many per workspace.
 
 ## The event log

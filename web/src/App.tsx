@@ -30,6 +30,7 @@ import {
   setWorkspaceRoot,
   getChatLockdown,
   getDearthState,
+  readWorkspaceFile,
 } from "@/lib/ipc";
 import { setShownWorkspace } from "@/lib/shownWorkspace";
 import { Sidebar } from "@/components/Sidebar";
@@ -83,6 +84,18 @@ import type { SetupFlowId } from "@/lib/ipc";
 import { useCustomThemes } from "@/lib/customThemes";
 import { knownPane } from "@/lib/panes";
 import {
+  loadChatUi,
+  loadLastChat,
+  loadView,
+  pickRestoredChat,
+  saveChatCode,
+  saveChatMode,
+  saveLastChat,
+  saveView,
+  type CanvasMode,
+} from "@/lib/persistedUi";
+import { createCodeTabsKeeper, type CodeTabsKeeper } from "@/state/codeTabsKeeper";
+import {
   applyActiveTheme,
   loadMode,
   loadTheme,
@@ -94,7 +107,6 @@ import {
 } from "@/lib/theme";
 
 type View = "workspace" | "friends" | "inbox";
-type CanvasMode = "chat" | "diff" | "code";
 type UtilityPane =
   | "tools"
   | "review"
@@ -119,6 +131,11 @@ const MAX_MENU_PANE_WIDTH = 420;
 const MIN_UTILITY_PANE_WIDTH = 220;
 const MAX_UTILITY_PANE_WIDTH = 520;
 const MIN_CHAT_WIDTH = 420;
+
+/// The canvas mode a chat was last left in (Chat when it has none saved).
+function savedModeFor(chatId: string): CanvasMode {
+  return loadChatUi(chatId).mode ?? "chat";
+}
 
 function clampUiScale(value: number) {
   return Math.min(MAX_UI_SCALE, Math.max(MIN_UI_SCALE, value));
@@ -150,7 +167,9 @@ export function App() {
   const [palette, setPaletteState] = useState<ThemeName>(loadTheme());
   const [appearanceMode, setAppearanceModeState] = useState<AppearanceMode>(loadMode());
   const customTheme = useCustomThemes();
-  const [view, setView] = useState<View>("workspace");
+  // Reopen where you left off: the workspace, Inbox or Friends view comes back
+  // on relaunch (Settings is a sheet over it and is never restored).
+  const [view, setView] = useState<View>(() => loadView());
   // Settings is a presented sheet over the workspace, not a view — opening it
   // never unmounts the chat behind it. A nonce remounts the sheet so a repeat
   // open (including repeat tray clicks) re-applies the requested tab.
@@ -166,6 +185,8 @@ export function App() {
     setSettingsOpen(true);
   }
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [errorsOpen, setErrorsOpen] = useState(false);
@@ -304,6 +325,19 @@ export function App() {
     }
     tourSnapshot.current = null;
   }
+  // Remember the view, and each chat's canvas mode, for the next launch. The
+  // tour rearranges both and puts them back, so nothing is saved while it runs.
+  useEffect(() => {
+    if (!tourOpen) saveView(view);
+  }, [view, tourOpen]);
+  const skipModeSave = useRef(false);
+  useEffect(() => {
+    if (skipModeSave.current) {
+      skipModeSave.current = false;
+      return;
+    }
+    if (selectedId && !tourOpen) saveChatMode(selectedId, mode);
+  }, [selectedId, mode, tourOpen]);
   // Auto-run once per data dir, right after setup.
   const autoTour = shouldAutoTour(settings.data);
   useEffect(() => {
@@ -617,6 +651,25 @@ export function App() {
       .catch(() => {});
   }, [qc, selectedId]);
 
+  // Once the chat's tree is active, its code tabs from last time come back.
+  const codeTabs = useRef<CodeTabsKeeper | null>(null);
+  useEffect(() => {
+    const keeper = createCodeTabsKeeper({
+      store: editorStore,
+      load: loadChatUi,
+      save: saveChatCode,
+      exists: (path) => readWorkspaceFile(path).then(() => true, () => false),
+    });
+    codeTabs.current = keeper;
+    const flush = () => keeper.flush();
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      keeper.dispose();
+      codeTabs.current = null;
+    };
+  }, []);
+
   // Point the backend's effective code dir at the active chat's isolated worktree
   // so the editor/terminal/diff operate on that chat's tree; refetch settings +
   // diffs so workspaceRoot-derived views follow. No-op fallback on a non-git or
@@ -627,6 +680,8 @@ export function App() {
       .then(() => {
         qc.invalidateQueries({ queryKey: ["settings"] });
         qc.invalidateQueries({ queryKey: ["diffs"] });
+        // Only for the chat still open (a quick switch can resolve out of order).
+        if (selectedIdRef.current === selectedId) return codeTabs.current?.switchTo(selectedId);
       })
       .catch(() => {});
   }, [qc, selectedId, view]);
@@ -697,7 +752,7 @@ export function App() {
   // Settings and grant commands act on this workspace, the one on screen.
   setShownWorkspace(activeWorkspaceId);
   const activeWorkspaceName = activeWorkspace?.name?.trim();
-  // The one banner: a lockdown of the open chat, else dearth mode.
+  // The one banner: a lockdown of the open chat, else Guarded mode.
   const lockdown = useQuery({
     queryKey: ["chat-lockdown", selectedId],
     queryFn: () => getChatLockdown(selectedId!),
@@ -737,21 +792,28 @@ export function App() {
     const remembered = lastChatByWs.current.get(wsId);
     if (remembered) {
       setSelectedId(remembered);
+      setMode(savedModeFor(remembered));
       return;
     }
+    // First visit this launch: reopen the chat you had open here last time if
+    // it still exists and isn't archived, else the most recent one.
+    const saved = loadLastChat(wsId);
     let cancelled = false;
     void listChats()
       .then((all) => {
         if (cancelled) return;
         const live = all.filter((c) => !c.archived);
-        const mostRecent = live.length
-          ? [...live].sort(
-              (a, b) => new Date(b.lastActivityAt).getTime() - new Date(a.lastActivityAt).getTime(),
-            )[0]
-          : null;
-        if (!mostRecent) return; // no chats (or transient empty) - leave as-is
-        lastChatByWs.current.set(wsId, mostRecent.id);
-        setSelectedId((prev) => (prev && live.some((c) => c.id === prev) ? prev : mostRecent.id));
+        const pick = pickRestoredChat(saved, all);
+        if (!pick) return; // no chats (or transient empty) - leave as-is
+        // A chat picked by hand while we waited wins.
+        const prev = selectedIdRef.current;
+        if (prev && live.some((c) => c.id === prev)) {
+          lastChatByWs.current.set(wsId, prev);
+          return;
+        }
+        lastChatByWs.current.set(wsId, pick);
+        setSelectedId(pick);
+        setMode(savedModeFor(pick));
       })
       .catch(() => {});
     return () => {
@@ -762,7 +824,9 @@ export function App() {
   // restored on return. Called from the select handlers below.
   const rememberChat = useCallback(
     (id: string) => {
-      if (activeWorkspaceId) lastChatByWs.current.set(activeWorkspaceId, id);
+      if (!activeWorkspaceId) return;
+      lastChatByWs.current.set(activeWorkspaceId, id);
+      saveLastChat(activeWorkspaceId, id);
     },
     [activeWorkspaceId],
   );
@@ -798,7 +862,7 @@ export function App() {
     rememberChat(next);
     setSelectedId(next);
     setView("workspace");
-    setMode("chat");
+    setMode(savedModeFor(next));
     document.querySelector<HTMLElement>(`[data-chat-id="${CSS.escape(next)}"]`)?.scrollIntoView({ block: "nearest" });
   };
   togglePaneRef.current = (pane) => {
@@ -1096,10 +1160,12 @@ export function App() {
               await qc.invalidateQueries({ queryKey: ["chats"] });
               await qc.invalidateQueries({ queryKey: ["settings"] });
               lastChatByWs.current.set(workspaceId, id);
+              saveLastChat(workspaceId, id);
             } else {
               rememberChat(id);
             }
             setSelectedId(id);
+            setMode(savedModeFor(id));
             setView("workspace");
           },
           selectWorkspace: async (id) => {
@@ -1195,7 +1261,7 @@ export function App() {
           rememberChat(id);
           setSelectedId(id);
           setView("workspace");
-          setMode("chat");
+          setMode(savedModeFor(id));
         }}
         onOpenSettings={() => openSettings()}
         onAddWorkspace={async () => {
@@ -1212,6 +1278,9 @@ export function App() {
           await setWorkspaceRoot(path);
           // Don't blank the selection — the default-view effect restores the chat
           // (and channel) you last had open in this workspace once it re-fires.
+          // This reset isn't your choice for the chat still selected, so it
+          // isn't saved as that chat's mode.
+          if (modeRef.current !== "chat") skipModeSave.current = true;
           setMode("chat");
           setUtilityPane("tools");
           await refreshWorkspaceShell();
@@ -1460,7 +1529,7 @@ export function App() {
           </>
         )}
         {/* State that doesn't need you lives here, at the foot of the canvas;
-            only a blocking state (Lockdown, Dearth) gets the one banner up top. */}
+            only a blocking state (Lockdown, Guarded mode) gets the one banner up top. */}
         <AppStatusBar
           onOpenSettings={(tab) => openSettings(tab)}
           onOpenReview={() => {
@@ -1487,6 +1556,11 @@ export function App() {
           onAppearanceModeChange={setAppearanceMode}
           onClose={() => setSettingsOpen(false)}
           activeChat={selectedId ? { id: selectedId, title: activeChat.data?.title ?? "" } : null}
+          onOpenPeople={() => {
+            setSettingsOpen(false);
+            setView("workspace");
+            openUtilityPane("people");
+          }}
         />
       )}
       {/* After Settings so it stacks above it when opened from there. */}

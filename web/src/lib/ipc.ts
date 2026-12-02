@@ -2353,7 +2353,7 @@ export const listGuardSignals = (afterRow?: number, kind?: string, limit?: numbe
     limit: limit ?? null,
   });
 
-// ── Workspace guards: dearth mode ──
+// ── Workspace guards: Guarded mode (dearth, in code) ──
 export type { DearthStateDto } from "@/bindings/DearthStateDto";
 export type { PendingJoinDto } from "@/bindings/PendingJoinDto";
 export type { EntranceDto } from "@/bindings/EntranceDto";
@@ -2361,7 +2361,7 @@ export type { EntranceDto } from "@/bindings/EntranceDto";
 export const getDearthState = () =>
   invoke<import("@/bindings/DearthStateDto").DearthStateDto>("get_dearth_state");
 
-/// Switch dearth mode (Admin+). Lists are trimmed; empty entries dropped.
+/// Switch Guarded mode (Admin+). Lists are trimmed; empty entries dropped.
 export const setDearthMode = (
   enabled: boolean,
   reason: string,
@@ -2369,7 +2369,7 @@ export const setDearthMode = (
   allowedMcpServers: string[],
 ) => invoke<void>("set_dearth_mode", { workspaceId: shownWorkspace(), enabled, reason, broodPaths, allowedMcpServers });
 
-/// Approve a member or device waiting on dearth mode's second approval.
+/// Approve a member or device waiting on Guarded mode's second approval.
 export const approveJoin = (subject: string) => invoke<void>("approve_join", { workspaceId: shownWorkspace(), subject });
 
 // ── Sandbox (Phase C): effective policy and signed grants ──
@@ -2719,7 +2719,7 @@ export const passkeyRegister = (label: string) => invoke<void>("passkey_register
 export const recoveryKeyCreate = () => invoke<string>("recovery_key_create");
 export const passkeyRemove = (credentialId: string) => invoke<void>("passkey_remove", { workspaceId: shownWorkspace(), credentialId });
 export const workspaceRulesSet = (version: number) => invoke<void>("workspace_rules_set", { workspaceId: shownWorkspace(), version });
-// ── Workspace rules 4 (workspace model v3, 15.2; app/src/rules4_ui.rs) ─────
+// ── Workspace rules (rules 4: workspace model v3, 15.2; rules 5: 0.6; app/src/rules4_ui.rs) ─────
 
 export type DeviceBuildDto = { name: string; person: string; build: string | null };
 export type EndpointRuntimeDto = {
@@ -2732,8 +2732,10 @@ export type EndpointRuntimeDto = {
 export type PinOfferDto = { agentId: string; name: string; label: string; mine: boolean };
 export type Rules4StatusDto = {
   rules: number;
+  /** The newest rules this build enforces: what an upgrade switches to. */
+  latest: number;
   isOwner: boolean;
-  /** What switching to rules 4 changes, one plain line each. */
+  /** What switching to `latest` changes, one plain line each (empty: on it already). */
   changes: string[];
   /** The readiness list, one plain line each (empty: nothing to say). */
   readiness: string[];
@@ -2744,7 +2746,7 @@ export type Rules4StatusDto = {
   pins: PinOfferDto[];
 };
 export const workspaceRules4Status = () => invoke<Rules4StatusDto>("workspace_rules4_status", { workspaceId: shownWorkspace() });
-/** The Owner's switch to rules 4: one passkey, never back. `true` when it switched. */
+/** The Owner's switch to the newest rules: one passkey, never back. `true` when it switched. */
 export const workspaceRulesUpgrade = () => invoke<boolean>("workspace_rules_upgrade", { workspaceId: shownWorkspace() });
 /** Move a runtime's model server address to this computer (rules 4); returns how many agents moved. */
 export const runtimeEndpointMove = (runtimeId: string) => invoke<number>("runtime_endpoint_move", { workspaceId: shownWorkspace(), runtimeId });
@@ -3096,7 +3098,7 @@ export const setupStatus = () => invoke<SetupStatus[]>("setup_status");
 // ── Set up Ligus: the checklist every surface shows (`ligus.setup.v1`) ──────
 /// "home" shows only when this device's relay or base branch differs from the
 /// workspace home an Admin published.
-export type SetupRowId = "you" | "passkey" | "device" | "devices" | "phone" | "box" | "agents" | "workspace" | "home" | "cleanup";
+export type SetupRowId = "you" | "passkey" | "device" | "sandbox" | "devices" | "phone" | "box" | "agents" | "workspace" | "home" | "cleanup";
 /// done ✓, notSetUp ○ (grey: never chosen), attention • (amber). Never red.
 export type SetupRowState = "done" | "notSetUp" | "attention";
 export interface SetupRowAction {
@@ -3109,6 +3111,8 @@ export interface SetupRow {
   state: SetupRowState;
   detail: string;
   action?: SetupRowAction;
+  /// The fix the action shows, steps included (the sandbox row).
+  fix?: string;
 }
 export type LeftoverKind =
   | "memberLeft"

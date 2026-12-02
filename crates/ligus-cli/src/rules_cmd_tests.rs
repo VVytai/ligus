@@ -29,7 +29,7 @@ fn upserts(cfg: &crate::Config, ws: uuid::Uuid) -> usize {
     svc.store().list(workspace_config_session_id(ws)).unwrap().iter().filter(|e| matches!(e.payload, SessionEvent::AgentUpserted { .. })).count()
 }
 
-/// On rules 4 (a workspace this build founds), `ligus agents set scout
+/// On rules 4 and later (a workspace this build founds), `ligus agents set scout
 /// --model sonnet` is one event and no passkey, and Alex's laptop folds it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn change_model_on_rules4_is_one_event_without_a_passkey() {
@@ -38,7 +38,7 @@ async fn change_model_on_rules4_is_one_event_without_a_passkey() {
     let ws = w.ws;
     let acct = {
         let mut svc = open_service(&w.desk).unwrap();
-        assert_eq!(svc.workspace_config(ws).unwrap().unwrap().session().authz.rules, ligus_core::authz::RULES_V4);
+        assert_eq!(svc.workspace_config(ws).unwrap().unwrap().session().authz.rules, ligus_core::authz::RULES_NEW_WORKSPACE);
         let run = AgentRun { harness: "claudeCode".into(), source: "claude-code".into(), model: "opus".into(), resolved: None };
         let mut a = WorkspaceAgent::new("scout", legacy_id(&run));
         a.owner_actor_id = svc.author().id.clone();
@@ -63,14 +63,15 @@ async fn change_model_on_rules4_is_one_event_without_a_passkey() {
     let a = svc.workspace_config(ws).unwrap().unwrap().agents().iter().find(|a| a.name == "scout").cloned().expect("on the laptop's fold");
     assert_eq!(a.run.map(|r| r.model), Some("sonnet".to_string()));
 
-    // `ligus workspace rules` on rules 4: nothing to upgrade (it reads the
+    // `ligus workspace rules` on the newest rules: nothing to upgrade (it reads the
     // beats with a runtime of its own, so off this one).
     let desk = w.desk.clone();
     tokio::task::spawn_blocking(move || {
         crate::rules_cmd::cmd(&desk, &["rules".into()]).unwrap();
         crate::rules_cmd::cmd(&desk, &["rules".into(), "upgrade".into(), "--dry-run".into()]).unwrap();
         let svc = open_service(&desk).unwrap();
-        assert_eq!(svc.rules4_report(ws).unwrap().rules, ligus_core::authz::RULES_V4);
+        let r = svc.rules4_report(ws).unwrap();
+        assert_eq!((r.rules, r.latest), (ligus_core::authz::RULES_SUPPORTED, ligus_core::authz::RULES_SUPPORTED));
     })
     .await
     .unwrap();

@@ -87,7 +87,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: "rules", label: "Workspace rules", icon: <IconLock size={16} />, keywords: ["rules", "rules 4", "upgrade", "read-only", "readiness", "older devices", "pin", "model choice", "workspace", "review rules by path", "stricter review", "lighter review", "path", "zones", "core"] },
       { id: "attachments", label: "File attachments", icon: <IconFile size={16} />, keywords: ["attachment", "file", "upload", "share", "quarantine", "blocklist", "hash", "malware", "scan", "policy"] },
       { id: "review", label: "Review", icon: <IconFile size={16} />, keywords: ["proposals", "archive", "auto-archive", "archived", "settled", "inbox", "dismiss", "queue", "queue limit", "review queue", "backed up", "finish open work", "working notes", "notes", "don't touch"] },
-      { id: "guards", label: "Guards", icon: <IconLock size={16} />, keywords: ["dearth", "security", "lockdown", "entrance", "approval", "throttle", "lease", "sandbox", "egress", "network", "preset", "registries", "npm", "connectors"] },
+      { id: "guards", label: "Guards", icon: <IconLock size={16} />, keywords: ["guarded", "dearth", "security", "lockdown", "entrance", "approval", "throttle", "lease", "sandbox", "egress", "network", "preset", "registries", "npm", "connectors"] },
       { id: "schedules", label: "Schedules", icon: <IconActivity size={16} />, keywords: ["cron", "recurring", "timer", "automation"] },
     ],
   },
@@ -207,6 +207,7 @@ export function SettingsView({
   initialTab,
   onClose,
   activeChat,
+  onOpenPeople,
 }: {
   palette: ThemeName;
   onPaletteChange: (t: ThemeName) => void;
@@ -218,6 +219,8 @@ export function SettingsView({
   onClose: () => void;
   /// The chat open behind Settings, for chat-level settings (network presets).
   activeChat?: { id: string; title: string } | null;
+  /// Close Settings and open the People pane (where roles change).
+  onOpenPeople?: () => void;
 }) {
   const [tab, setTabState] = useState<SettingsTab>(initialTab ?? rememberedTab);
   const setTab = (t: SettingsTab) => {
@@ -322,7 +325,7 @@ export function SettingsView({
           {tab === "repositories" && <RepositoriesSection />}
           {tab === "code-hosts" && <CodeHostsSection />}
           {tab === "team-sync" && <TeamSyncSection />}
-          {tab === "guards" && <GuardsSection chat={activeChat} />}
+          {tab === "guards" && <GuardsSection chat={activeChat} onOpenPeople={onOpenPeople} />}
           {tab === "passkeys" && <SecuritySection />}
           {tab === "rules" && <WorkspaceRulesSection />}
           {tab === "attachments" && <AttachmentsSection />}

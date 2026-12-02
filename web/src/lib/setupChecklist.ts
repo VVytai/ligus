@@ -37,6 +37,7 @@ export type RowActionTarget =
   | { kind: "setup"; flow: string }
   | { kind: "cleanup" }
   | { kind: "boxUpgrade" }
+  | { kind: "sandboxFix" }
   | { kind: "none" };
 
 /// Where a row's action goes on the desktop.
@@ -46,8 +47,9 @@ export function rowActionTarget(id: string): RowActionTarget {
       return { kind: "settings", tab: "account" };
     case "passkey":
     case "recovery":
-    case "upgradeRules":
       return { kind: "settings", tab: "passkeys" };
+    case "upgradeRules":
+      return { kind: "settings", tab: "rules" };
     case "deviceName":
     case "devices":
       return { kind: "devices", open: "list" };
@@ -62,6 +64,8 @@ export function rowActionTarget(id: string): RowActionTarget {
       return { kind: "setup", flow: "agent" };
     case "upgradeBox":
       return { kind: "boxUpgrade" };
+    case "sandboxFix":
+      return { kind: "sandboxFix" };
     case "cleanup":
       return { kind: "cleanup" };
     case "home":
