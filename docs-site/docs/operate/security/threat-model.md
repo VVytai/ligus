@@ -56,11 +56,16 @@ Every device verifies and folds by the same rules whatever its environment:
 ### A network attacker {#network}
 
 Between devices and the relay: TLS (you must put TLS in front of the relay).
-Between phone and box on the direct path: **plain HTTP with a bearer token**;
-it's only safe on loopback, a trusted LAN, or a VPN like Tailscale. The bind
-guard refuses public addresses for that reason. Prefer the relay tunnel or a
-tailnet address over a LAN bind: on a LAN, anyone on the network can watch
-the token go by. See [Securing the box](../ops/serve-box.md#securing-the-box).
+Between phone and box on the direct path: from 0.6, a phone paired with
+remote access runs the relay tunnel's Noise session straight to the box
+(`/v1/tunnel/local`), keyed by the box key it pinned at pairing, so a LAN
+sniffer sees only ciphertext and no token. A 0.5 app, or a pairing without
+remote access, still uses **plain HTTP with a bearer token**; that is only
+safe on loopback, a trusted LAN, or a VPN like Tailscale. The bind guard
+refuses public addresses for that reason. A 0.6 phone that has never reached
+a box over the encrypted direct path treats a `404` there as an older box,
+so an active attacker on the LAN could push it to the plain path until the
+first encrypted session succeeds; after that it never falls back. See [Securing the box](../ops/serve-box.md#securing-the-box).
 
 ### A malicious or compromised member {#member}
 
@@ -69,7 +74,7 @@ workspace**, including history from before they joined and any inline
 runtime credentials (use `secretRef` to keep keys off the log). What they
 **can't** do is act above their role: changes their role doesn't allow are
 dropped on every device; they can't promote themselves, approve their own
-join in dearth mode, vote as someone else or above their role, forge the
+join in Guarded mode, vote as someone else or above their role, forge the
 founder, or revoke another person's device (that needs Admin, and every
 device ignores a revocation or removal from anyone below it). Each event is
 judged by the roster in force when it was made, so a later promotion doesn't
@@ -258,7 +263,7 @@ box, at its role. What they **can't** do, on any device's fold:
 - **Rise above Contributor.** A box admission admits at most Contributor, and
   raising a service member higher is refused.
 - **Approve for a person.** Its votes count at its role but never as a human
-  approval, so dearth-mode protected paths, locked-down chats and an agent's
+  approval, so Guarded mode's protected paths, locked-down chats and an agent's
   own proposals still need a person. A vote counts as a person's only when a
   device certified for that person's account (not revoked) signed it: the
   fold checks this on every device, on top of ingest quarantining an event
@@ -372,7 +377,7 @@ repo, a teammate's message) can try to steer it. Defences:
   MCP calls are refused (exfiltration guard);
 - chat lockdown trips on injection markers, credentials in diffs and
   unrequested CI changes;
-- dearth mode narrows egress and requires human approval for CI and deploy
+- Guarded mode narrows egress and requires human approval for CI and deploy
   paths;
 - secret redaction masks credentials and invite codes in replies before
   they're logged;
@@ -581,6 +586,36 @@ Residual risks:
   On a workspace founded on rules 4 only the founder was a member before
   the switch.
 
+### Workspace rules 5 {#rules-5}
+
+Ligus 0.6 founds every new workspace on rules 5; an existing one moves to it
+when an Owner switches it, with a passkey (from rules 3 or 4, straight to
+5; it never goes back). A build that doesn't know rules 5 (0.5 and earlier)
+opens such a workspace read-only and says to update. Rules 5 keeps every
+rules-4 check and adds one.
+
+| Threat | Mitigation under rules 5 |
+|---|---|
+| A teammate's device posts a reply as a chat's Ligus in someone else's chat, which marks that person's `@ligus` question answered so their own devices never answer it | A chat's Ligus has no agent record: it runs on the devices of the person who started the chat, and "Run here this time" never applies to it. A reply from it (an assistant message with no agent id) counts only when a trusted device of that person signed it, as that person. For a chat a box started while it was its own member, before it was enrolled as its owner's device, the owner's devices count too (the same link that routes its turns). Every device refuses anything else, so the question stays open and the person's own device answers it. |
+| The same reply, stamped with a position before the switch | A reply is judged by the newer of its own position's rules and the rules in force when the question it answers was asked. A question asked under rules 5 can't be answered as of rules 4. |
+
+Residual risks:
+
+- **Chats without a person behind them.** A chat whose creator left or
+  retired, or one a box's own service member started, singles out no one's
+  devices: a reply as its Ligus is judged as before rules 5. In a workspace
+  with more than one person, no device runs such a chat's Ligus.
+- **Older questions.** A question asked before the switch can still be
+  answered as of before it by any member's device, as before; most were
+  answered long ago.
+- **Older builds show it.** A 0.5 device on a rules-5 workspace is
+  read-only, but it still folds by rules 4, so it shows a refused reply
+  until it's updated.
+- **A turn claim isn't a reply.** Any member's device can still claim a
+  turn without answering it. The other devices hand the turn over once the
+  claim goes quiet (25 seconds, or 2 minutes for a holder that's still
+  online), so this delays an answer and doesn't block it.
+
 ### Someone with your phone {#lost-phone}
 
 The phone app holds a credential that lets it act through your box with the
@@ -703,7 +738,7 @@ it.
    until the next rotation includes it.
 7. **Presence needs a passkey on every workspace.** Every workspace is on
    rules version 2 from its first event: membership and role changes, device
-   revocation, key rotation, passkey removal, dearth mode, lockdown clears,
+   revocation, key rotation, passkey removal, Guarded mode, lockdown clears,
    path zones, workflow definitions, agent host or runtime changes, lowered
    gates and human-gated votes need a passkey assertion over the event inside
    its signed stamp, verified on every device. Passkeys are registered per
@@ -802,10 +837,14 @@ it.
     API isn't in the open-source build, so per-person relay tokens need signed
     tokens (short-lived ones from [langstroth-auth](../deploy/ligus-auth.md), for
     example) or a restart to change an allowlist.
-18. **The direct phone path is plain HTTP.** Use the relay tunnel or a
-    tailnet, or a LAN you trust. Invite codes, code-host tokens and device
-    sign-in codes are refused on it (tunnel, or the operator token on
-    loopback, only), but chat content and the bearer token still cross it.
+18. **The old direct phone path is plain HTTP.** From 0.6 the phone encrypts
+    the direct path (the tunnel's Noise session on `/v1/tunnel/local`) once
+    both it and the box are updated and it is paired with remote access. A
+    0.5 app, or a pairing without remote access, still sends chat content
+    and its bearer token in plain HTTP: update the app, or use the relay
+    tunnel, a tailnet or a LAN you trust. Invite codes, code-host tokens and
+    device sign-in codes are refused on the plain path (tunnel, encrypted
+    direct path, or the operator token on loopback, only).
 19. **One `serve.token` for every direct-path client.** Revoking one direct
     phone means rotating it for all. Tunnel phones are revoked one by one.
 20. **Revoking a device doesn't rotate the key.** A revoked device's new
@@ -992,7 +1031,7 @@ it.
       redemptions (an Admin's close decides those), and two concurrent votes
       of one person (there a rejection wins whatever the ids).
     - **Concurrent writes that apply to everything before them.** Switching
-      dearth mode off lands every pending member that sorts before the
+      Guarded mode off lands every pending member that sorts before the
       switch, including one added concurrently that its author never saw.
       Whole-list updates (skills, vault sources, workflow definitions, the
       channel order) are last-writer-wins and can drop a concurrent edit.
@@ -1084,7 +1123,7 @@ host (desktop, CLI, `ligus serve`), the Helm chart and relay v0.2.0.
 |---|---|---|
 | Core | Any member (or an unsigned event) could revoke someone else's device or remove a member from the trust roster, and every peer then quarantined the victim | Revoking a device and removing a member need Admin; both the ingest check and the trust roster ignore anyone below it |
 | Core | A removed member could self-enroll back under an old key and certify a fresh device | Self-enrollment is refused for a removed account until an Admin re-adds it |
-| Core | Dearth mode's second device approval bound nothing in the default (Relay) identity mode, and a device that never published a certificate walked around it | During dearth mode, devices awaiting approval and events no certified device vouches for are held in every identity mode |
+| Core | Guarded mode's second device approval bound nothing in the default (Relay) identity mode, and a device that never published a certificate walked around it | While Guarded mode is on, devices awaiting approval and events no certified device vouches for are held in every identity mode |
 | Core | The brood gate matched the proposal's declared file list, not its diff, and case-sensitively | The human gate reads the paths in the diff itself, case-insensitively |
 | Core | A human approval survived a re-upsert that changed the patch | An approval is void once the diff, file list, kind or workflow changes |
 | Core | A lease beat stamped in the future stayed fresh forever; a claim could jump to the maximum epoch and freeze a scope | Beats more than 2 minutes ahead are ignored; epoch jumps are bounded |
@@ -1124,7 +1163,7 @@ host (desktop, CLI, `ligus serve`), the Helm chart and relay v0.2.0.
 | Secrets | A subscription CLI agent keeps login-keychain access and could ask for items that trust `/usr/bin/security` | Ligus's items are in their own keychain file under the data dir, which every agent sandbox denies |
 | Presence | No human presence on admin events | Rules v2: passkey assertions over the event digest inside the signed stamp, verified offline on every device |
 | Keys | Attachments and host liveness beats stayed on the passphrase key; a removed member's box still hosting an agent got every new key; a stranger could deliver the key a DM's second side adopted | Blobs and host beats follow the keyring; rotations seal only to devices of current members; a DM key is adopted only from the DM's friend |
-| Presence | The passkey page showed a 32-bit digest id taken from its link; re-owning another member's host skipped presence; an Admin could strip an Owner's passkeys; the recovery key had no way to be used; dearth mode was read from an unpinned projection | A 64-bit id the page computes from the challenge; host takeovers need presence; removals only at or below the remover's role; Use recovery key in the confirmation sheet; dearth mode follows the founder pin |
+| Presence | The passkey page showed a 32-bit digest id taken from its link; re-owning another member's host skipped presence; an Admin could strip an Owner's passkeys; the recovery key had no way to be used; Guarded mode was read from an unpinned projection | A 64-bit id the page computes from the challenge; host takeovers need presence; removals only at or below the remover's role; Use recovery key in the confirmation sheet; Guarded mode follows the founder pin |
 | Presence | Under rules v2 a device-key thief could certify new devices, rotate the account key (refused by the fold but still applied to the rosters) and, once an account's credentials were cleared or before it had any, register a "first" passkey; switching to an unknown rules version needed no presence | New devices and account-key rotations of an account with a passkey need its presence, and both rosters apply only allowed ones; a first passkey under v2 needs an Admin's grant; every switch to v2 or later needs presence |
 | Keys | Lease beats stayed on the passphrase key; a flood of junk bodies could evict parked bodies waiting for an authorized rotation (B-11); invite and DM codes were sealed to whatever keys the relay directory listed | Lease beats follow the keyring; parked bodies are ranked and junk goes first; codes go to signed directory keys, or after an Unverified recipient warning |
 | Secrets | The keychain unlock item trusted whichever process created it; an unusable keychain silently moved secrets to plain files; the passkey loopback read unbounded lines and its nonce was on the browser's command line (B-12) | An explicit access list for the Ligus binary (designated requirement for release apps); macOS refuses without `LIGUS_SECRET_BACKEND=file`; the loopback caps what it reads and the browser opens a private redirect page |

@@ -41,6 +41,29 @@ function RowLine({ row, onAction, open }: { row: SetupRow; onAction: (row: Setup
   );
 }
 
+/// The sandbox row's fix: the steps to paste in a terminal (Ligus never runs
+/// them: they need root), with a copy button.
+function SandboxFix({ fix }: { fix: string }) {
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(fix);
+      toast.success("Copied the fix.");
+    } catch (e) {
+      toast.error(`Couldn't copy: ${errMsg(e)}`);
+    }
+  }
+  return (
+    <div className="space-y-2 pb-2 pl-7" data-testid="setup-sandbox-fix">
+      <pre className="max-h-72 overflow-auto rounded-lg border p-2 font-mono text-[11px]" style={{ borderColor: "var(--ligus-line)" }}>
+        {fix}
+      </pre>
+      <Button size="sm" variant="quiet" onClick={() => void copy()}>
+        Copy
+      </Button>
+    </div>
+  );
+}
+
 /// Clean up: the leftovers, each with its one action, plus removing all the
 /// removable ones in one go ("Confirm 1 of 3": still one passkey each).
 export function CleanupList({ items, onChanged }: { items: CleanupItem[]; onChanged: () => void }) {
@@ -124,7 +147,7 @@ export function CleanupList({ items, onChanged }: { items: CleanupItem[]; onChan
 export function SetupChecklistPane({ initial }: { initial?: Checklist } = {}) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: SETUP_CHECKLIST_KEY, queryFn: setupChecklist, initialData: initial, refetchOnWindowFocus: true });
-  const [open, setOpen] = useState<"cleanup" | "boxUpgrade" | null>(null);
+  const [open, setOpen] = useState<"cleanup" | "boxUpgrade" | "sandboxFix" | null>(null);
   const unpaired = useQuery({ queryKey: ["unpaired-phones"], queryFn: listUnpairedPhones, enabled: open === "cleanup", retry: false });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: SETUP_CHECKLIST_KEY });
@@ -134,14 +157,14 @@ export function SetupChecklistPane({ initial }: { initial?: Checklist } = {}) {
 
   function act(row: SetupRow) {
     const t = rowActionTarget(row.action?.id ?? "");
-    if (t.kind === "cleanup" || t.kind === "boxUpgrade") setOpen((o) => (o === t.kind ? null : t.kind));
+    if (t.kind === "cleanup" || t.kind === "boxUpgrade" || t.kind === "sandboxFix") setOpen((o) => (o === t.kind ? null : t.kind));
     else goTo(t);
   }
 
   return (
     <Section
       title="Set up Ligus"
-      info="One line for each part of your setup, the same on this desktop, in ligus setup, lt and your phone's Health. Grey means you haven't set it up (some parts are optional); a dot means it wants a look. Clean up lists what's left over and removes nothing until you confirm."
+      help="setup.checklist" info="One line for each part of your setup, the same on this desktop, in ligus setup, lt and your phone's Health. Grey means you haven't set it up (some parts are optional); a dot means it wants a look. Clean up lists what's left over and removes nothing until you confirm."
     >
       {q.isError && <p className="text-[13px] text-ink-soft">Couldn't read your setup: {errMsg(q.error)}</p>}
       {!q.data && !q.isError && <p className="text-[13px] text-ink-soft">Reading your setup…</p>}
@@ -149,7 +172,8 @@ export function SetupChecklistPane({ initial }: { initial?: Checklist } = {}) {
         <div role="list" className="divide-y" style={{ borderColor: "var(--ligus-line)" }} data-testid="setup-checklist">
           {q.data.rows.map((r) => (
             <div key={r.id}>
-              <RowLine row={r} onAction={act} open={(r.id === "cleanup" && open === "cleanup") || (r.id === "box" && open === "boxUpgrade")} />
+              <RowLine row={r} onAction={act} open={(r.id === "cleanup" && open === "cleanup") || (r.id === "box" && open === "boxUpgrade") || (r.id === "sandbox" && open === "sandboxFix")} />
+              {r.id === "sandbox" && open === "sandboxFix" && r.fix && <SandboxFix fix={r.fix} />}
               {r.id === "box" && open === "boxUpgrade" && (
                 <p className="pb-2 pl-7 text-[12px] text-ink-soft" data-testid="setup-box-upgrade">
                   On the box, run <code>{BOX_UPGRADE_LINE}</code>: it upgrades, restarts and checks the box. Nothing upgrades on its own.

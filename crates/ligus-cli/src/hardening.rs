@@ -210,6 +210,26 @@ fn require_sandbox_value(v: Option<&str>) -> bool {
     !matches!(v.as_str(), "0" | "false" | "no" | "off")
 }
 
+/// The refusal `ligus worker` and `ligus serve` print on Windows: both exist
+/// to run agent turns, and Windows has no agent sandbox, so every turn that
+/// runs a local program would be refused.
+pub fn windows_host_refusal(what: &str) -> String {
+    format!(
+        "ligus: {what} doesn't run on Windows: Windows has no agent sandbox Ligus can use, so agent turns that run \
+         local programs are refused here. Run it on a macOS or Linux box instead (`ligus help box`). On Windows, \
+         the setup, admin, gateway, secrets and devices commands work."
+    )
+}
+
+/// On Windows, exit with [`EXIT_UNCONFINED`] before starting a host that
+/// runs agent turns (see [`windows_host_refusal`]).
+pub fn refuse_agent_host_on_windows(what: &str) {
+    if cfg!(windows) {
+        eprintln!("{}", windows_host_refusal(what));
+        std::process::exit(EXIT_UNCONFINED);
+    }
+}
+
 /// With [`sandbox_required`], exit with [`EXIT_UNCONFINED`] when this host
 /// has no agent sandbox.
 pub fn require_sandbox_or_exit(what: &str) {
@@ -312,6 +332,12 @@ mod tests {
         let f = dir.path().join("key");
         std::fs::write(&f, "k").unwrap();
         assert!(deny_paths(&f).contains(&dir.path().to_path_buf()));
+    }
+
+    #[test]
+    fn windows_refusal_names_the_command_and_the_way_out() {
+        let m = windows_host_refusal("ligus worker");
+        assert!(m.contains("ligus worker") && m.contains("Windows") && m.contains("macOS or Linux"), "{m}");
     }
 
     #[test]

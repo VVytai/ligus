@@ -126,7 +126,7 @@ export function AgentAccessEditor({ sessionId, agent }: { sessionId: string; age
       <div>
         <span className="mb-1 flex items-center gap-1.5 font-medium">
           Who can use this agent
-          <InfoTip label="who can use this agent" text={ACCESS_HINT} />
+          <InfoTip label="who can use this agent" help="agent.access" text={ACCESS_HINT} />
         </span>
         <div>
           <SelectField value={access} onChange={(v) => setAccess(v === "everyone" ? "everyone" : "owner")} ariaLabel="Who can use this agent">
@@ -160,7 +160,7 @@ export function AgentAccessEditor({ sessionId, agent }: { sessionId: string; age
             <label htmlFor={`${ids}-cap`} className="font-medium">
               Daily cap (USD)
             </label>
-            <InfoTip label="the daily cap" text={CAP_HINT} />
+            <InfoTip label="the daily cap" help="agent.daily-cap" text={CAP_HINT} />
           </span>
           <input
             id={`${ids}-cap`}

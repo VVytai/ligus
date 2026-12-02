@@ -2407,6 +2407,18 @@ impl DoctorOpts {
     }
 }
 
+/// `sandbox.apparmor`: AppArmor keeps bubblewrap from creating its
+/// namespaces here, and the profile for the bwrap binary that fixes it. The
+/// notes are the steps to paste, line by line (the text view prints them
+/// unindented so the heredoc works as printed). Ligus only prints them.
+fn apparmor_check(fix: &ligus_runtime::executor::apparmor::AppArmorFix) -> checks::Check {
+    let detail = match &fix.existing {
+        Some(_) => format!("AppArmor restricts user namespaces and {} isn't loaded, so bubblewrap can't run", fix.file()),
+        None => format!("AppArmor restricts user namespaces and no profile lets {} create them, so bubblewrap can't run", fix.bwrap.display()),
+    };
+    checks::Check::warn("sandbox.apparmor", "AppArmor", detail).fix(fix.summary()).notes(fix.render().lines().map(str::to_string))
+}
+
 /// The fix for a host without an agent sandbox.
 fn unconfined_fix() -> &'static str {
     if cfg!(windows) {
@@ -2438,9 +2450,16 @@ fn cmd_doctor(cfg: &Config, o: &DoctorOpts) -> Result<i32> {
         } else {
             Check::ok("sandbox.tier", "agent sandbox", s.tier())
         };
+        // The AppArmor fix gets a check of its own (below), not a note.
+        if let Some(fix) = &s.apparmor_fix {
+            notes.retain(|n| *n != fix.note());
+        }
         let mut c = c.notes(notes);
         c.detail = format!("{}: {}", s.tier(), s.summary);
         r.add(c);
+        if let Some(fix) = &s.apparmor_fix {
+            r.add(apparmor_check(fix));
+        }
         if (o.require_confined || o.turn_test) && unconfined {
             eprintln!("ligus: no agent sandbox on this host: every agent turn that runs local programs would be refused");
             code = legacy(hardening::EXIT_UNCONFINED);
@@ -2550,6 +2569,13 @@ fn doctor_text(r: &checks::Report, quiet: bool, color: bool) -> String {
                 }
                 if let (Some(f), false) = (&c.fix, c.status == checks::Status::Ok) {
                     let _ = writeln!(s, "  fix: {f}");
+                }
+            }
+            "sandbox.apparmor" => {
+                // The steps verbatim, unindented: they are pasted into a shell.
+                s.push_str(&checks::Report::check_text_styled(&checks::Check { notes: Vec::new(), fix: None, ..c.clone() }, color));
+                for n in &c.notes {
+                    let _ = writeln!(s, "{n}");
                 }
             }
             "sandbox.turn-test" => {
@@ -3062,6 +3088,7 @@ fn run() -> Result<()> {
             cmd_set_agent_host(&cfg, positional[0], positional[1], has("--dry-run"))
         }
         "worker" => {
+            hardening::refuse_agent_host_on_windows("ligus worker");
             devices_cmd::refuse_if_linked(&cfg, "run as a box")?;
             hardening::require_sandbox_or_exit("this worker");
             let health = flag_val("--health-listen").or_else(|| env_opt("LIGUS_WORKER_HEALTH_LISTEN"));
@@ -3212,6 +3239,7 @@ fn run() -> Result<()> {
             rt()?.block_on(leave_cmd::cmd_serve_leave(&cfg, has("--yes"), has("--json")))
         }
         "serve" => {
+            hardening::refuse_agent_host_on_windows("ligus serve");
             devices_cmd::refuse_if_linked(&cfg, "run as a box")?;
             hardening::require_sandbox_or_exit("this serve host");
             let opts = serve::ServeOptions::from_flags(
@@ -3472,6 +3500,7 @@ const VALUE_FLAGS: &[&str] = &[
     "--url",
     "--reach",
     "--code",
+    "--every",
 ];
 
 /// The positional arguments: everything that is not a flag or a flag's value.
@@ -3505,9 +3534,11 @@ const DRY_RUN_COMMANDS: &[&str] = &["add-runtime", "rm-runtime", "add-agent", "s
 fn dry_run_supported(args: &[String]) -> Result<()> {
     let cmd = args.first().map(String::as_str).unwrap_or("");
     let asked = args.iter().skip(1).take_while(|a| *a != "--").any(|a| a == "--dry-run");
-    if asked && !DRY_RUN_COMMANDS.contains(&cmd) {
+    // `ligus repos sync-fork --dry-run` (no other `repos` subcommand has one).
+    let sub_ok = cmd == "repos" && args.get(1).map(String::as_str) == Some("sync-fork");
+    if asked && !DRY_RUN_COMMANDS.contains(&cmd) && !sub_ok {
         return Err(help::usage_error(format!(
-            "`ligus {cmd}` has no --dry-run (only {} do); nothing was run",
+            "`ligus {cmd}` has no --dry-run (only {} and repos sync-fork do); nothing was run",
             DRY_RUN_COMMANDS.join(", ")
         )));
     }
@@ -3957,6 +3988,29 @@ mod cli_tests {
         assert!(q.starts_with("agent sandbox: landlock\n") && q.contains("turn test: passed") && q.contains("warn  workspace"), "{q}");
         assert!(!q.contains("secret store"), "{q}");
         assert!(doctor_text(&r, false, true).contains("\x1b[33mwarn"), "colour on request");
+    }
+
+    /// The AppArmor fix: a warning with a one-line fix in JSON, and the
+    /// steps printed unindented in the text view so they paste as printed.
+    #[test]
+    fn doctor_prints_the_apparmor_fix_ready_to_paste() {
+        use checks::Report;
+        let fix = ligus_runtime::executor::apparmor::AppArmorFix { bwrap: "/usr/bin/bwrap".into(), existing: None };
+        let c = apparmor_check(&fix);
+        let j = c.to_json();
+        assert_eq!(j["id"], "sandbox.apparmor");
+        assert_eq!(j["status"], "warn");
+        assert!(j["fix"].as_str().unwrap().contains("sudo apparmor_parser -r /etc/apparmor.d/bwrap"), "{j}");
+        let mut r = Report::new("doctor");
+        r.add(c);
+        let t = doctor_text(&r, false, false);
+        let lines: Vec<&str> = t.lines().collect();
+        assert!(lines[0].starts_with("warn  AppArmor"), "{t}");
+        assert!(lines.contains(&"sudo tee /etc/apparmor.d/bwrap >/dev/null <<'EOF'"), "{t}");
+        assert!(lines.contains(&"profile bwrap /usr/bin/bwrap flags=(unconfined) {"), "{t}");
+        assert!(lines.contains(&"EOF"), "{t}");
+        assert!(lines.contains(&"sudo apparmor_parser -r /etc/apparmor.d/bwrap"), "{t}");
+        assert!(!t.contains("fix: "), "the steps replace the one-line fix in the text view: {t}");
     }
 
     /// `secrets.keychain-access` says what was found and what to do,

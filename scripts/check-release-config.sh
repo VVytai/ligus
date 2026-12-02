@@ -22,7 +22,11 @@ tag="${1:?usage: check-release-config.sh <tag> [tauri.conf.json]}"
 conf="${2:-app/tauri.conf.json}"
 root="${LIGUS_RELEASE_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 
-python3 -I - "$tag" "$conf" "$root" <<'PY'
+# Windows runners have `python` but their `python3` may be the Store stub.
+py=python3
+"$py" -c '' 2>/dev/null || py=python
+
+"$py" -I - "$tag" "$conf" "$root" <<'PY'
 import json, os, re, sys
 tag, conf, root = sys.argv[1], sys.argv[2], sys.argv[3]
 c = json.load(open(conf))

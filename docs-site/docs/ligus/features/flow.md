@@ -15,7 +15,7 @@ route cool-downs) are facts on the device that ran the turn; other devices
 see each host's bounded daily outcome summary per agent instead, and score
 from that. See [Telemetry stays on your device](../concepts/security.md#facts).
 
-## Hand-off cards and context parcels
+## Hand-off cards and context parcels {#hand-off-cards-and-context-parcels}
 
 When an agent's reply hands work to another agent (it `@mentions` one), or a
 workflow stage feeds the next, Ligus records a **hand-off card** under the
@@ -40,7 +40,7 @@ is shown, and it uses no tool slot. The receiver's next turn gets the card and
 parcel in its latest message, and Ligus records how long the hand-off waited
 to be picked up.
 
-## Routing un-addressed work
+## Routing un-addressed work {#routing-un-addressed-work}
 
 When you post a message without naming anyone, it normally goes to the
 primary. With routing on, Ligus picks among the chat's agents instead:
@@ -76,7 +76,7 @@ Every device that could answer a message makes the same decision: the first
 decision recorded for a message is honoured everywhere, and otherwise the draw
 is seeded by the message id.
 
-### Exploration
+### Exploration {#exploration}
 
 A share of decisions deliberately goes to an agent other than the top scorer.
 The share adapts between two bounds (5 % and 30 % by default): it rises when
@@ -84,7 +84,7 @@ the top scorer is weak, has few outcomes, or is slipping, and falls when it
 is strong and steady. Flow → Routing shows how often the router explored and
 how explored turns did against the top scorer's own.
 
-### Cool-down after failures
+### Cool-down after failures {#cool-down-after-failures}
 
 A route is taken out of rotation at once after a severe failure (a rate
 limit, an exhausted plan window, a provider outage, an unreachable local
@@ -95,7 +95,7 @@ Routing with a **Clear** button; an `@mention` still reaches a stopped agent.
 A cool-down is a fact on the device that saw the failure, so other devices
 keep routing to the agent until they see failures themselves.
 
-## Backpressure: the review queue
+## Backpressure: the review queue {#backpressure-the-review-queue}
 
 Ligus measures waiting time where work is handed on: proposals waiting at
 the review gate, workflow stages waiting for their host, and agent hand-offs
@@ -116,7 +116,7 @@ the gate should slow down.
   this device is idle and has the agent's runtime. The stage's turn claim
   decides, so the host and this device never both run it.
 
-## The task board
+## The task board {#the-task-board}
 
 Work nobody was asked to do (a chat whose latest test run failed, a proposal
 no one has looked at, a workflow that failed at a stage, a needs-review
@@ -132,7 +132,7 @@ Busy agents (an unanswered mention, a cool-down) are skipped, and an author
 never reviews its own proposal. With **auto pickup** on (opt-in), agents that
 run on this device pick items up on their own, one at a time.
 
-## Careers
+## Careers {#careers}
 
 A new agent starts on **probation**: reviews, docs, tests and other low-risk
 work. It **graduates** after five judged proposals with at least 60 %
@@ -147,7 +147,7 @@ The Roster tab also flags a **monoculture**: a roster whose agents all run on
 one runtime fails, and agrees, all at once. Mixing in a different model or
 provider makes the workspace steadier.
 
-## Workspace marks
+## Workspace marks {#workspace-marks}
 
 Agents and people can leave marks on files instead of mentioning each other:
 
@@ -164,7 +164,7 @@ Marks**. If a turn's change touches a file another agent has locked or
 claimed, the proposal says so; a person decides. Applying a change clears
 its author's claims and locks on those files.
 
-## Path zones
+## Path zones {#path-zones}
 
 In **Flow → Zones**, an admin can mark **core** paths (high review bar) and
 **low-bar** paths (docs, tests, generated files) by folder, file or glob
@@ -177,10 +177,10 @@ core paths.
 Zones, [proposal sets](proposal-sets.md) and the
 [workspace guards](guards.md) feed one review bar, and the strictest wins: a
 set's dial can raise an alternative's bar but never lowers what its zone set,
-and a low-bar zone can't lower the bar of a change to a dearth-mode protected
-path or in a locked-down chat.
+and a low-bar zone can't lower the bar of a change to a protected path under
+Guarded mode or in a locked-down chat.
 
-## Reusing worktrees
+## Reusing worktrees {#reusing-worktrees}
 
 An isolated turn's worktree is kept for the chat's next turn instead of being
 rebuilt: tracked changes and stray files are cleared, while ignored files
@@ -193,7 +193,7 @@ worktree a turn is using or one parked for a live chat, and it clears the
 parked worktrees of a chat that is gone or archived. Parking and reuse are not
 counted as leftovers.
 
-## Home beacon
+## Home beacon {#home-beacon}
 
 **Flow → Home** shows the workspace's home: the relay it syncs through, the
 branch chats start from, and the host that coordinates it, with whether that

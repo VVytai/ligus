@@ -42,7 +42,7 @@ Your **commit email** (`git_email`) is a profile setting too: it credits you
 as the author of commits an agent makes on your behalf. Members of your
 workspaces can see it.
 
-## Safety code
+## Safety code {#safety-code}
 
 Your **safety code** is the fingerprint of your account key: the first 16
 bytes of SHA-256 of the key, shown as eight groups of four hex characters
@@ -151,7 +151,7 @@ that keep login-keychain access, and the session bus never reaches an agent.
     unlock password, which stays in your login keychain. Restoring on another
     Mac needs that login keychain too (or start that Mac as a new device).
 
-## Direct peer-to-peer links
+## Direct peer-to-peer links {#direct-peer-to-peer-links}
 
 Desktops that share a workspace can also sync directly, device to
 device, over [iroh](https://www.iroh.computer/) (QUIC), falling back to the

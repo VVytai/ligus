@@ -15,14 +15,15 @@ describe("RailFrame help", () => {
 
   it("keeps the intro off screen and behind one ? link to the docs", async () => {
     render(
-      <RailFrame title="Vaults" about="Reference material mounted into this workspace." docs="ligus/concepts/vaults/">
+      <RailFrame title="Vaults" about="Reference material mounted into this workspace." docs="pane.vaults">
         <div>content</div>
       </RailFrame>,
     );
     expect(screen.queryByText("Reference material mounted into this workspace.")).toBeNull();
     const help = screen.getByRole("link", { name: /About Vaults: Reference material mounted into this workspace\./ });
     expect(help).toHaveTextContent("?");
-    expect(help).toHaveAttribute("data-tip", "Reference material mounted into this workspace. Opens the docs.");
+    expect(help).toHaveAttribute("data-tip", "Reference material mounted into this workspace.");
+    expect(help).toHaveAttribute("data-tip-href", "https://docs.langstroth.ai/ligus/concepts/vaults/");
     await userEvent.click(help);
     expect(ipc.openExternal).toHaveBeenCalledWith("https://docs.langstroth.ai/ligus/concepts/vaults/");
   });

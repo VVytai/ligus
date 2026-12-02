@@ -9,7 +9,7 @@ people with the same name.
 
 Ligus is short for *ligustica*, the Italian honeybee.
 
-## How it works
+## How it works {#how-it-works}
 
 Type a short code on the new computer: that is the usual way. Pasting the
 approval address, or a request code, is there for older relays and older
@@ -369,8 +369,8 @@ key.
 
 If you joined a workspace from `lt` (or the `ligus` CLI) with an invite, that
 computer is a **separate member**: People lists it next to you (for example
-"Alex" from the desktop and "Alex (lt)" from `lt`), and Workers & hosts lists
-its host ("lt on studio-mini"). To make it one of your devices and leave one
+"Alex" from the desktop and "Alex (lt)" from `lt`), with its host ("lt on
+studio-mini") nested under it. To make it one of your devices and leave one
 "you":
 
 1. **On the desktop**, find it: in **People**, a member that looks like you on
@@ -422,8 +422,8 @@ already on the workspace log and from presence (nothing new is written):
 - **Revoked**: see below.
 
 **Remove** on a Pending or Idle device is a revocation, confirmed with your
-passkey: every member stops accepting what it writes. **Workers & hosts** in
-People shows a host idle for 30 days grey, as **idle**.
+passkey: every member stops accepting what it writes. **People** shows a
+device or box idle for 30 days with a hollow dot, and a box as **idle**.
 
 A phone gets its name when it is added: the one it chose, or **Phone ·
 added 24 Nov** when it chose none. The name syncs, so every desktop and box
@@ -443,7 +443,7 @@ a one-line warning and **Retry now**.
 ![My devices: two devices, one revocation still cleaning up, and the Revoked group open (demo data)](../images/desktop-settings-devices-light.png#only-light){ width="720" loading=lazy }
 ![My devices: two devices, one revocation still cleaning up, and the Revoked group open (demo data)](../images/desktop-settings-devices-dark.png#only-dark){ width="720" loading=lazy }
 
-## Troubleshooting
+## Troubleshooting {#troubleshooting}
 
 | What you see | Why | What to do |
 |---|---|---|
@@ -453,7 +453,7 @@ a one-line warning and **Retry now**.
 | "your desktop's approval hasn't reached this computer yet" | the desktop hasn't synced since you added it | keep the desktop online a moment, then try again (the grant lasts 30 minutes) |
 | "already in the workspace as someone else" | this computer already acted as another member here (it signed as them) | make a new request on it (`ligus devices request --new-device`) |
 | "Ben also certified this computer's key. That gives them nothing over it." | another member certified the computer's public key for their own account | nothing: the link goes through, and the computer acts only as you. If you didn't expect it, tell an Admin |
-| "the workspace is in lockdown" | dearth mode is on | an Admin turns it off first |
+| "Guarded mode is on: no device can be added" | Guarded mode is on | an Admin turns it off first |
 | "add a passkey first" | your account has no passkey here | Settings → Passkeys & keys |
 | the relay refuses the computer | a gated relay | sign in as yourself on the computer (`ligus auth login`) |
 | "a computer is linked by a person at it" (exit 4) | `--to` ran without a terminal | run it in a terminal, or use the paste path |

@@ -3,7 +3,7 @@
 Ligus's agent model is intentionally thin. The app isn't an agent
 itself — it hosts agents you bring.
 
-## WorkspaceAgent — the user-facing concept
+## WorkspaceAgent — the user-facing concept {#workspaceagent-the-user-facing-concept}
 
 A `WorkspaceAgent` is one signed record on the workspace:
 
@@ -116,7 +116,8 @@ fallback path.
 
 Every agent has a **host**, the device its turns run on, shown as a
 badge on the agent: **This device**, your devices, or a named box or
-worker (listed under **People → Workers & hosts**, with its state). You
+worker (listed under **People → Boxes**, with its state; the People pane
+also shows "runs @agent" on the device or box each agent runs on). You
 pick it under **Runs on** when you add the agent, and can move it later
 with **Runs on…** in its **⋯** menu. The host determines which machine — and therefore
 which code directory — the agent's turns touch, so routing code work to a

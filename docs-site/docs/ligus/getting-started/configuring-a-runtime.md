@@ -18,7 +18,7 @@ Open **Settings → Models & runtimes** to add or edit.
 ![Settings, Models & runtimes: subscription CLIs, providers and the runtimes this workspace uses (demo data)](../images/desktop-settings-models-light.png#only-light){ width="800" loading=lazy }
 ![Settings, Models & runtimes: subscription CLIs, providers and the runtimes this workspace uses (demo data)](../images/desktop-settings-models-dark.png#only-dark){ width="800" loading=lazy }
 
-## Supported providers
+## Supported providers {#supported-providers}
 
 | Provider          | What it is                                       | Auth                      | Tools? |
 |-------------------|--------------------------------------------------|---------------------------|--------|
@@ -230,7 +230,7 @@ endpoint = ""
 preferred_model = ""   # blank = the CLI's default model
 ```
 
-## Picking which runtime a chat uses
+## Picking which runtime a chat uses {#picking-which-runtime-a-chat-uses}
 
 When you create a new chat, Ligus picks the workspace's
 `default_runtime`. Switch per chat from the route pill under the composer

@@ -516,10 +516,10 @@ async fn the_duplicate_member_moves_to_a_linked_device() {
     let forged = LinkRequest::new(&new_key, &ka.public_key_bytes(), "lt", now_ms(), Some((stored.account.id, &ligus_core::crypto::SigningKeypair::generate().unwrap())));
     assert!(mac.svc.preview_computer_link(ws, &forged).unwrap().previous_member.is_none());
 
-    // Lockdown refuses.
+    // Guarded mode refuses, and says so (not "lockdown": that's a chat's).
     mac.svc.set_dearth_mode(ws, dearth(true)).unwrap();
     let err = mac.svc.issue_computer_link(ws, &req, &mac.conn(room), now_ms()).unwrap_err().to_string();
-    assert!(err.contains("lockdown"), "{err}");
+    assert!(err.contains("Guarded mode is on") && !err.contains("lockdown"), "{err}");
     mac.svc.set_dearth_mode(ws, dearth(false)).unwrap();
 
     let grant = mac.svc.issue_computer_link(ws, &req, &mac.conn(room), now_ms()).unwrap();
@@ -722,4 +722,134 @@ async fn a_large_picture_stays_out_of_the_grant_and_arrives_by_sync() {
     assert_eq!(config.profiles.get(&mac.account()).and_then(|p| p.avatar.clone()), Some(picture.clone()));
     let me = config.members.iter().find(|m| m.actor.account_id == Some(mac.account())).unwrap();
     assert_eq!(me.actor.avatar_url.as_deref(), Some(picture.data_url().as_str()), "rendered from the profile");
+}
+
+/// Rules 4 reserves the default agent's id but nothing writes its record,
+/// by design: `@ligus` is the chat's primary runtime, known without a
+/// record, and answers on the chat creator's devices. End to end on a fresh
+/// rules-4 workspace: the creator's desktop, the computer the creator
+/// linked, and a teammate all resolve `@ligus` the same way; the linked
+/// computer's answer is accepted everywhere; a teammate's device can't
+/// answer as Ligus in someone else's chat.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_default_agent_answers_on_the_chat_creators_devices_without_a_record() {
+    use crate::turn_dispatch::{dispatch_target, runs_here_linked, user_turn_answered, DispatchTarget, HostBinding};
+    let relay = spawn_relay().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let room = "acme";
+    let ws = ligus_core::room_workspace_id(room);
+    let cfg = workspace_config_session_id(ws);
+
+    let mut mac = Dev::open(&tmp.path().join("mac"), "Alex", &relay, ws);
+    mac.found(ws);
+    assert_eq!(mac.svc.workspace_config(ws).unwrap().unwrap().session().authz.rules, ligus_core::authz::RULES_NEW_WORKSPACE);
+    let chat = mac.svc.create_chat("plans", ws, "").unwrap().id;
+    mac.sync().await;
+    let mut taylor = Dev::open(&tmp.path().join("taylor"), "Taylor", &relay, ws);
+    taylor.join_via(&mut mac, ws).await;
+    taylor.sync().await;
+    let mut lt = Dev::open(&tmp.path().join("lt"), "lt on mbp", &relay, ws);
+    let request = lt.request("lt on mbp");
+    let grant = mac.svc.issue_computer_link(ws, &LinkRequest::decode(&request.encode()).unwrap(), &mac.conn(room), now_ms()).unwrap();
+    mac.sync().await;
+    lt.redeem(&grant).await.unwrap();
+
+    // No record under the reserved id, on any device.
+    let default = ligus_core::authz::rules4::default_agent_id(ws);
+    for d in [&mac, &taylor, &lt] {
+        let c = d.svc.load(cfg).unwrap().unwrap();
+        assert!(c.workspace_agents.iter().all(|a| a.id != default && !a.name.eq_ignore_ascii_case("ligus")), "no default agent record");
+    }
+
+    // Alex asks @ligus on the desktop. Every device resolves it to the
+    // chat's primary, which runs on Alex's devices only.
+    let trigger = mac.svc.post_user_message(chat, ws, "@ligus hi").unwrap().id;
+    mac.sync().await;
+    lt.sync().await;
+    taylor.sync().await;
+    for (d, here) in [(&mac, true), (&lt, true), (&taylor, false)] {
+        let s = d.svc.load(chat).unwrap().unwrap();
+        let links = d.svc.device_links(ws).unwrap_or_default();
+        assert_eq!(dispatch_target("@ligus hi", &s, false, &links), Some(DispatchTarget::Primary));
+        let runs = runs_here_linked(false, &links, &s, &d.svc.author().id, &s.creator_actor_id, HostBinding::Unbound);
+        assert_eq!(runs, here, "{} runs @ligus here: {here}", d.svc.author().display_name);
+    }
+
+    // The linked computer answers it; the reply is accepted everywhere.
+    let reply = lt.svc.begin_assistant_message_with_model(chat, ws, "Ligus", "rt", None, None, Some(trigger)).unwrap();
+    lt.svc.complete_assistant_message(chat, ws, reply, "hello from Alex's laptop").unwrap();
+    lt.sync().await;
+    mac.sync().await;
+    taylor.sync().await;
+    for d in [&mac, &taylor] {
+        let s = d.svc.load(chat).unwrap().unwrap();
+        assert!(s.messages.iter().any(|m| m.id == reply && m.body == "hello from Alex's laptop" && !m.is_streaming), "accepted");
+        assert!(user_turn_answered(&s, trigger));
+    }
+
+}
+
+/// Rules 5 (G15): the chat's own Ligus answers on its creator's devices, and
+/// the fold holds its replies (which carry no agent id) to them. A
+/// teammate's device posting a reply as Ligus in someone else's chat is
+/// refused on every device, and the creator's turn stays open.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_teammates_device_cant_answer_as_the_chat_creators_ligus() {
+    use crate::turn_dispatch::user_turn_answered;
+    let relay = spawn_relay().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let ws = ligus_core::room_workspace_id("acme");
+    let mut mac = Dev::open(&tmp.path().join("mac"), "Alex", &relay, ws);
+    mac.found(ws);
+    assert_eq!(mac.svc.workspace_config(ws).unwrap().unwrap().session().authz.rules, ligus_core::authz::RULES_V5, "new workspaces start on rules 5");
+    let chat = mac.svc.create_chat("plans", ws, "").unwrap().id;
+    mac.sync().await;
+    let mut taylor = Dev::open(&tmp.path().join("taylor"), "Taylor", &relay, ws);
+    taylor.join_via(&mut mac, ws).await;
+    taylor.sync().await;
+    let trigger = mac.svc.post_user_message(chat, ws, "@ligus hi").unwrap().id;
+    mac.sync().await;
+    taylor.sync().await;
+    // Taylor's own build refuses to write it.
+    let err = taylor.svc.begin_assistant_message_with_model(chat, ws, "Ligus", "rt", None, None, Some(trigger)).unwrap_err();
+    assert!(err.to_string().contains("creator's devices"), "{err}");
+    // A modified client signs one anyway (from Taylor's own message's
+    // envelope) and syncs it.
+    let mine = taylor.svc.post_user_message(chat, ws, "hi from Taylor").unwrap().id;
+    let template = taylor
+        .svc
+        .store()
+        .list_in(ws, chat)
+        .unwrap()
+        .into_iter()
+        .find(|e| matches!(&e.payload, ligus_core::SessionEvent::MessageAppended { message } if message.id == mine))
+        .unwrap();
+    let mut reply = ligus_core::ChatMessage::new(ligus_core::MessageRole::Assistant, "Ligus", "not from Alex's devices");
+    reply.reply_to_message_id = Some(trigger);
+    let forged = reply.id;
+    let mut env = template.clone();
+    env.clear_raw();
+    env.event_id = Uuid::new_v4();
+    env.payload = ligus_core::SessionEvent::MessageAppended { message: reply };
+    env.sequence = taylor.svc.store().max_sequence(ws, chat).unwrap().unwrap_or(0) + 1;
+    if let Some(st) = env.actor_stamp.as_mut() {
+        st.prev = Some(template.event_id);
+    }
+    ligus_core::lamport::stamp_next(&mut env, taylor.svc.store().lamport_head(ws, chat).unwrap());
+    ligus_core::crypto::sign_envelope(&mut env, taylor.svc.device_id(), &taylor.ids().device_keypair(taylor.svc.device_id()).unwrap());
+    taylor.svc.store().append_envelope(&env).unwrap();
+    taylor.sync().await;
+    mac.sync().await;
+    assert!(mac.svc.store().list_in(ws, chat).unwrap().iter().any(|e| e.event_id == env.event_id), "it reached Alex's desktop");
+    let s = mac.svc.load(chat).unwrap().unwrap();
+    assert!(!s.messages.iter().any(|m| m.id == forged), "a teammate's device doesn't answer for the chat creator's Ligus");
+    assert!(!user_turn_answered(&s, trigger));
+    // Alex's desktop still answers it, and Taylor's device takes that.
+    let ok = mac.svc.begin_assistant_message_with_model(chat, ws, "Ligus", "rt", None, None, Some(trigger)).unwrap();
+    mac.svc.complete_assistant_message(chat, ws, ok, "hello").unwrap();
+    mac.sync().await;
+    taylor.sync().await;
+    let s = taylor.svc.load(chat).unwrap().unwrap();
+    assert!(s.messages.iter().any(|m| m.id == ok) && !s.messages.iter().any(|m| m.id == forged));
+    assert!(user_turn_answered(&s, trigger));
 }

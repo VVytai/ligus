@@ -1,11 +1,30 @@
 # Workspace rules
 
 A workspace's **rules** decide what every device accepts on it. New
-workspaces start on **rules 4**. A workspace made with an older Ligus stays on
+workspaces start on **rules 5**. A workspace made with an older Ligus stays on
 the rules it has until its Owner upgrades it, from **Settings → Workspace
-rules** on the desktop or with `ligus workspace rules upgrade`.
+rules** on the desktop or with `ligus workspace rules upgrade`. An upgrade
+goes straight to rules 5, from rules 3 or 4.
 
-## What rules 4 changes
+## What rules 5 changes {#rules-5}
+
+- **A chat's Ligus answers only from the devices of the person who started
+  the chat.** `@ligus` already runs there. Before rules 5, a teammate's
+  device could still post a reply as Ligus in your chat, which marked your
+  question answered so your own devices never answered it. Every device now
+  refuses that reply, so your question stays open and your device answers
+  it. Named agents and **Run here this time** are unchanged.
+- **Devices on Ligus before 0.6 go read-only** on the workspace: they still
+  read it, but can't change anything in it until they're updated. That
+  includes `lt` and `ligus serve` builds before 0.6.
+- **There is no going back** to the older rules.
+
+The full list of checks is in the
+[threat model](../../operate/security/threat-model.md#rules-5).
+
+## What rules 4 changes {#what-rules-4-changes}
+
+Upgrading from rules 3 also brings everything rules 4 adds:
 
 - **Each agent carries its own model choice.** Changing the model of your own
   agent within the same source (another model from the same gateway, say)
@@ -21,11 +40,8 @@ rules** on the desktop or with `ligus workspace rules upgrade`.
 - **New members need an account**, and a chat can't carry its own copy of an
   agent: every chat runs the workspace's agent (see
   [An old copy of an agent in a chat](#old-copy)).
-- **Devices on Ligus before 0.5 go read-only** on the workspace: they still
-  read it, but can't change anything in it until they're updated.
-- **There is no going back** to the older rules.
 
-The full list of checks is in the
+Its checks are in the
 [threat model](../../operate/security/threat-model.md#rules-4).
 
 ## Upgrading an existing workspace {#upgrade}
@@ -34,22 +50,22 @@ Only the workspace's **Owner** upgrades it. **Settings → Workspace rules**
 shows **Upgrade workspace rules** with:
 
 - **The readiness list**, one line each:
-    - devices whose last report says they run Ligus before 0.5, by name and
-      build: "lt on mike-mbp (Mike) is on 0.4.1: it goes read-only here until
+    - devices whose last report says they run Ligus before 0.6, by name and
+      build: "lt on mike-mbp (Mike) is on 0.5.0: it goes read-only here until
       it's updated";
     - devices that haven't said which Ligus they run (older builds don't):
-      any of them before 0.5 goes read-only too;
-    - agents placed on a host that wouldn't count under rules 4 (removed,
-      revoked, or a host record that isn't its own device's): choose where
-      they run again;
-    - members with no account (they keep working);
-    - runtimes that keep a model server address on the workspace.
+      any of them before 0.6 goes read-only too;
+    - from rules 3 only: agents placed on a host that wouldn't count under
+      rules 4 (removed, revoked, or a host record that isn't its own
+      device's): choose where they run again; members with no account (they
+      keep working); runtimes that keep a model server address on the
+      workspace.
 
   The list informs: you can upgrade anyway. Update the old devices first if
   you want them to keep working here.
 - **What changes**, behind a disclosure.
 - One button, **Upgrade workspace rules**. It asks for your passkey once, then
-  every device applies rules 4 from that point on. Events before it are never
+  every device applies rules 5 from that point on. Events before it are never
   judged again.
 
 Your account needs a passkey and a recovery key first (Settings → Passkeys &
@@ -70,7 +86,7 @@ or `--recovery-words-file PATH` confirms it with your recovery key.
 
 ## Pinning agents to what they run {#pin}
 
-On rules 4, an agent made before the upgrade may still name a runtime (a
+On rules 4 and later, an agent made before the upgrade may still name a runtime (a
 preset with a model inside it). **Settings → Workspace rules** lists them as
 "Pin @coder to Claude Code / opus": **Pin** makes the agent carry that source
 and model itself, so changing its model later needs no passkey. Each pin asks
@@ -93,7 +109,7 @@ the same form as **Add an agent** with only that one field:
 
 What it asks for depends on the rules:
 
-| | Rules 4 | Rules 3 |
+| | Rules 4 and 5 | Rules 3 |
 |---|---|---|
 | Your agent, another model from the same source | no passkey | an Admin's, with a passkey |
 | Your agent, to your own device or worker | one passkey | an Admin's, with a passkey |

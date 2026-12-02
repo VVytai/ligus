@@ -1231,9 +1231,9 @@ pub const COMMANDS: &[Cmd] = &[
     Cmd {
         name: "workspace",
         group: G_AGENTS,
-        summary: "the workspace's rules: see them, or switch to rules 4",
+        summary: "the workspace's rules: see them, or switch to the newest (rules 5)",
         purpose: "Commands about the workspace as a whole. `ligus workspace rules` shows its rules version and, below \
-                  rules 4, what the switch changes and the readiness list.",
+                  the newest rules (5), what the switch changes and the readiness list.",
         synopsis: &["ligus workspace rules [upgrade] [--dry-run] [--json]"],
         flags: &[JSON],
         conn: true,
@@ -1244,17 +1244,19 @@ pub const COMMANDS: &[Cmd] = &[
     Cmd {
         name: "workspace rules",
         group: G_AGENTS,
-        summary: "show the rules version and readiness; upgrade an existing workspace to rules 4",
-        purpose: "Shows the workspace's rules version. Below rules 4 it lists what the switch changes and the readiness \
-                  list: devices whose signed beat reports a build below 0.5, by name and build (\"lt on zaz-mbp (Ana) is \
-                  on 0.4.1\": they go read-only on this workspace until they're updated), devices that haven't said \
-                  which build they run, agents whose placement wouldn't resolve, host records not signed by their own \
-                  device, members with no account, and model server addresses kept on the workspace (they keep \
-                  working; rules 4 refuses new or changed ones). The list informs: the Owner can switch anyway. \
-                  `upgrade` switches: the workspace's Owner only, with one passkey (handed off to your desktop or phone; \
-                  exit 4 with --no-wait, finish with ligus handoff wait, then run this again), and there is no going \
-                  back. --dry-run prints the readiness list and writes nothing. New workspaces start on rules 4. Share \
-                  with `ligus sync`.",
+        summary: "show the rules version and readiness; upgrade an existing workspace to the newest rules (5)",
+        purpose: "Shows the workspace's rules version. Below the newest rules (5) it lists what the switch changes and \
+                  the readiness list: devices whose signed beat reports a build that doesn't enforce rules 5 (before \
+                  0.6), by name and build (\"lt on zaz-mbp (Ana) is on 0.5.0\": they go read-only on this workspace \
+                  until they're updated), and devices that haven't said which build they run. Below rules 4 it also \
+                  lists agents whose placement wouldn't resolve, host records not signed by their own device, members \
+                  with no account, and model server addresses kept on the workspace (they keep working; rules 4 refuses \
+                  new or changed ones). Rules 5 adds one check: a reply as a chat's Ligus comes only from the devices \
+                  of the person who started the chat. The list informs: the Owner can switch anyway. `upgrade` \
+                  switches straight to the newest rules: the workspace's Owner only, with one passkey (handed off to \
+                  your desktop or phone; exit 4 with --no-wait, finish with ligus handoff wait, then run this again), \
+                  and there is no going back. --dry-run prints the readiness list and writes nothing. New workspaces \
+                  start on rules 5. Share with `ligus sync`.",
         synopsis: &["ligus workspace rules [--json]", "ligus workspace rules upgrade [--dry-run] [--no-wait | --timeout 10m] [--recovery-words-file PATH] [--json]"],
         flags: &[
             DRY_RUN,
@@ -2111,6 +2113,7 @@ pub const COMMANDS: &[Cmd] = &[
             "ligus repos aliases | repo-alias <repo> [names…] | host-alias <alias> <host> | <alias> --remove",
             "ligus repos accept <alias> [--revoke]",
             "ligus repos chat <chat-id> <repo|none> [--branch B] | coverage on|off|default",
+            "ligus repos sync-fork <repo|checkout|path> [--dry-run] [--every 1d|off] [--json]",
         ],
         flags: &[f("--label NAME", "LIGUS_HOST_LABEL, else $HOSTNAME, else \"this host\"", "this host's label in messages"), JSON],
         env: &["LIGUS_HOST_LABEL", "HOSTNAME", "LIGUS_REPOS_DIR"],
@@ -2301,6 +2304,36 @@ pub const COMMANDS: &[Cmd] = &[
         conn: true,
         examples: &["ligus repos accept git.internal"],
         see_also: &["ligus repos aliases"],
+        ..D
+    },
+    Cmd {
+        name: "repos sync-fork",
+        group: G_REPOS,
+        summary: "Sync my fork: fast-forward your fork's default branch on the code host to upstream's",
+        purpose: "For a fork checkout (origin is your fork, upstream the parent project), bring the fork's own \
+                  default branch on the code host (origin/<default>) up to upstream's (upstream/<default>), as \
+                  GitHub's Sync fork does, with this host's code-host connection (ligus forge). It only ever \
+                  fast-forwards: when your fork's branch has commits upstream doesn't, nothing changes and it exits 4 \
+                  (diverged: a person merges or rebases by hand); a fork that is only ahead needs nothing. It pushes \
+                  only to origin, never to the parent project, and refuses when an origin push URL points there. This \
+                  checkout's own branches don't move (the phone's Pull latest does that). --every sets a schedule that \
+                  the ligus serve on this data dir runs (12h, 1d, 7d, at most 30d; off removes it); the first run is \
+                  due at once. The phone and the desktop have the same action.",
+        synopsis: &["ligus repos sync-fork <repo|checkout|path> [--dry-run] [--json]", "ligus repos sync-fork <repo|checkout|path> --every 1d|off [--json]"],
+        flags: &[
+            f("--dry-run", "off", "fetch and say what it would do; push nothing"),
+            f("--every 1d|off", "none (no schedule)", "run it on a schedule from ligus serve on this data dir: 12h, 1d, 7d (at most 30d), or off"),
+            JSON,
+        ],
+        env: &["LIGUS_REPOS_DIR"],
+        conn: true,
+        examples: &["ligus repos sync-fork pipelines", "ligus repos sync-fork ~/src/pipelines --dry-run --json", "ligus repos sync-fork pipelines --every 1d"],
+        exit: &[
+            (4, "your fork's branch diverged from upstream's: nothing was changed (never forced)"),
+            (5, "no such repository or checkout here, the checkout isn't a fork, or a remote lacks the branch"),
+            (7, "fetching from the code host failed (network or sign-in)"),
+        ],
+        see_also: &["ligus help repos", "ligus forge test", "docs: Serve repos > Forks"],
         ..D
     },
     Cmd {
@@ -2734,7 +2767,14 @@ pub const COMMANDS: &[Cmd] = &[
                   narrows it to those checks; a preflight flag (--require-confined, --expect-tier, --turn-test) \
                   narrows it to the sandbox and makes it exit non-zero, for init containers and CI. With --json it \
                   prints one ligus.checks.v1 document (ligus help checks). --sandbox adds what an agent turn may \
-                  read and write here (when the checks pass).",
+                  read and write here (when the checks pass). On Linux, when AppArmor's user-namespace restriction \
+                  (Ubuntu 24.04) keeps bubblewrap out, check sandbox.apparmor prints the fix ready to paste: an \
+                  AppArmor profile for the bwrap binary only (its real path) that grants userns, written to \
+                  /etc/apparmor.d/bwrap and loaded with sudo apparmor_parser -r (or just the load, when a bwrap \
+                  profile is there but not loaded); then restart Ligus. The bubblewrap tier gives each turn its own \
+                  network namespace, so \"May run local servers\" works; the Landlock tier refuses local servers. \
+                  Ligus only reads /proc/sys/kernel/apparmor_restrict_unprivileged_userns and /etc/apparmor.d: it \
+                  never changes AppArmor or runs sudo.",
         synopsis: &[
             "ligus doctor [--json]",
             "ligus doctor [--require-confined] [--expect-tier TIER] [--turn-test] [--legacy-exit-codes] [--json]",
@@ -2985,6 +3025,7 @@ pub const ENV: &[(&str, &[EnvVar])] = &[
             e("LIGUS_REPOS_DIR", "<data dir>/repos", "checkouts agents and the phone may bind and clone into"),
             e("LIGUS_SCRATCH_DIR", "<data dir>/scratch", "where this host creates scratch repositories (ligus repo scratch)"),
             e("LIGUS_SCRATCH_SWEEP_SECS", "3600", "how often ligus serve runs the scratch cleanup (at least 30)"),
+            e("LIGUS_FORK_SYNC_TICK_SECS", "600", "how often ligus serve checks the Sync my fork schedules (at least 5)"),
             e("LIGUS_REPOS_MAX_CLONE_MB", "2048", "clone size cap"),
             e("LIGUS_REPOS_CLONE_TIMEOUT_SECS", "900", "clone and fetch timeout"),
             e("LIGUS_AUTH_ADMIN_URL", "unset", "langstroth-auth admin API, to revoke a phone's sign-in (with the two below)"),
@@ -3463,6 +3504,10 @@ branch.
 LIGUS_REPOS_DIR (default <data dir>/repos) holds clones. SSH host aliases:
 ligus repos alias; synced aliases: ligus repos aliases, then ligus repos accept.
 
+A fork (origin is yours, upstream the parent): keep your fork's default branch on
+the code host current, never forced (refused when it diverged):
+  ligus repos sync-fork <repo> [--dry-run] ; ligus repos sync-fork <repo> --every 1d
+
 No code yet? Start a scratch repository for a chat (an empty one, on this host):
   ligus repo scratch --chat <chat-id>       # removed after 14 quiet days unless kept
   ligus repo keep <scratch> --to ~/src/x    # keep it as an ordinary repository
@@ -3636,10 +3681,21 @@ Ubuntu: \"agent sandbox: landlock\" instead of bwrap, or bwrap fails to create a
 user namespace
   Ubuntu 24.04 restricts unprivileged user namespaces (AppArmor,
   kernel.apparmor_restrict_unprivileged_userns=1) and ships no profile for bwrap, so
-  Ligus falls back to the Landlock tier (Linux 6.7+). For bwrap install the profile:
-    sudo install -m 0644 deploy/linux/apparmor/ligus-bwrap /etc/apparmor.d/ligus-bwrap
-    sudo apparmor_parser -r /etc/apparmor.d/ligus-bwrap
-  verify: ligus doctor --expect-tier bwrap. No sandbox at all: install bubblewrap.
+  Ligus falls back to the Landlock tier (Linux 6.7+), which refuses local servers.
+  ligus doctor --sandbox prints the fix for this host (check sandbox.apparmor): an
+  AppArmor profile for the bwrap binary that grants userns, e.g. for /usr/bin/bwrap
+    sudo tee /etc/apparmor.d/bwrap >/dev/null <<'EOF'
+    abi <abi/4.0>,
+    include <tunables/global>
+    profile bwrap /usr/bin/bwrap flags=(unconfined) {
+      userns,
+      include if exists <local/bwrap>
+    }
+    EOF
+    sudo apparmor_parser -r /etc/apparmor.d/bwrap
+  then restart Ligus (desktop, serve or worker); verify: ligus doctor --expect-tier
+  bwrap. A stricter profile is in deploy/linux/apparmor/ligus-bwrap. No sandbox at
+  all: install bubblewrap.
 
 serve won't start: \"refusing to listen on 0.0.0.0\"
   Use a loopback, LAN or Tailscale address (or LIGUS_SERVE_ALLOW_ANY_BIND=1 behind

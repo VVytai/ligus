@@ -219,7 +219,7 @@ export function SandboxSection() {
     <>
       <Section
         title="Sandbox"
-        info="Each turn gets its own worktree, scratch dir and home, and your keys, credentials and Ligus's data stay out of reach whatever a grant says."
+        help="sandbox.envelope" info="Each turn gets its own worktree, scratch dir and home, and your keys, credentials and Ligus's data stay out of reach whatever a grant says."
       >
         <p className="text-[12.5px]">Agents can't read or write your home folder except the paths listed below.</p>
         <Field label="Show the policy for">
@@ -250,7 +250,7 @@ export function SandboxSection() {
 
       <Section
         title="Signed grants"
-        info="Grants are signed into the workspace and reach every device that runs these agents and applies them. Changing paths needs an Admin and a passkey; only the workspace Owner grants an agent the shell for other members' turns or lets it run local servers."
+        help="sandbox.grants" info="Grants are signed into the workspace and reach every device that runs these agents and applies them. Changing paths needs an Admin and a passkey; only the workspace Owner grants an agent the shell for other members' turns or lets it run local servers."
         action={
           <Button variant="primary" disabled={!d.canEditPaths || !dirty || save.isPending} onClick={() => save.mutate()}>
             {save.isPending ? "Confirm with your passkey…" : "Save"}
@@ -278,7 +278,7 @@ export function SandboxSection() {
               <span className="text-[12.5px] font-semibold">Apply workspace sandbox grants on this device</span>
               <InfoTip
                 label="Apply workspace sandbox grants"
-                text="By default the workspace Owner's own devices apply them and every other member's device doesn't. The policy above shows what applies here."
+                help="sandbox.apply-grants" text="By default the workspace Owner's own devices apply them and every other member's device doesn't. The policy above shows what applies here."
               />
             </span>
             <Switch
@@ -319,7 +319,7 @@ export function SandboxSection() {
                 <span className="text-[12.5px]">May run local servers</span>
                 <InfoTip
                   label="May run local servers"
-                  text="Some agent CLIs run their own helper server (agy does) and fail without it. Linux with bubblewrap: each turn has its own loopback, where that works; the Landlock tier keeps it off. Not available on macOS yet: the Mac's sandbox can't keep a listener loopback-only, so here it has no effect. Files, keys, unix sockets and egress never change."
+                  help="sandbox.local-servers" text="Some agent CLIs run their own helper server (agy does) and fail without it. Linux with bubblewrap: each turn has its own loopback, where that works; the Landlock tier keeps it off. Not available on macOS yet: the Mac's sandbox can't keep a listener loopback-only, so here it has no effect. Files, keys, unix sockets and egress never change."
                 />
               </span>
               <Switch

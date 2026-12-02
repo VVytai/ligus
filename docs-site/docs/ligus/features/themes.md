@@ -5,7 +5,7 @@ desktop app, on the phone and in lt (the Ligus terminal). You can also
 bring your own: one theme file, in TOML or JSON, works in the desktop app
 and in lt.
 
-## Palettes and appearance
+## Palettes and appearance {#palettes-and-appearance}
 
 | Palette | Feel |
 |---|---|
@@ -44,7 +44,7 @@ or the terminal's background (lt), or choose **light** or **dark**.
 ![lt in the Pollen palette: the chat list and a chat with two proposals (demo data; light on a light terminal, dark on a dark one)](../images/lt-chats-light.png#only-light){ width="760" loading=lazy }
 ![lt in the Pollen palette: the chat list and a chat with two proposals (demo data; light on a light terminal, dark on a dark one)](../images/lt-chats-dark.png#only-dark){ width="760" loading=lazy }
 
-## Custom themes
+## Custom themes {#custom-themes}
 
 A theme file names a palette to start from and the colours it changes, for
 a light background, a dark one, or both. Every colour you leave out comes

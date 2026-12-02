@@ -111,7 +111,7 @@ setup` and lt, for the person behind the calling phone (never the box's own).
 | `GET /v1/agents` | | agents with runtime and host labels, and `ownerActorId` when the agent has an owner (who, besides the box's person, may grant its permission requests) |
 | `PUT /v1/agents/:id/host` | `{hostId}` (`""` = the owner's device) | moves an agent to another host: an Admin's act, so a box (a service member, at most Contributor) is refused; rebind from the desktop |
 | `GET /v1/hosts` | | hosts, with `isThis` and `online` |
-| `GET /v1/guards` | | dearth mode, pending members, locked chats (`lockedChats: [{chatId, chatTitle, signals: [{signal, detail, raisedAt, messageId?, raiseEventId}]}]`; a lockdown clear names each signal by its `raiseEventId`), coordinator lease. Read-only |
+| `GET /v1/guards` | | Guarded mode (`dearth`), pending members, locked chats (`lockedChats: [{chatId, chatTitle, signals: [{signal, detail, raisedAt, messageId?, raiseEventId}]}]`; a lockdown clear names each signal by its `raiseEventId`), coordinator lease. Read-only |
 
 A message object carries `id`, `chatId`, `author`, `role`, `body`,
 `createdAt` and `streaming`; `agentId` on a named agent's reply; `actorId`
@@ -293,7 +293,7 @@ the box doesn't know is refused before anything is drafted (400 or 422).
 | `kind` | Fields | Event signed | Log | Presence |
 |---|---|---|---|---|
 | `post` | `chatId`, `text` (not blank, at most 16 000 characters) | `messageAppended`, a user message | the chat | never |
-| `vote` | `chatId`, `proposalId`, `diffDigest` (64 lowercase hex), `approved` | `proposalVoteCast`, bound to `diffDigest` | the chat | when the proposal is a workflow proposal or human-gated (a lockdown, dearth-mode brood paths) |
+| `vote` | `chatId`, `proposalId`, `diffDigest` (64 lowercase hex), `approved` | `proposalVoteCast`, bound to `diffDigest` | the chat | when the proposal is a workflow proposal or human-gated (a lockdown, Guarded mode's protected paths) |
 | `answer` | `chatId`, `askId`, `answer` (not blank, unless `text` or `decline`), `optionIndex?`, and for a 0.4 decision card `askDigest` (64 lowercase hex, computed by the phone from `signed`, below), `text?` (free text, at most 1000 characters, where the card allows it), `decline?` (Not now) | `flowRecorded` / `humanAnswered` | the chat | when the card is a grant whose effect needs the person's passkey (`card.effect.presenceRequired`) |
 | `clearLockdown` | `chatId`, `raises` (the `raiseEventId` of each lockdown to lift, as `GET /v1/guards` lists them; at least one, at most 16, each once) | `chatLockdownCleared`, naming those raises | the workspace config log | always |
 | `requestApply` | `chatId`, `proposalId`, `diffDigest`, `hostDeviceId`, `expectedBaseCommit?` (40/64 hex), `repoId?` | `proposalApplyRequested` ("Apply on ‹host›") | the chat | when the proposal is human-gated |
@@ -412,6 +412,9 @@ voter's account, so they never act as the person (see
 | `GET /v1/chats/:id/repo` | | the chat's checkout, branch, ahead/behind, PR branch |
 | `PUT /v1/chats/:id/repo` | `{repo?}` | Contributor, owner. Binds a checkout under the repos dir; `null`/`""` = workspace default |
 | `POST /v1/chats/:id/repo/pull` | | Contributor. Fast-forward-only pull; 409 if dirty or diverged |
+| `GET /v1/chats/:id/repo/sync-fork` | | `{fork: {upstream, fork, branch} \| null, schedule: {everyHours, lastRun, lastResult}}`: whether the chat's checkout is a fork, and its Sync my fork schedule. No network |
+| `POST /v1/chats/:id/repo/sync-fork` | `{dryRun?}` | Contributor and the box **owner**. Sync my fork: fast-forwards the fork's default branch on the code host (`origin/<default>`) to `upstream/<default>`; never forced, never pushed to upstream. `{state, upstream, fork, branch, before, after, behind, dryRun, schedule}`, `state` one of `upToDate`, `updated`, `wouldUpdate`, `forkAhead`. 409 if not a fork, a branch is missing, the fork diverged, or origin pushes to the parent; 502 if fetching failed |
+| `PUT /v1/chats/:id/repo/sync-fork/schedule` | `{everyHours}` | Contributor and the box **owner**. Runs Sync my fork every so many hours from this box (`fork-sync.toml`, device-local); `0` off, at most 720 (400 above); 409 if not a fork |
 | `POST /v1/chats/:id/pr` | `{title, body?, draft?}` | Contributor. Pushes `ligus/chat/<id>` (never forced, never to upstream) and opens a pull or merge request on the checkout's code host. The answer adds `kind` (`pr` or `mr`) and `forge` |
 
 ### Workspace repositories
@@ -507,13 +510,25 @@ that phone.
 
 ### Tunnel-only
 
-These answer 404 on the direct path.
+These answer 404 to a bearer token on the plain direct path. They work
+through the relay tunnel and through the encrypted direct session.
 
 | Method + path | Request | Notes |
 |---|---|---|
 | `POST /v1/tunnel/credential` | | renews this phone's `hpc1` credential (90 days) → `{credential, exp}` |
 | `PUT /v1/tunnel/push` | `{enabled, previews?, kinds?}` | this phone's push preferences |
 | `DELETE /v1/tunnel/pairing` | | the phone forgets this box (Forget host): pushes stop, the pairing and its push registration are cut, and the phone's person is asked on their desktop whether to remove the device → `{unpaired: true}` |
+
+### Encrypted direct session
+
+`GET /v1/tunnel/local` (0.6) upgrades to a WebSocket (subprotocol
+`hive-tunnel.1`, no bearer) and runs the relay tunnel's Noise session
+straight to the box: every route above then works inside it as through the
+relay. It answers 404 on a box with remote access off, 426 without the
+subprotocol and 503 beyond 16 sessions. The wire format is in
+[relay-tunnel.md](https://github.com/langstroth-ai/ligus/blob/main/docs/relay-tunnel.md)
+§9.1. A phone's own token on plain HTTP still works and is answered with
+`ligus-direct-deprecated: noise`.
 
 ## Bind address
 

@@ -15,7 +15,7 @@ account is your own key, on your devices.
 Tangled and SourceHut repository work comes after 0.1. Bitbucket and Azure
 DevOps are on request.
 
-## Where tokens live
+## Where tokens live {#where-tokens-live}
 
 - **Only on the device that does the git work.** On the desktop, that's the
   desktop. For a [`ligus serve` box](../../operate/ops/serve-repos.md), it's the box. A
@@ -53,7 +53,7 @@ status for a branch or commit, and a file at a ref. The tools run inside
 Ligus, not in the agent's sandbox, so the token never reaches the agent.
 
 - They reach only the chat's repository and, for a fork, its upstream.
-- A chat whose egress is closed (a locked-down chat, or dearth mode) gets
+- A chat whose egress is closed (a locked-down chat, or Guarded mode) gets
   none of them. An allow-listed chat gets them only when its allow-list
   names `ligus.forge`.
 - Each turn may make at most 16 code-host reads

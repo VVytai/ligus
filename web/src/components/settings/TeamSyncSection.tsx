@@ -149,7 +149,7 @@ function SyncSection() {
   return (
     <Section
       title="Team sync"
-      info="Teams live in the left rail: hit ＋ to create or join one. Ligus generates the room, encryption key, and a shareable code for you. The relay just brokers sync, short pairing codes, and member revocation; messages stay end-to-end encrypted and the relay only ever sees ciphertext."
+      help="sync.teams" info="Teams live in the left rail: hit ＋ to create or join one. Ligus generates the room, encryption key, and a shareable code for you. The relay just brokers sync, short pairing codes, and member revocation; messages stay end-to-end encrypted and the relay only ever sees ciphertext."
     >
       {/* Live status — driven by real connection health (connectionState), not
           just "a relay URL is set", so a dead relay / bad key is visible here. */}
@@ -243,7 +243,7 @@ function SyncSection() {
         <label className="block text-sm text-ink-soft" htmlFor="team-sync-relay-url">
           Relay URL
         </label>
-        <InfoTip label="Relay URL" text="Use the same relay URL on every device that should sync." />
+        <InfoTip label="Relay URL" help="sync.relay-url" text="Use the same relay URL on every device that should sync." />
       </div>
       <input
         value={relayUrl}
@@ -280,7 +280,7 @@ function SyncSection() {
         </label>
         <InfoTip
           label="Relay access token"
-          text="Needed for a relay that gates access with tokens, and to claim a workspace on a relay with membership on (the token must name your account). Leave blank otherwise. Paste only the token value: if yours looks like name:abc123, drop the name: prefix."
+          help="sync.relay-token" text="Needed for a relay that gates access with tokens, and to claim a workspace on a relay with membership on (the token must name your account). Leave blank otherwise. Paste only the token value: if yours looks like name:abc123, drop the name: prefix."
         />
       </div>
       <div className="flex items-center gap-2">
@@ -439,7 +439,7 @@ function PeersSection() {
   return (
     <Section
       title="Direct peers (P2P)"
-      info="Connect to a friend device-to-device (no shared room). Share your code; add theirs to sync directly. Falls back to a relay when a direct connection can't be made."
+      help="sync.direct-peers" info="Connect to a friend device-to-device (no shared room). Share your code; add theirs to sync directly. Falls back to a relay when a direct connection can't be made."
       action={
         <Button size="sm" onClick={() => setShowAddPeer(true)}>
           Add a peer
