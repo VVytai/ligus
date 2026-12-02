@@ -4,19 +4,6 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
-## 0.6.0
-
-### Changed
-
-- **Setup won't place agy where it can't run.** Google Antigravity (`agy`)
-  runs only on a Linux host with the bubblewrap sandbox. Add an agent, Runs
-  on…, `ligus setup agent` and lt now dim a Mac or a Landlock-only Linux
-  host for an agy agent, with the reason, and refuse it with the fix: place
-  it on a Linux host with bubblewrap, or pick another harness. An agy agent
-  already placed on such a host shows one quiet line with **Move it…**, and
-  `ligus doctor --sandbox` on a Landlock-only host says how to get
-  bubblewrap. See [Where agy can run](../addons/byo-agents.md#where-agy-runs).
-
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one
