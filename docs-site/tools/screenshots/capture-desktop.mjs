@@ -227,6 +227,28 @@ const VIEWS = {
     { "settings-experimental": settingsDialog },
   ],
   "settings-setup": [settings("Set up Ligus"), "", { "settings-setup": settingsDialog }],
+  // A "?" with its explanation and Learn more link: in a settings section
+  // and on a rail pane's title.
+  "help-tip-settings": [
+    async (p) => {
+      await settings("Sandbox")(p);
+      await p.waitForTimeout(500);
+      await p.getByRole("dialog").getByTestId("info-tip").first().hover();
+      await p.waitForTimeout(900);
+    },
+    "",
+    { "help-tip-settings": [260, 0, 1180, 790] },
+  ],
+  "help-tip-pane": [
+    async (p) => {
+      await pane("Agents & tools")(p);
+      await p.waitForTimeout(500);
+      await p.getByTestId("pane-help").first().hover();
+      await p.waitForTimeout(900);
+    },
+    "",
+    { "help-tip-pane": [940, 0, 1440, 420] },
+  ],
   // The first run (Ligus 0.5): the first question, then You and Secure.
   "onboarding-first": [async () => {}, "&scenario=onboarding", { "onboarding-first": [476, 310, 964, 590] }],
   "onboarding-identity": [onboardingStep(1), "&scenario=onboarding", { "onboarding-identity": [476, 122, 964, 779] }],

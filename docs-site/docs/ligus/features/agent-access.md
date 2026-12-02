@@ -23,7 +23,7 @@ Change them and press **Save access**. Only the agent's owner sees these
 controls. Everyone else sees the access in the row instead: **Only its
 owner**, **Everyone** or **Admins only**.
 
-## Who can use an agent
+## Who can use an agent {#who-can-use-an-agent}
 
 | Agent | Default | Options | Who can change it |
 |---|---|---|---|
@@ -52,7 +52,7 @@ When you type `@`, agents you can't use stay in the list, greyed out and
 marked **Not available**, with the reason (for example *"Only its owner can
 use this agent"*), and you can't pick them.
 
-## Daily limits and a spending cap
+## Daily limits and a spending cap {#daily-limits-and-a-spending-cap}
 
 Both reset at 00:00 UTC.
 
@@ -110,7 +110,7 @@ Another member's direct mention of your agent also counts as background
 work on your subscription: when its plan window is about 70% used, their
 turns wait first and yours keep running.
 
-## `@ligus`, the built-in assistant
+## `@ligus`, the built-in assistant {#ligus-the-built-in-assistant}
 
 `@ligus` isn't a workspace agent. It runs on the device of the person who
 created the chat, on that person's account. So in a chat with other people

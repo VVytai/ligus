@@ -72,7 +72,7 @@ export function ReviewRulesByPathView({
     <div className="space-y-4">
       <Section
         title="Review rules by path"
-        info="A change touching a stricter path needs that path's bar; a stricter rule only ever raises it. A change whose every file is on a lighter path may need fewer approvals, never fewer than one. With guards and proposal sets, the strictest rule always wins. Patterns: a folder (crates/core/), a file, or a glob (**/*.md). Admins set them."
+        help="flow.zones" info="A change touching a stricter path needs that path's bar; a stricter rule only ever raises it. A change whose every file is on a lighter path may need fewer approvals, never fewer than one. With guards and proposal sets, the strictest rule always wins. Patterns: a folder (crates/core/), a file, or a glob (**/*.md). Admins set them."
         action={
           zones.length > 0 ? (
             <Button size="sm" onClick={() => setAdding(true)}>

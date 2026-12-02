@@ -46,6 +46,7 @@ export function WorkspaceHomeView({ report: r, onPublish }: { report: HomeReport
   return (
     <Section
       title="Workspace home"
+      help="flow.home"
       info="The relay and base branch an Admin published as this workspace's home. When this device differs, Set up Ligus says so. Publishing shares the relay address and branch name, never a token or passphrase."
       action={
         <Button size="sm" disabled={busy} onClick={() => void publish()}>

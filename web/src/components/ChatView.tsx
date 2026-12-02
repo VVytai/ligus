@@ -109,6 +109,7 @@ import { confirmThen } from "@/lib/confirm";
 import { promptDialog } from "@/components/Dialog";
 import { loadTemplates } from "@/lib/templates";
 import { PeopleTyping, TypingDots } from "@/components/TypingDots";
+import { routeRefetchMs } from "@/lib/routeRefresh";
 
 // Clickable starter prompts shown in an empty chat — concrete examples of what
 // to do, spanning understand / change / git / docs. Clicking fills the composer.
@@ -250,8 +251,9 @@ export function ChatView({
     queryKey: ["chat", sessionId],
     queryFn: () => getChat(sessionId),
     // A waiting turn's row changes with time (queued, then the host reads
-    // offline): look again now and then while one shows.
-    refetchInterval: (q) => (q.state.data?.messages.some((m) => m.route) ? 30000 : false),
+    // offline), and a recent unanswered message's row may become due: look
+    // again now and then.
+    refetchInterval: (q) => routeRefetchMs(q.state.data?.messages),
   });
   // Hand-off cards recorded in this chat, refetched whenever the chat does.
   const handoffs = useQuery({

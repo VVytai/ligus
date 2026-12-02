@@ -5,7 +5,7 @@ workspaces start on **rules 4**. A workspace made with an older Ligus stays on
 the rules it has until its Owner upgrades it, from **Settings → Workspace
 rules** on the desktop or with `ligus workspace rules upgrade`.
 
-## What rules 4 changes
+## What rules 4 changes {#what-rules-4-changes}
 
 - **Each agent carries its own model choice.** Changing the model of your own
   agent within the same source (another model from the same gateway, say)

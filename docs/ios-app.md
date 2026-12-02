@@ -71,7 +71,10 @@ A missing or bad token gets `401 {"error": …}`.
 
 Every request acts for a principal, worked out once per request: through the
 tunnel, the person who holds the pairing's workspace device; on the direct
-path, the same for a phone's own token (`ld1.<pid>.<mac>`, an HMAC of the
+path, the same for the encrypted direct session (`GET /v1/tunnel/local`,
+the relay tunnel's Noise session run straight to the box, see
+[relay-tunnel.md](relay-tunnel.md) §9.1) and for a phone's own token on the
+older plain path (`ld1.<pid>.<mac>`, an HMAC of the
 pairing id under `serve.token`, handed out only by `GET /v1/tunnel/direct`
 and changed whenever `serve.token` rotates); the operator token is the box
 itself. The shared `serve.token` (a direct-only pairing link, or an app from
@@ -310,6 +313,9 @@ checkouts are named, and an absolute binding shows only its last component.
 | GET | `/v1/chats/{id}/repo` | `Binding` |
 | PUT | `/v1/chats/{id}/repo` `{repo}` | `Binding`. `repo` is a checkout name (or `owner/name` of a clone); `null` drops the chat's own binding, so it falls back to the workspace default. 404 for a checkout that isn't there. A change posts a system note in the chat |
 | POST | `/v1/chats/{id}/repo/pull` | `Binding + {updated, before, after}`. Fetches `origin` and fast-forwards the checked-out base branch. In a fork it also fetches `upstream` and fast-forwards the base branch (`fork.baseBranch`) from `upstream`, whether or not it's checked out. 409 if the checkout is dirty, detached or diverged |
+| GET | `/v1/chats/{id}/repo/sync-fork` | `{fork: {upstream, fork, branch}\|null, schedule: {everyHours, lastRun, lastResult}}`. Show **Sync my fork** next to Pull latest when `fork` isn't null. No network |
+| POST | `/v1/chats/{id}/repo/sync-fork` `{dryRun?}` | `{state, upstream, fork, branch, before, after, behind, dryRun, schedule}`. Fast-forwards the fork's default branch on the code host to upstream's (`state`: `upToDate`, `updated`, `wouldUpdate`, `forkAhead`). Never forced and never pushed to upstream: 409 when it diverged (the message says so), it isn't a fork, a branch is missing, or origin pushes to the parent; 502 when fetching failed. The owner's phone only |
+| PUT | `/v1/chats/{id}/repo/sync-fork/schedule` `{everyHours}` | `{schedule}`. The box runs Sync my fork for this checkout every `everyHours` (1 to 720; `0` off; 400 above). 409 if not a fork. The owner's phone only |
 | POST | `/v1/chats/{id}/pr` `{title, body?, draft?}` | `{url, existing, branch, pushedBranch, repo, base, draft}`. Not a fork: pushes `ligus/chat/<id>` to `origin` (never forced) and runs `gh pr create` against the default branch (`draft` defaults to false). A fork: pushes the chat branch to `origin` (the fork) as `ligus/<title-slug>-<chat-id-8>` (the name is recorded in `pr-branches.toml`, so later pushes update the same branch and PR), then `gh pr create --repo <upstream> --base <upstream default> --head <forkOwner>:<branch>`, a draft unless `draft: false`. Any push whose remote resolves to the upstream repository is refused (409). A fork checkout with no `upstream` remote yet answers 409 (fetch it from the picker first). The link is posted as a system note. 412 when `gh` isn't signed in on the host; 409 when the chat branch is missing, has nothing new, or the push is refused |
 
 - `Checkout = {name, displayName, defaultBranch?, branch?, head?, dirty, remote: {host, owner, name, fullName}|null, fork?: Fork, isWorkspaceDefault, boundChats}`.
@@ -419,8 +425,9 @@ contract is also in `docs-site/docs/operate/reference/serve-api.md`.
 
 **Invite codes travel only over a secure channel.** A code carries the
 workspace passphrase and its epoch keys (a DM's, its room key), so, like a
-code-host token, it goes only through the end-to-end encrypted tunnel or on a
-loopback bind. On a direct LAN or tailnet bind (plain HTTP) the box answers
+code-host token, it goes only through the end-to-end encrypted tunnel (through
+the relay, or the encrypted direct session on `/v1/tunnel/local`) or on a
+loopback bind. To a bearer token on a direct LAN or tailnet bind (plain HTTP) the box answers
 403 `{error}` with a message the app shows as is ("…open this over remote
 access…") to `POST /v1/invites`, `POST /v1/presence/prepare {action:
 "invite"}` (and a `commit` of an invite prepared elsewhere),
@@ -1121,14 +1128,28 @@ ligus remote disable | reset   # reset = new host keys: every phone re-pairs
 - Through the tunnel, requests carry no bearer token: the phone is
   authenticated by its Noise static key, and every request re-checks that the
   phone is still paired.
+- **The direct path is encrypted too (0.6).** On the LAN or tailnet a 0.6
+  phone paired with remote access opens a WebSocket to `GET /v1/tunnel/local`
+  on the box's listener and runs the same Noise session there, keyed by the
+  host key it pinned at pairing ([relay-tunnel.md](relay-tunnel.md) §9.1). No
+  token crosses the network and a sniffer sees only ciphertext. A 0.5 app
+  still uses its own token over plain HTTP; the box answers it with
+  `ligus-direct-deprecated: noise` and logs once per phone that it should be
+  updated. Both the box and the phone must be on 0.6 for the LAN path to be
+  encrypted.
 
 ## Security model
 
 - **Tailnet only.** The API listens on loopback, a private LAN address or the
   box's Tailscale IP. Unspecified and public binds are refused unless
-  overridden. Tailscale ACLs decide which devices can reach the port. The
-  transport is plain HTTP inside WireGuard: the tailnet supplies confidentiality
-  and peer authentication, and the bearer token supplies authorization.
+  overridden. Tailscale ACLs decide which devices can reach the port. A 0.6
+  phone paired with remote access runs the relay tunnel's Noise session over
+  this listener (`/v1/tunnel/local`), so its traffic is end-to-end encrypted
+  and authenticated on a plain LAN too. Otherwise (a 0.5 app, or a pairing
+  without remote access) the transport is plain HTTP: on a tailnet WireGuard
+  supplies confidentiality and peer authentication and the bearer token
+  supplies authorization; on a plain LAN it is readable by anyone on the
+  network.
 - **Bearer token.** 32 random bytes, hex-encoded, in
   `<LIGUS_DATA_DIR>/serve.token` (created with mode 0600 on first run). It's
   compared in constant time. The phone receives it once, through the pairing

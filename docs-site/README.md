@@ -26,6 +26,7 @@ docs-site/
   docs/version.json   the desktop app's update manifest
   tools/page-map.tsv  every page of the older sites and where it lives now
   tools/redirects.py  generates and checks the redirects
+  tools/help_links.py checks the "?" help links (web/src/lib/helpLinks.json)
 ```
 
 ## Which section a page belongs in
@@ -64,6 +65,36 @@ uv run --python 3.12 --with-requirements docs-site/requirements.txt --no-project
 ```
 
 The site builds into `site/` (ignored by git).
+
+## Help links: every "?" in the apps links here
+
+Every "?" explanation in the desktop app, `lt` and the phone app ends with
+**Learn more →**, a link to one page and section of this site. The links
+come from one map, [`web/src/lib/helpLinks.json`](../web/src/lib/helpLinks.json):
+a stable help id (`guards.hygiene`) to a site path and anchor
+(`ligus/features/guards/#hygiene`) under `base` (this site's `site_url`).
+
+- **Ids never change** once shipped (lt and the phone carry copies). To move
+  a link, change its target.
+- **Linked anchors are explicit and stable.** A heading a help link points at
+  carries its id (`## Hygiene {#hygiene}`, attr_list); a list item gets
+  `<span id="…"></span>`. **Renaming a heading keeps its old id**: keep the
+  `{#old-id}`, or add `<a id="old-id"></a>` before it when the heading takes a
+  new one. Prefer a short section of its own over linking to a page top.
+- **CI checks every link.** `python3 docs-site/tools/help_links.py check`
+  builds the site and fails on a missing page or anchor (the Docs workflow
+  runs it). With a built site: `check --site site`.
+- **lt and the phone get generated copies**, regenerated from this repo:
+
+  ```bash
+  python3 docs-site/tools/help_links.py rust  ../ligus-term/src/help_links.rs
+  python3 docs-site/tools/help_links.py swift <ligus-ios app sources>/HelpLink.swift
+  ```
+
+  Add `--check` to compare without writing. Regenerate both after changing
+  the map, in a PR to each repo.
+- The desktop's typecheck rejects an id that isn't in the map, and a web test
+  warns about ids nothing uses.
 
 ## Moving or renaming a page
 

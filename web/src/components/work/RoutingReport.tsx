@@ -45,7 +45,7 @@ export function RoutingReportView({ report: r, onClearStop }: { report: RoutingR
         <Muted>Messages that name nobody are answered by the agent with the best record for that kind of work.</Muted>
         <InfoTip
           label="automatic assignment"
-          text="Experimental. Each reply it picks says so in the chat. An @mention always wins. Like scout bees, a small share of picks goes to an agent other than the best known one, so a weaker agent can show it improved."
+          help="flow.routing" text="Experimental. Each reply it picks says so in the chat. An @mention always wins. Like scout bees, a small share of picks goes to an agent other than the best known one, so a weaker agent can show it improved."
         />
       </div>
       <div className="grid grid-cols-2 gap-2">
@@ -56,7 +56,7 @@ export function RoutingReportView({ report: r, onClearStop }: { report: RoutingR
       {r.stops.length > 0 && (
         <Section
           title="Paused after errors"
-          info="After a rate limit, an exhausted plan window, a provider outage or an unreachable server, an agent isn't picked for a while. Resume one from its ⋯."
+          help="flow.cooldown" info="After a rate limit, an exhausted plan window, a provider outage or an unreachable server, an agent isn't picked for a while. Resume one from its ⋯."
         >
           <ul className="ligus-rowlist text-xs">
             {r.stops.map((st) => (
@@ -68,7 +68,7 @@ export function RoutingReportView({ report: r, onClearStop }: { report: RoutingR
 
       <Section
         title="Trying other agents"
-        info={`On average ${pct(r.exploration.meanEpsilon)} of picks tried another agent; more when the best known agent is weak, new or slipping.`}
+        help="flow.exploration" info={`On average ${pct(r.exploration.meanEpsilon)} of picks tried another agent; more when the best known agent is weak, new or slipping.`}
       >
         <Muted>
           {pct(r.exploration.share)} of picks went to an agent other than the best known one.
@@ -111,7 +111,7 @@ export function RoutingReportView({ report: r, onClearStop }: { report: RoutingR
 
       <Section
         title="Records"
-        info="From measured results only: approvals, revisions, stage results, failed turns and test runs. Never an agent's own claims."
+        help="flow.scores" info="From measured results only: approvals, revisions, stage results, failed turns and test runs. Never an agent's own claims."
       >
         {r.scores.length === 0 ? (
           <EmptyHint text="No decided proposals yet." />

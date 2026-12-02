@@ -19,7 +19,7 @@ the app data dir; the theme is stored locally per device.
 ![Settings, Profile: linked accounts and My devices, with Add a computer (demo data)](../images/desktop-settings-profile-light.png#only-light){ width="800" loading=lazy }
 ![Settings, Profile: linked accounts and My devices, with Add a computer (demo data)](../images/desktop-settings-profile-dark.png#only-dark){ width="800" loading=lazy }
 
-## Profile
+## Profile {#profile}
 
 - **Profile** — your **display name**, an optional **picture** and your
   **git email** (the commit author for work an agent does on your behalf;
@@ -55,7 +55,7 @@ the app data dir; the theme is stored locally per device.
   phone → Add to my devices**); compare the fingerprint and confirm with your
   passkey. **Can't scan?** takes the phone's code as text instead. See
   [Add your phone](phone-app.md#add-this-phone).
-- **Privacy → Share typing status** (on by default) — show people in a chat
+- <span id="privacy"></span>**Privacy → Share typing status** (on by default) — show people in a chat
   when you're typing. Only that you're typing is shared, sealed under the
   workspace key; never what you type. Off, this device only ever says "not
   typing". The phone app has the same switch. See
@@ -65,7 +65,7 @@ the app data dir; the theme is stored locally per device.
   and your account. Off, it answers only you. Not synced. See
   [Who can use your agents](agent-access.md#ligus-the-built-in-assistant).
 
-## Appearance
+## Appearance {#appearance}
 
 - **Mode** — `Auto` (follows your OS light/dark setting, any platform),
   `Light`, or `Dark`.
@@ -87,7 +87,7 @@ the app data dir; the theme is stored locally per device.
   space between turns). Stored on this device. It is separate from zoom
   (⌘+ and ⌘−), which scales everything.
 
-## Folder & Git
+## Folder & Git {#folder-git}
 
 Each workspace links to a **folder on this device** — its code directory,
 which drives the Code view, the Diff canvas, and git integration. Set it
@@ -111,7 +111,7 @@ review, and drive remote agents while it's unlinked). See
 [Workspaces](../concepts/workspaces.md#code-directories-per-chat-worktrees)
 and [Git integration](git.md).
 
-## Team sync
+## Team sync {#team-sync}
 
 Everything needed to share a workspace, editable at runtime (applied
 within a few seconds, no restart). Teams are normally created/joined
@@ -151,7 +151,16 @@ Under **Advanced — set room & key by hand**:
 See [Self-hosting a relay](../../operate/networking/self-host.md) and the
 [team deployment guide](../../operate/ops/deployment.md).
 
-### Relay access tokens
+### Organization sign-in {#org-sign-in}
+
+If your organization runs langstroth-auth, sign in with your company account
+instead of pasting a relay token: paste the sign-in address your admin gave
+you, then enter the code it shows on the sign-in page. This only lets you
+reach the relay. To join a workspace, an Admin still adds you as a member.
+**Sign out** is in the row's menu. See
+[Signing in to an organization's relay](../reference/cli.md#signing-in-to-an-organizations-relay).
+
+### Relay access tokens {#relay-access-tokens}
 
 Ligus doesn't manage relay users or tokens. If your relay requires an
 access token, the relay operator issues one (see
@@ -179,7 +188,7 @@ interval or **Daily at** a time), and an optional runtime to pin it to
 (defaults to the chat's primary runtime). See
 [Scheduled agents](scheduling.md) for the full walkthrough.
 
-## Models & runtimes
+## Models & runtimes {#models-runtimes}
 
 LLM access is organized as a hierarchy:
 
@@ -213,22 +222,36 @@ LLM access is organized as a hierarchy:
   answers, model, where it runs). The workspace's agents are in each chat's
   **Tools** pane. Saved agent templates from older versions are no longer
   shown.
-- **List this computer's tools** (on by default): your own computers say
-  which coding tools, gateways and model servers they have, so the people
-  you work with can place agents there (names and kinds only, never an
-  address or key). Off, or `list_tools = false` in the data dir's
-  `host.toml`. Workers and boxes always list theirs.
-- **Run other people's agents on this computer** (off by default): an
-  agent someone else placed on your computer runs here only with this on
-  (`run_others_agents` in `host.toml`). Workers and boxes run any agent
-  placed on them.
-- **Prompt templates**: reusable prompts for the composer's `/` menu.
+- **List this computer's tools** and **Run other people's agents on this
+  computer**: see [below](#list-tools).
+- **Prompt templates**: see [below](#prompt-templates).
 
 The default runtime is the **`claude` CLI** — no API key needed, it uses
 your Claude subscription. See
 [Runtimes and models](../getting-started/configuring-a-runtime.md).
 
-### Detect my setup
+### List this computer's tools {#list-tools}
+
+On by default. Your own computers say which coding tools, gateways and
+model servers they have, and whether each is signed in, so the people you
+work with can place agents there. Only names and kinds are listed, never an
+address, account or key. Off, this computer lists none (or set
+`list_tools = false` in the data dir's `host.toml`). Workers and boxes
+always list theirs.
+
+### Run other people's agents on this computer {#run-others-agents}
+
+Off by default. An agent someone else placed on your computer runs here only
+with this on, on this computer's tools and sign-ins; while it's off, their
+chat says the agent can't run here. It is `run_others_agents` in
+`host.toml`. Workers and boxes run any agent placed on them.
+
+### Prompt templates {#prompt-templates}
+
+Reusable prompts you drop into the composer from its `/` menu. They're
+stored on this device and aren't shared with the workspace.
+
+### Detect my setup {#detect-my-setup}
 
 **Detect** (then **Re-scan**) sweeps the machine for providers that
 would answer right now — a running Ollama, CLI agents already on your
@@ -236,7 +259,7 @@ would answer right now — a running Ollama, CLI agents already on your
 environment — and offers to add each with one click, so a fresh install
 is usable without hand-typing config.
 
-### Subscription CLIs
+### Subscription CLIs {#subscription-clis}
 
 The **Subscription CLIs** panel (under **LLM providers**) looks for the
 Google Antigravity CLI (`agy`) and the GitHub Copilot CLI (`copilot`), so
@@ -259,7 +282,7 @@ that Gemini CLI no longer serves Google AI Pro / Ultra sign-ins. See
   *before* you save, and **Add model** then registers a ready-to-use
   runtime for that model.
 
-### Portable config
+### Portable config {#portable-config}
 
 **Export** dumps this machine's runtimes + MCP setup as a `ligus.toml`
 you can copy to another device or share with a teammate; **Import**
@@ -269,7 +292,7 @@ tokens are included: a runtime records only the env var its key is read
 from. Agents aren't part of it; add them with **Add an agent**. An older
 export's agents are skipped on import.
 
-### Context commands
+### Context commands {#context-commands}
 
 The instructions behind `/summarize` and `/compact` are editable here —
 blank uses the built-in default (shown as the placeholder). The
@@ -285,7 +308,7 @@ launches the command or opens the connection, and only enabled servers
 expose their tools to agents. Two transports: `stdio` (Ligus spawns the
 binary) and `http`. See [MCP servers](../addons/mcp.md).
 
-## Permissions
+## Permissions {#permissions}
 
 How agents are allowed to touch files — and this differs **per agent
 type** (Claude Code is not the only agent that edits files):
@@ -307,6 +330,16 @@ type** (Claude Code is not the only agent that edits files):
 - **API/MCP-backed agents** can only call the MCP tools you've
   **enabled** on the Tools & MCP tab — an installed-but-disabled server
   is inert, so nothing runs until you turn it on.
+
+### macOS file access {#macos-file-access}
+
+On a Mac, agents run local CLIs (Claude Code, Codex and others) that read
+your workspace files. macOS counts that access as Ligus's, and may put up a
+folder-permission prompt that a turn waits on without saying so. Grant Ligus
+**Full Disk Access** (**Open Full Disk Access settings**) so turns don't
+stall. A copy running from a temporary location (App Translocation) or
+still carrying the download quarantine flag can't keep the grant: move
+Ligus to `/Applications`, or install it with Homebrew.
 
 <a id="flow"></a>
 
@@ -341,7 +374,7 @@ a setting any more.
   **Skip this version**.
 - **Export data** — download a copy of this device's local data.
 
-## Diagnostics
+## Diagnostics {#diagnostics}
 
 Open the **log file** (structured logs plus panics) — useful when
 something misbehaves silently. Set `LIGUS_LOG=debug` in the environment
@@ -355,7 +388,7 @@ way to start over — uninstalling leaves data behind. See
 [Reset local data](../getting-started/first-launch.md#reset-local-data)
 for the per-OS data directories.
 
-## Remote agents (People pane)
+## Remote agents (People pane) {#remote-agents-people-pane}
 
 Not a Settings tab, but the counterpart to the **Relay issuer key**
 above: the right rail's **People** pane has **Add a remote agent…** in its

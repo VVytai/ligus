@@ -52,7 +52,7 @@ export function ReviewSection() {
     <Section title="Archiving">
       <InfoField
         label="Auto-archive settled proposals"
-        info="Applied, rejected and replaced proposals move to Archived proposals after this long, for everyone in the workspace. Nothing waiting on a decision is archived. An Admin changes it."
+        help="review.archive" info="Applied, rejected and replaced proposals move to Archived proposals after this long, for everyone in the workspace. Nothing waiting on a decision is archived. An Admin changes it."
       >
         <SelectField
           value={String(days)}
@@ -82,12 +82,13 @@ export function ReviewBackupSection() {
   if (!s) return null;
   return (
     <>
-      <Section title="When reviews back up" info={`${BACKLOG_HELP} These are this device's choices.`}>
-        <Row label="Queue limit" hint="More changes waiting for review than this, and Review shows a line at the top.">
+      <Section title="When reviews back up" help="flow.review-queue" info={`${BACKLOG_HELP} These are this device's choices.`}>
+        <Row label="Queue limit" help="flow.queue-limit" hint="More changes waiting for review than this, and Review shows a line at the top.">
           <NumberInput value={s.queueLimit} min={1} max={100} onChange={(v) => set({ queueLimit: v })} label="Queue limit" />
         </Row>
         <Row
           label="Ask agents to finish open work first when the queue is full"
+          help="flow.stop-upstream"
           hint="While the queue is full, agents are asked to finish or improve their open proposals before opening new ones. Nothing is posted in the chat."
         >
           <Switch
@@ -98,7 +99,7 @@ export function ReviewBackupSection() {
         </Row>
         <FormDisclosure label="More options" open={more} onToggle={() => setMore((v) => !v)}>
           <div className="flex flex-col gap-3">
-            <InfoField label="Long wait (minutes)" info="A change waiting longer than this counts as waiting too long.">
+            <InfoField label="Long wait (minutes)" help="flow.long-wait" info="A change waiting longer than this counts as waiting too long.">
               <NumberInput value={s.longWaitMinutes} min={5} max={10080} onChange={(v) => set({ longWaitMinutes: v })} label="Long wait minutes" />
             </InfoField>
           </div>
@@ -107,6 +108,7 @@ export function ReviewBackupSection() {
       <Section title="Working notes">
         <Row
           label="Show working notes to agents"
+          help="notes.for-agents"
           hint="Agents see the active Working on, Don't touch and Please review notes before they start, and can leave their own. This device's choice."
         >
           <Switch on={s.marksInContext} onChange={(v) => set({ marksInContext: v })} label="Show working notes to agents" />

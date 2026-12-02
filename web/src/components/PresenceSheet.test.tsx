@@ -86,7 +86,7 @@ describe("PresenceSheet", () => {
         payload: { kind: "memberRemoved", summary: "Remove member bea", digestShort: "1a2b", op: "get", via: "dismissed" },
       });
     });
-    expect(screen.getByTestId("presence-native").textContent).toContain("closed the system passkey dialog");
+    expect(screen.getByTestId("presence-native").textContent).toContain("system passkey dialog closed or couldn't open");
     expect(screen.getByText("Use the browser instead")).toBeTruthy();
     expect(screen.getByText("Use recovery key")).toBeTruthy();
     expect(screen.getByText("Cancel")).toBeTruthy();

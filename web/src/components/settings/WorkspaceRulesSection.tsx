@@ -78,7 +78,7 @@ function WorkspaceRulesStatus() {
     return (
       <Section
         title="Upgrade workspace rules"
-        info="Rules decide what every device accepts here. Rules 4 gives each agent its own model choice and keeps model server addresses on the hosts that run them. New workspaces start on it."
+        help="rules.workspace-rules" info="Rules decide what every device accepts here. Rules 4 gives each agent its own model choice and keeps model server addresses on the hosts that run them. New workspaces start on it."
       >
         <p className="text-xs text-ink-soft" data-testid="rules4-intro">
           Upgrading takes your passkey once and can't be undone.
@@ -130,7 +130,7 @@ function WorkspaceRulesStatus() {
       {st.pins.length > 0 && (
         <Section
           title="Pin agents to what they run"
-          info="These agents still name a runtime. Pinning one makes it carry its own model choice, so changing its model later needs no passkey. Each pin asks for your passkey once."
+          help="rules.pin" info="These agents still name a runtime. Pinning one makes it carry its own model choice, so changing its model later needs no passkey. Each pin asks for your passkey once."
         >
           <ul className="ligus-rowlist text-sm" data-testid="rules4-pins">
             {st.pins.map((p) => (

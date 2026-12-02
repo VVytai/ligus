@@ -3,7 +3,7 @@
 Ligus's agent model is intentionally thin. The app isn't an agent
 itself — it hosts agents you bring.
 
-## WorkspaceAgent — the user-facing concept
+## WorkspaceAgent — the user-facing concept {#workspaceagent-the-user-facing-concept}
 
 A `WorkspaceAgent` is one signed record on the workspace:
 

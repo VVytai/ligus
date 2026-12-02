@@ -63,13 +63,14 @@ import {
   type WorkspaceHostDto,
   type WorkspaceAgentDto,
   deleteMemberAttachments,
-  openExternal,
   workspaceRules4Status,
   runtimeEndpointMove,
   type EndpointRuntimeDto,
 } from "@/lib/ipc";
 import { AddAgentSheet, type AgentChange } from "@/components/setup/AddAgentSheet";
-import { docsUrl, PANE_DOCS } from "@/lib/docs";
+import { PANE_DOCS } from "@/lib/docs";
+import { helpUrl, openDocs, type HelpId } from "@/lib/helpLinks";
+import { helpTip } from "@/components/Tooltip";
 import { confirmDialog } from "@/components/Dialog";
 import { groupProposals, implementRefusal, isSettled, isVotable, myVote } from "@/lib/proposals";
 import { parseUnifiedDiff } from "@/lib/diff";
@@ -268,8 +269,8 @@ export function RailFrame({
   /// What the pane is for, in a sentence. Not shown on screen: it's the "?"
   /// link's tooltip and accessible name, so the pane opens on its content.
   about: string;
-  /// The docs page the "?" link opens (a path under the docs site).
-  docs: string;
+  /// The help link behind the title's "?" (lib/helpLinks.json).
+  docs: HelpId;
   children: ReactNode;
   /// Optional header controls, on the title row left of the close button.
   actions?: ReactNode;
@@ -336,21 +337,23 @@ export function RailFrame({
 }
 
 /// The one help affordance in every rail pane: a small "?" beside the title.
-/// Hover (or focus) shows what the pane is for; clicking opens its docs page.
-export function PaneHelpLink({ title, about, docs }: { title: string; about: string; docs: string }) {
-  const url = docsUrl(docs);
+/// Hover (or focus) shows what the pane is for, ending with "Learn more →";
+/// clicking opens its docs section.
+export function PaneHelpLink({ title, about, docs }: { title: string; about: string; docs: HelpId }) {
+  const url = helpUrl(docs);
   return (
     <a
       href={url}
       target="_blank"
       rel="noreferrer"
-      data-tip={`${about} Opens the docs.`}
+      {...helpTip(about, url)}
       aria-label={`About ${title}: ${about} Opens the docs.`}
       data-testid="pane-help"
+      data-help={docs}
       onClick={(e) => {
         // The desktop webview can't open a new window: hand it to the OS browser.
         e.preventDefault();
-        void openExternal(url).catch(() => window.open(url, "_blank", "noopener"));
+        openDocs(url);
       }}
       className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border text-[11px] font-semibold leading-none text-ink-soft transition-colors hover:text-ink"
       style={{ borderColor: "var(--ligus-line)" }}
@@ -443,7 +446,7 @@ export function ToolsPane({
       primary={{ label: "Add an agent", onClick: () => openSetup("agent") }}
       more={[{ label: "Install an MCP server…", onSelect: () => setShowInstallMcp(true) }]}
     >
-      <Section title="Runtime" info="The runtime that answers untagged messages in this chat. Pick one here; it applies to this chat only. Manage runtimes in Settings → Models.">
+      <Section title="Runtime" help="chat.runtime" info="The runtime that answers untagged messages in this chat. Pick one here; it applies to this chat only. Manage runtimes in Settings → Models.">
         {runtimeList.length === 0 ? (
           <EmptyHint text="No runtime set for this chat yet: @ligus answers with this device's default" />
         ) : (
@@ -453,7 +456,7 @@ export function ToolsPane({
 
       <Section
         title="Agents"
-        info="Agents you can @mention. The roster belongs to the workspace: changes here apply in every chat. Each agent runs on a host: this device, or a worker (a headless box you enroll under People)."
+        help="chat.agents" info="Agents you can @mention. The roster belongs to the workspace: changes here apply in every chat. Each agent runs on a host: this device, or a worker (a headless box you enroll under People)."
         tag={<MetaTag>workspace</MetaTag>}
       >
         <RowList label="Agents">
@@ -501,7 +504,7 @@ export function ToolsPane({
 
       <Section
         title="MCP servers"
-        info="Servers stay inert until enabled. Only enabled servers give agents external tools. The list belongs to the workspace."
+        help="tools.mcp" info="Servers stay inert until enabled. Only enabled servers give agents external tools. The list belongs to the workspace."
         tag={<MetaTag>workspace</MetaTag>}
       >
         {mcpList.length === 0 ? (
@@ -712,7 +715,7 @@ export function EndpointNotice({
   return (
     <div className="flex items-center gap-1.5 px-1 pb-1 text-[11.5px]" style={{ color: "var(--ligus-ink-soft)" }} data-testid={`endpoint-notice-${agentName}`}>
       <span className="min-w-0 truncate">Its model server's address is visible to every member.</span>
-      <InfoTip label="Model server address" text={why} />
+      <InfoTip help="rules.model-server-addresses" label="Model server address" text={why} />
       {endpoint.movableHere && (
         <LinkButton disabled={move.isPending} onClick={() => move.mutate()}>
           Move it to this computer
@@ -2256,7 +2259,7 @@ function PeoplePane({ sessionId }: { sessionId: string }) {
       {relayOnly.length > 0 && (
         <Section
           title="Relay only"
-          info="Accounts the relay accepts writes from that match no member here (for example a box that never joined)."
+          help="people.relay-only" info="Accounts the relay accepts writes from that match no member here (for example a box that never joined)."
         >
           <RowList label="Relay only">
             {relayOnly.map((m) => {
@@ -2321,7 +2324,7 @@ function PeoplePane({ sessionId }: { sessionId: string }) {
             <Hint className="px-0">Single-use. Send it over a channel you trust.</Hint>
             <InfoTip
               label="invite links"
-              text="The link carries your safety code so they can check it came from you. To invite someone you already share another workspace with, use People."
+              help="invites.check-sender" text="The link carries your safety code so they can check it came from you. To invite someone you already share another workspace with, use People."
             />
           </div>
           <Button variant="primary" disabled={!activeRoom || inviteMutation.isPending} onClick={() => inviteMutation.mutate()}>
@@ -2344,7 +2347,7 @@ function PeoplePane({ sessionId }: { sessionId: string }) {
                   <Hint className="px-0">Joins at a set role; revocable.</Hint>
                   <InfoTip
                     label="relay invite codes"
-                    text="Share a code so someone can join at a set role. Codes are revocable, can expire, and can cap how many times they're used. 0 days = never expires; 0 uses = unlimited. The code shows once, on creation."
+                    help="invites.relay-codes" text="Share a code so someone can join at a set role. Codes are revocable, can expire, and can cap how many times they're used. 0 days = never expires; 0 uses = unlimited. The code shows once, on creation."
                   />
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -2435,7 +2438,7 @@ function PeoplePane({ sessionId }: { sessionId: string }) {
             <Hint className="px-0">A one-paste command for a headless box.</Hint>
             <InfoTip
               label="remote agents"
-              text="Generate makes the one-paste command a developer runs on its box (installs the CLI, connects to this workspace, starts the worker). Your relay issuer key mints the agent's identity token locally; only the token travels to the box."
+              help="people.remote-agents" text="Generate makes the one-paste command a developer runs on its box (installs the CLI, connects to this workspace, starts the worker). Your relay issuer key mints the agent's identity token locally; only the token travels to the box."
             />
           </div>
           {!issuerKey.data ? (

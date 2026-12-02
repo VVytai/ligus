@@ -56,6 +56,7 @@ export function UnassignedWorkView({
   return (
     <Section
       title="Unassigned work"
+      help="flow.task-board"
       info="Failing tests and Please review notes that nobody was asked to handle. Use ⋯ to hand one to an agent: it's posted in the chat, addressed to that agent."
     >
       <ul className="ligus-rowlist text-xs" aria-label="Unassigned work">

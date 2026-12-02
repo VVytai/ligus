@@ -1,6 +1,8 @@
 // Links into the public docs site, so panes can point at their help page
 // instead of carrying paragraphs of explanation on screen.
 
+import type { HelpId } from "./helpLinks";
+
 export const DOCS_BASE = "https://docs.langstroth.ai/";
 
 /// Absolute docs URL for a site path such as "ligus/features/workflows/".
@@ -8,15 +10,15 @@ export function docsUrl(path: string): string {
   return DOCS_BASE + path.replace(/^\/+/, "");
 }
 
-/// The help page behind each rail pane's "?" link.
+/// The help link behind each rail pane's "?" (lib/helpLinks.json).
 export const PANE_DOCS = {
-  tools: "ligus/features/right-rail/",
-  review: "ligus/features/right-rail/",
-  people: "ligus/features/right-rail/",
-  vaults: "ligus/concepts/vaults/",
-  skills: "ligus/addons/skills/",
-  workflows: "ligus/features/workflows/",
-  memory: "ligus/features/memory/",
-  context: "ligus/features/right-rail/",
-  activity: "ligus/features/right-rail/",
-} as const;
+  tools: "pane.tools",
+  review: "pane.review",
+  people: "pane.people",
+  vaults: "pane.vaults",
+  skills: "pane.skills",
+  workflows: "pane.workflows",
+  memory: "pane.memory",
+  context: "pane.context",
+  activity: "pane.activity",
+} as const satisfies Record<string, HelpId>;

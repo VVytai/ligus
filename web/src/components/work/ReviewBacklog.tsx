@@ -66,7 +66,7 @@ export function ReviewBacklogView({ report, onAsk }: { report: QueueReport; onAs
           )}
         </>
       )}
-      <InfoTip label="when reviews back up" text={BACKLOG_HELP} />
+      <InfoTip label="when reviews back up" help="flow.review-queue" text={BACKLOG_HELP} />
     </div>
   );
 }

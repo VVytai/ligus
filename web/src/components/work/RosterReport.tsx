@@ -37,7 +37,7 @@ export function RosterView({
       </div>
       <Section
         title="Agents"
-        info="A new agent gets low-risk work (reviews, docs, tests) until it has 5 decided proposals with at least 60% approved. While the review queue is long, the strongest agent reviews first. Like bees that start inside the hive and forage later."
+        help="flow.careers" info="A new agent gets low-risk work (reviews, docs, tests) until it has 5 decided proposals with at least 60% approved. While the review queue is long, the strongest agent reviews first. Like bees that start inside the hive and forage later."
       >
         {report.agents.length === 0 ? (
           <EmptyHint text="No named agents yet." />

@@ -136,6 +136,7 @@ export function WorkspaceNotesView({
       {marks.length > 0 && (
         <Section
           title="Workspace notes"
+          help="flow.marks"
           info="Notes people and agents leave on files: Working on, Don't touch and Please review. Agents read them before they start, so they don't step on each other. Working on lasts 4 h and Don't touch 1 h unless cleared. Nothing is enforced."
         >
           <ul className="ligus-rowlist text-xs" aria-label="Workspace notes">

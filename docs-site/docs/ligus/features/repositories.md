@@ -62,7 +62,7 @@ If you reach a forge through an SSH alias (`Host github-work` in
 `~/.ssh/config`), tell this device what the alias means:
 `ligus repos alias github-work github.com`. The alias map stays on the device.
 
-### Aliases the workspace shares
+### Aliases the workspace shares {#aliases-the-workspace-shares}
 
 Some names belong to the whole workspace rather than one device: the old
 owner of a repository that moved (`github.com/old-org/wefit` for WeFit), a
@@ -119,7 +119,7 @@ A fork is not a separate repository. A checkout covers WeFit when its
 workspace repository as `upstream`). Coverage then says "via a fork", never
 which fork. Pushes still go to your fork.
 
-## Checkouts on this device
+## Checkouts on this device {#checkouts-on-this-device}
 
 **Settings → Repositories** lists each repository with:
 

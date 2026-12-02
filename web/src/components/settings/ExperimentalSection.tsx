@@ -20,6 +20,7 @@ export function ExperimentalSection() {
       <Section title="Assignment">
         <Row
           label="Automatic assignment"
+          help="experimental.assignment"
           hint="When a message names nobody, the chat's agent with the best record for that kind of work answers instead of the primary, and each such reply says it was picked automatically. An @mention always wins. Off: the primary answers and nothing is recorded. This device's choice."
         >
           <Switch on={on} onChange={(v) => set({ routeMode: v ? "live" : "off" })} label="Automatic assignment" />
@@ -27,6 +28,7 @@ export function ExperimentalSection() {
         {on && (
           <Row
             label="Agents pick up unassigned work on their own"
+            help="flow.task-board"
             hint="Failing tests and Please review notes go to a free agent without asking, one at a time, only for agents that run on this device. Off: Review lists them and you hand them over."
           >
             <Switch on={s.boardAutoPickup} onChange={(v) => set({ boardAutoPickup: v })} label="Agents pick up unassigned work" />
@@ -35,17 +37,19 @@ export function ExperimentalSection() {
         {on && (
           <FormDisclosure label="Tuning" open={tuning} onToggle={() => setTuning((v) => !v)}>
             <div className="flex flex-col gap-3">
-              <InfoField label="Forget old results after (days)" info="How fast old results stop counting in an agent's record (half-life).">
+              <InfoField label="Forget old results after (days)" help="flow.half-life" info="How fast old results stop counting in an agent's record (half-life).">
                 <NumberInput value={s.halfLifeDays} min={1} max={180} onChange={(v) => set({ halfLifeDays: v })} label="Outcome half-life" />
               </InfoField>
               <InfoField
                 label="Pause after errors (minutes)"
+                help="flow.cooldown"
                 info="A rate limit, an exhausted plan window, a provider outage or an unreachable server pauses an agent at once; other errors after a repeat. 0 = never."
               >
                 <NumberInput value={s.cooldownMinutes} min={0} max={1440} onChange={(v) => set({ cooldownMinutes: v })} label="Pause minutes" />
               </InfoField>
               <InfoField
                 label="Try other agents (%)"
+                help="flow.exploration"
                 info="Between these bounds, some picks go to an agent other than the best known one so a weaker agent can show it improved. Higher when the best known agent is weak or slipping."
               >
                 <div className="flex items-center gap-2">
