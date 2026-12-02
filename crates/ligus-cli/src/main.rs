@@ -3088,6 +3088,7 @@ fn run() -> Result<()> {
             cmd_set_agent_host(&cfg, positional[0], positional[1], has("--dry-run"))
         }
         "worker" => {
+            hardening::refuse_agent_host_on_windows("ligus worker");
             devices_cmd::refuse_if_linked(&cfg, "run as a box")?;
             hardening::require_sandbox_or_exit("this worker");
             let health = flag_val("--health-listen").or_else(|| env_opt("LIGUS_WORKER_HEALTH_LISTEN"));
@@ -3238,6 +3239,7 @@ fn run() -> Result<()> {
             rt()?.block_on(leave_cmd::cmd_serve_leave(&cfg, has("--yes"), has("--json")))
         }
         "serve" => {
+            hardening::refuse_agent_host_on_windows("ligus serve");
             devices_cmd::refuse_if_linked(&cfg, "run as a box")?;
             hardening::require_sandbox_or_exit("this serve host");
             let opts = serve::ServeOptions::from_flags(
