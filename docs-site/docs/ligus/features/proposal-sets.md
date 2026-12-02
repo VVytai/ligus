@@ -128,8 +128,8 @@ Choosing happens in two steps, so a stale or broken change can't land:
    as Implement applies a proposal, and the set is marked decided.
 
 The dial sets the approvals every alternative needs, but it only ever raises
-an alternative's own bar (a [core path zone](flow.md#path-zones) keeps its
-stricter one). In a locked-down chat, or in Guarded mode for a change to a
+an alternative's own bar (a [stricter review rule by path](workspace-rules.md#review-rules-by-path)
+keeps its stricter one). In a locked-down chat, or in Guarded mode for a change to a
 protected path, the pre-flight and the apply also wait for a human member's
 own approval ([workspace guards](guards.md)); that wait never counts as a
 failed pre-flight.

@@ -198,10 +198,8 @@ impl ServeOptions {
             ntfy,
             public_url: public_url.or_else(|| env_opt("LIGUS_SERVE_PUBLIC_URL")),
             label_given: label.is_some() || env_opt("LIGUS_SERVE_LABEL").is_some(),
-            label: label
-                .or_else(|| env_opt("LIGUS_SERVE_LABEL"))
-                .or_else(ligus_runtime::machine_hostname)
-                .unwrap_or_else(|| "home host".into()),
+            // Never the host name by default ("zaz-sff"): what the machine is.
+            label: label.unwrap_or_else(crate::default_box_label),
             name: name.or_else(|| env_opt("LIGUS_SERVE_NAME")),
             pair,
             prometheus_url: env_opt("LIGUS_PROMETHEUS_URL").unwrap_or_else(|| "http://127.0.0.1:9090".into()),

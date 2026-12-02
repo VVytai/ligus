@@ -459,18 +459,23 @@ async fn cmd_join(cfg: &Config, code: &str) -> Result<()> {
 }
 
 /// The name a new box identity starts with: its label (`--label` /
-/// `LIGUS_SERVE_LABEL`), else the machine's host name.
-pub(crate) fn box_name(label: Option<String>, hostname: Option<String>) -> String {
+/// `LIGUS_SERVE_LABEL`), else what the machine is ("Linux box", "Mac"),
+/// never its host name: host names are often a person's ("michaels-mbp").
+pub(crate) fn box_name(label: Option<String>) -> String {
     label
         .map(|l| l.trim().to_string())
         .filter(|l| !l.is_empty())
-        .or(hostname)
-        .unwrap_or_else(|| "Ligus box".into())
+        .unwrap_or_else(|| ligus_runtime::device_names::generic_computer_name().into())
+}
+
+/// A box's default label: `LIGUS_SERVE_LABEL`, else what the machine is.
+pub(crate) fn default_box_label() -> String {
+    box_name(env_opt("LIGUS_SERVE_LABEL"))
 }
 
 /// This data dir's identity, created on first use with [`box_name`].
 pub(crate) fn bootstrap_identity(identity: &IdentityStore<impl ligus_runtime::KeyVault>) -> Result<ligus_runtime::StoredIdentity> {
-    let name = box_name(env_opt("LIGUS_SERVE_LABEL"), ligus_runtime::machine_hostname());
+    let name = default_box_label();
     Ok(identity.bootstrap(&name, &name, &name)?)
 }
 
@@ -481,7 +486,8 @@ pub(crate) fn bootstrap_identity(identity: &IdentityStore<impl ligus_runtime::Ke
 pub(crate) fn adopt_box_name(identity: &IdentityStore<impl ligus_runtime::KeyVault>, name: &str, auto: Option<&str>) -> Result<Option<String>> {
     let name = name.trim();
     let current = bootstrap_identity(identity)?;
-    let unchosen = auto.is_some_and(|a| current.account.display_name == a);
+    // Created under the host name (before 0.6) or a generic name: nobody chose it.
+    let unchosen = auto.is_some_and(|a| current.account.display_name == a) || ligus_runtime::device_names::is_generic(&current.account.display_name);
     if !unchosen || name.is_empty() || name == current.account.display_name {
         return Ok(None);
     }
@@ -3107,10 +3113,7 @@ fn run() -> Result<()> {
                 (Some("request"), Some(to)) => {
                     let interactive = std::io::IsTerminal::is_terminal(&std::io::stdin());
                     let mut ask = devices_cmd::confirm_on_tty;
-                    let label = flag_val("--label")
-                        .or_else(|| env_opt("LIGUS_SERVE_LABEL"))
-                        .or_else(ligus_runtime::machine_hostname)
-                        .unwrap_or_else(|| "box".into());
+                    let label = flag_val("--label").unwrap_or_else(default_box_label);
                     let wait = flag_val("--wait").map(|w| cli_flags::parse_duration(&w)).transpose()?.unwrap_or(approvals_cmd::DEFAULT_WAIT);
                     let o = approvals_cmd::ToOptions::new(to, label, wait, has("--insecure-relay"), has("--json"));
                     rt()?.block_on(approvals_cmd::cmd_admit_request_to(&cfg, o, interactive.then_some(&mut ask as approvals_cmd::Ask<'_>)))
@@ -3215,13 +3218,23 @@ fn run() -> Result<()> {
                         interactive.then_some(&mut ask as devices_cmd::Confirm<'_>),
                     ))
                 }
+                Some("revoke") => {
+                    let wait = flag_val("--timeout").map(|t| cli_flags::parse_duration(&t)).transpose()?.unwrap_or(handoff::DEFAULT_TIMEOUT);
+                    rt()?.block_on(devices_cmd::cmd_revoke(
+                        &cfg,
+                        positional.get(1).map(|s| s.as_str()),
+                        flag_val("--recovery-words-file"),
+                        json,
+                        (!has("--no-wait")).then_some(wait),
+                    ))
+                }
                 Some("rename") => rt()?.block_on(devices_cmd::cmd_rename(
                     &cfg,
                     positional.get(1).map(|s| s.as_str()),
                     positional.get(2).map(|s| s.as_str()),
                     json,
                 )),
-                Some(other) => bail!("unknown `ligus devices {other}`: use list|link|request|approve|redeem|rename"),
+                Some(other) => bail!("unknown `ligus devices {other}`: use list|link|request|approve|redeem|rename|revoke"),
             }
         }
         "recovery-key" => admit::cmd_recovery_key(&cfg, &positional, flag_val("--out")),
@@ -3765,12 +3778,16 @@ mod cli_tests {
         assert!(workspace_runtime_resolved(Uuid::nil(), &wr).gateway.is_none());
     }
 
-    /// A box enrolled with `ligus enroll` is named after its label or host.
+    /// A box enrolled with `ligus enroll` is named after its label, else what
+    /// the machine is: never its host name.
     #[test]
-    fn a_new_box_is_named_after_its_label_or_host() {
-        assert_eq!(box_name(Some("mac-test".into()), Some("zaz-mbp".into())), "mac-test");
-        assert_eq!(box_name(Some("  ".into()), Some("zaz-mbp".into())), "zaz-mbp");
-        assert_eq!(box_name(None, None), "Ligus box");
+    fn a_new_box_is_named_after_its_label_never_its_host() {
+        assert_eq!(box_name(Some("mac-test".into())), "mac-test");
+        assert_eq!(box_name(Some("  ".into())), ligus_runtime::device_names::generic_computer_name());
+        assert_eq!(box_name(None), ligus_runtime::device_names::generic_computer_name());
+        if let Some(host) = ligus_runtime::machine_hostname() {
+            assert_ne!(box_name(None), host);
+        }
         let tmp = tempfile::tempdir().unwrap();
         let identity = IdentityStore::new(tmp.path(), StoreKeyVault::for_data_dir(tmp.path()));
         let name = bootstrap_identity(&identity).unwrap().account.display_name;
@@ -3788,6 +3805,11 @@ mod cli_tests {
         assert_eq!(bootstrap_identity(&identity).unwrap().account.display_name, "mac-test");
         assert_eq!(adopt_box_name(&identity, "other", Some("zaz-mbp")).unwrap(), None, "a chosen name stays");
         assert_eq!(adopt_box_name(&identity, "other", None).unwrap(), None);
+        // One created under the generic name takes its label too.
+        let tmp = tempfile::tempdir().unwrap();
+        let identity = IdentityStore::new(tmp.path(), StoreKeyVault::for_data_dir(tmp.path()));
+        identity.bootstrap("Linux box", "Linux box", "Linux box").unwrap();
+        assert_eq!(adopt_box_name(&identity, "build-1", None).unwrap().as_deref(), Some("build-1"));
     }
 
     /// config.toml holds the workspace E2EE key and relay token.

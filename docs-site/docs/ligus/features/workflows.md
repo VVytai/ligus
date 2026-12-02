@@ -225,11 +225,10 @@ online devices.
   can't keep a dead device's lease alive and block recovery. In a
   workspace without account keys the card marks the holder *unverified*.
 
-A stage that feeds the next records a hand-off card, and the wait of each
-stage sent to another host is measured. With **Take queued stages when idle**
-on (Settings → Flow), a stage that waits over a minute for a busy or offline
-host can run on an idle device that has the agent's runtime. See
-[Flow](flow.md#backpressure-the-review-queue).
+A stage that feeds the next records a [hand-off](multi-agent.md#hand-offs-and-hand-off-notes),
+and the wait of each stage sent to another host is measured. A stage waiting
+for a busy or offline host stays queued there; it never moves to another
+device on its own.
 
 ## Current limits
 

@@ -222,7 +222,8 @@ $L stop   --role serve --data-dir ~/.ligus-serve --launchd   # unload it and del
 
 ## 6. Check the server's membership
 
-The laptop's **People** list shows the server as a service member. Phone
+The laptop's **People** list shows the server once, under **Boxes**; it is
+its own service member, and its role is in the row's **⋯** menu. Phone
 messages show under the server's name, and its votes never count as yours:
 approve changes that need a person on the laptop. Details:
 [Running ligus serve](../ops/serve-box.md).
@@ -358,7 +359,7 @@ it. From a terminal on the laptop, the same step is
   the unit with `$L start --systemd` instead (it runs the `ligus` on your
   `PATH`), or the upgrade won't change what runs.
 - When a newer release is out, the desktop says so under the box in
-  **People** > **Workers & hosts** with one grey line, "0.4.1 → 0.5.0
+  **People** > **Boxes** with one grey line, "0.4.1 → 0.5.0
   available · how", and the phone's Health shows the same line. The box's
   version comes from its signed presence beat; the latest release is the
   one the desktop's own update check reads from the docs site's

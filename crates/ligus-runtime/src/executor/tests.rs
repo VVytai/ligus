@@ -108,6 +108,8 @@ fn prop_enforcement_plan_host_independent() {
                 grants: &Default::default(),
                 extra_home_read: &[],
                 user_config: false,
+                linked_hosts: &[],
+                github_login: false,
             })
         };
         let desktop = plan_for(HostKind::Desktop);
@@ -175,6 +177,8 @@ fn prop_every_envelope_field_consumed() {
                 grants: &Default::default(),
                 extra_home_read: &[],
                 user_config: false,
+                linked_hosts: &[],
+                github_login: false,
         })
     };
     let base = SandboxEnvelope::workspace_default();
@@ -234,6 +238,8 @@ fn provider_key_only_when_configured_in_ligus() {
                 grants: &Default::default(),
                 extra_home_read: &[],
                 user_config: false,
+                linked_hosts: &[],
+                github_login: false,
         })
     };
     let p = env_for(Some("sk-configured"), ModelProviderKind::Aider, Some("anthropic"));
@@ -990,6 +996,8 @@ fn sandbox_denies_unix_sockets_under_open_egress() {
         grants: &Default::default(),
         extra_home_read: &[],
         user_config: false,
+        linked_hosts: &[],
+        github_login: false,
     });
     assert_eq!(plan.egress, EgressPlan::Open, "the probe needs an open-egress child");
     let (_, out) = run_purpose(&*e, &f, Purpose::McpServer, &probe, None);
@@ -1177,6 +1185,8 @@ fn sandbox_denies_apple_events_and_pasteboard() {
         grants: &Default::default(),
         extra_home_read: &[],
         user_config: false,
+        linked_hosts: &[],
+        github_login: false,
     }), None);
     assert!(prof.contains("(deny appleevent-send)") && prof.contains("com.apple.pasteboard"));
 }
@@ -1216,6 +1226,8 @@ fn ligus_server_present_under_closed_egress() {
             grants: &Default::default(),
             extra_home_read: &[],
             user_config: false,
+            linked_hosts: &[],
+            github_login: false,
         });
         assert_eq!(plan.mcp.first().map(String::as_str), Some(LIGUS_MCP_ID), "{egress:?}");
         assert_eq!(plan.ligus_mcp_socket.as_deref(), Some(sock));
@@ -1290,6 +1302,8 @@ fn agent_env_has_no_session_bus() {
         grants: &Default::default(),
         extra_home_read: &[],
         user_config: false,
+        linked_hosts: &[],
+        github_login: false,
     });
     assert!(plan.env.iter().all(|(k, _)| !k.to_string_lossy().starts_with("DBUS")), "{:?}", plan.env);
 }
@@ -1325,6 +1339,8 @@ fn preset_plan(envelope: &SandboxEnvelope, purpose: Purpose, host: &HostPaths, p
         grants: &Default::default(),
         extra_home_read: &[],
         user_config: false,
+        linked_hosts: &[],
+        github_login: false,
     })
 }
 
@@ -1347,6 +1363,7 @@ const REGISTRY_HOSTS: &[&str] = &[
     "codeload.github.com",
     "objects.githubusercontent.com",
     "raw.githubusercontent.com",
+    "release-assets.githubusercontent.com",
 ];
 
 /// The preset is off by default: no turn policy, host or plan carries it
@@ -1540,6 +1557,8 @@ fn claude_code_tmpdir_is_the_turn_scratch_dir() {
         grants: &Default::default(),
         extra_home_read: &[],
         user_config: false,
+        linked_hosts: &[],
+        github_login: false,
     });
     assert_eq!(get(&with_home), Some(PathBuf::from("/tmp/ligus-turn-cc")));
     assert_eq!(with_home.env.iter().filter(|(k, _)| k == "CLAUDE_CODE_TMPDIR").count(), 1);
@@ -1665,6 +1684,8 @@ fn sandbox_default_agents_cannot_commit() {
                 grants: &Default::default(),
                 extra_home_read: &[],
                 user_config: false,
+                linked_hosts: &[],
+                github_login: false,
             });
             assert!(plan.read_only.contains(&PathBuf::from("/repo/.git")), "{kind:?} {gate:?}");
         }
@@ -1837,6 +1858,8 @@ fn gateway_plan_has_no_vendor_endpoints_or_keys() {
     grants: &Default::default(),
     extra_home_read: &[],
     user_config: false,
+    linked_hosts: &[],
+    github_login: false,
             })
         };
         let direct = mk(None);

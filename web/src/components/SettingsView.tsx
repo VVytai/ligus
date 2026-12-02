@@ -28,14 +28,13 @@ import { UpdatesSection } from "@/components/settings/UpdatesSection";
 import { DiagnosticsSection } from "@/components/settings/DiagnosticsSection";
 import { DangerZoneSection } from "@/components/settings/DangerZoneSection";
 import { GuardsSection } from "@/components/guards/GuardsSection";
-import { FlowSection } from "@/components/settings/FlowSection";
+import { ExperimentalSection } from "@/components/settings/ExperimentalSection";
 import { SecuritySection } from "@/components/settings/SecuritySection";
 import { WorkspaceRulesSection } from "@/components/settings/WorkspaceRulesSection";
 import { SandboxSection } from "@/components/settings/SandboxSection";
 import { AttachmentsSection } from "@/components/settings/AttachmentsSection";
 import { ReviewSection } from "@/components/settings/ReviewSection";
 import { PaneErrorBoundary } from "@/components/ErrorBoundary";
-import { IconComb } from "@/components/flow/icon";
 
 // ── Grouped nav (§6.5) ──────────────────────────────────────────────────────
 // Settings is grouped by who a setting affects, not by a flat tab strip.
@@ -57,7 +56,7 @@ export type SettingsTab =
   | "tools"
   | "permissions"
   | "sandbox"
-  | "flow"
+  | "experimental"
   | "updates"
   | "diagnostics"
   | "danger";
@@ -85,9 +84,9 @@ const NAV_GROUPS: NavGroup[] = [
       { id: "code-hosts", label: "Code hosts", icon: <IconFile size={16} />, keywords: ["forge", "github", "gitlab", "codeberg", "forgejo", "gitea", "token", "clone", "repository", "pull request", "merge request"] },
       { id: "team-sync", label: "Team sync", icon: <IconUsers size={16} />, keywords: ["relay", "e2ee", "encryption", "sync", "token", "invite", "p2p", "peer", "collaborate"] },
       { id: "passkeys", label: "Passkeys & keys", icon: <IconLock size={16} />, keywords: ["passkey", "webauthn", "touch id", "recovery", "rules v2", "presence", "rotate", "workspace key", "keychain"] },
-      { id: "rules", label: "Workspace rules", icon: <IconLock size={16} />, keywords: ["rules", "rules 4", "upgrade", "read-only", "readiness", "older devices", "pin", "model choice", "workspace"] },
+      { id: "rules", label: "Workspace rules", icon: <IconLock size={16} />, keywords: ["rules", "rules 4", "upgrade", "read-only", "readiness", "older devices", "pin", "model choice", "workspace", "review rules by path", "stricter review", "lighter review", "path", "zones", "core"] },
       { id: "attachments", label: "File attachments", icon: <IconFile size={16} />, keywords: ["attachment", "file", "upload", "share", "quarantine", "blocklist", "hash", "malware", "scan", "policy"] },
-      { id: "review", label: "Review", icon: <IconFile size={16} />, keywords: ["proposals", "archive", "auto-archive", "archived", "settled", "inbox", "dismiss"] },
+      { id: "review", label: "Review", icon: <IconFile size={16} />, keywords: ["proposals", "archive", "auto-archive", "archived", "settled", "inbox", "dismiss", "queue", "queue limit", "review queue", "backed up", "finish open work", "working notes", "notes", "don't touch"] },
       { id: "guards", label: "Guards", icon: <IconLock size={16} />, keywords: ["guarded", "dearth", "security", "lockdown", "entrance", "approval", "throttle", "lease", "sandbox", "egress", "network", "preset", "registries", "npm", "connectors"] },
       { id: "schedules", label: "Schedules", icon: <IconActivity size={16} />, keywords: ["cron", "recurring", "timer", "automation"] },
     ],
@@ -99,7 +98,6 @@ const NAV_GROUPS: NavGroup[] = [
       { id: "tools", label: "Tools & MCP", icon: <IconWrench size={16} />, keywords: ["mcp", "server", "linear", "github", "tool", "integration"] },
       { id: "permissions", label: "Permissions", icon: <IconLock size={16} />, keywords: ["permission", "bypass", "shell", "edits", "file access", "safety"] },
       { id: "sandbox", label: "Sandbox", icon: <IconLock size={16} />, keywords: ["sandbox", "home", "folder", "read", "write", "grant", "allow", "path", "shell", "owner", "toolchain", "seatbelt", "landlock", "bubblewrap", "local server", "loopback", "agy"] },
-      { id: "flow", label: "Flow", icon: <IconComb size={16} />, keywords: ["routing", "route", "shadow", "hand-off", "handoff", "queue", "review queue", "task board", "marks", "worktree"] },
     ],
   },
   {
@@ -107,6 +105,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: "updates", label: "Updates & data", icon: <IconArrowDown size={16} />, keywords: ["update", "version", "upgrade", "data", "storage"] },
       { id: "diagnostics", label: "Diagnostics", icon: <IconActivity size={16} />, keywords: ["logs", "debug", "health", "troubleshoot"] },
+      { id: "experimental", label: "Experimental", icon: <IconSparkle size={16} />, keywords: ["experimental", "automatic assignment", "assignment", "routing", "route", "auto pickup", "unassigned work"] },
       { id: "danger", label: "Danger zone", icon: <IconAlertTriangle size={16} />, keywords: ["reset", "delete", "wipe", "erase", "clear data", "factory"] },
     ],
   },
@@ -174,9 +173,13 @@ export function parseSettingsTab(raw: string | undefined | null): SettingsTab {
     case "sandbox":
     case "grants":
       return "sandbox";
+    // The old Flow page: its queue and notes settings live under Review now,
+    // and automatic assignment under Experimental.
     case "flow":
+      return "review";
     case "routing":
-      return "flow";
+    case "experimental":
+      return "experimental";
     case "updates":
       return "updates";
     case "diagnostics":
@@ -332,7 +335,7 @@ export function SettingsView({
           {tab === "tools" && <ToolsSection />}
           {tab === "permissions" && <PermissionsSection />}
           {tab === "sandbox" && <SandboxSection />}
-          {tab === "flow" && <FlowSection />}
+          {tab === "experimental" && <ExperimentalSection />}
           {tab === "updates" && <UpdatesSection />}
           {tab === "diagnostics" && <DiagnosticsSection />}
           {tab === "danger" && <DangerZoneSection />}

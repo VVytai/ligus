@@ -1,38 +1,11 @@
-// The People pane's one line about relay-side membership: what the relay
+// What the People pane says about relay-side membership: what the relay
 // checks for this workspace, what Ligus checks regardless, and the one next
 // step that can actually work from this device (claim it, get a relay token
-// that names you, or nothing).
+// that names you, or nothing). It is a "?" by the Members title, shown only
+// when it applies; the next step is in the pane's "⋯" menu.
 
-import { useState } from "react";
-import { Button, InfoTip } from "@/components/ui";
+import { InfoTip } from "@/components/ui";
 import type { RelayMembershipDto } from "@/lib/ipc";
-import { IconX } from "@/lib/icons";
-
-/// This device remembers a hidden line per workspace and state: a change
-/// of state (say, the relay now refuses this device) shows it again.
-const HIDE_KEY = "ligus.relayMembershipLine.hidden";
-
-function hiddenKey(scope: string, state: string) {
-  return `${HIDE_KEY}.${scope}.${state}`;
-}
-
-function isHidden(scope: string | undefined, state: string): boolean {
-  if (!scope) return false;
-  try {
-    return localStorage.getItem(hiddenKey(scope, state)) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function rememberHidden(scope: string | undefined, state: string) {
-  if (!scope) return;
-  try {
-    localStorage.setItem(hiddenKey(scope, state), "1");
-  } catch {
-    // Storage blocked: hidden for this session only.
-  }
-}
 
 /// What Ligus enforces whatever the relay does. Kept in one place so every
 /// state says the same thing.
@@ -89,56 +62,36 @@ export function relayMembershipCopy(s: RelayMembershipDto): RelayMembershipCopy 
   };
 }
 
-export function RelayMembershipLine({
-  status,
-  claiming,
-  onClaim,
-  onToken,
-  scope,
-}: {
-  status: RelayMembershipDto;
-  claiming: boolean;
-  onClaim: () => void;
-  onToken: () => void;
-  /// What a hidden line is remembered under (the workspace).
-  scope?: string;
-}) {
-  const [hidden, setHidden] = useState<string | null>(null);
+/// Whether the relay note belongs on the People pane: only in a team (other
+/// people are members) on a relay that doesn't check membership. A solo
+/// person can't act on it, and a claimed relay says so with its own tag.
+/// "You're not on it" is not a note: it is a refusal this device hits, and
+/// RelayMembershipLine shows it.
+export function relayNoteApplies(s: RelayMembershipDto | undefined, team: boolean): boolean {
+  if (!s || !team) return false;
+  return s.state === "off" || s.state === "unclaimed";
+}
+
+/// The relay note as a "?" next to the Members title, when it applies.
+export function RelayMembershipTip({ status, team }: { status: RelayMembershipDto | undefined; team: boolean }) {
+  if (!status || !relayNoteApplies(status, team)) return null;
   const copy = relayMembershipCopy(status);
   if (!copy) return null;
-  // The line is informational (Ligus checks membership itself), so it can be
-  // put away. "You're not on it" is a refusal this device hits, so it stays.
-  const dismissible = status.state !== "hidden";
-  if (dismissible && (hidden === status.state || isHidden(scope, status.state))) return null;
+  return <InfoTip label="relay membership" help="relay.membership" text={`${copy.line}. ${copy.detail}`} />;
+}
+
+/// The one relay line People still shows: the relay refuses this device
+/// (the workspace is claimed there and this device's token names no
+/// member). Every other state is the "?" by the title, and its one action
+/// (claim, or add a relay token) is in the pane's "⋯" menu.
+export function RelayMembershipLine({ status }: { status: RelayMembershipDto }) {
+  if (status.state !== "hidden") return null;
+  const copy = relayMembershipCopy(status);
+  if (!copy) return null;
   return (
     <div className="flex items-center gap-1.5 px-1 text-[11.5px] leading-5" style={{ color: "var(--ligus-ink-soft)" }}>
       <span>{copy.line}</span>
       <InfoTip label="relay membership" help="relay.membership" text={copy.detail} />
-      <span className="flex-1" />
-      {copy.action === "claim" && (
-        <Button size="sm" variant="quiet" disabled={claiming} onClick={onClaim}>
-          {claiming ? "…" : "Claim ownership"}
-        </Button>
-      )}
-      {copy.action === "token" && (
-        <Button size="sm" variant="quiet" onClick={onToken}>
-          Add a relay token
-        </Button>
-      )}
-      {dismissible && (
-        <button
-          type="button"
-          aria-label="Hide this line"
-          data-tip="Hide this line"
-          className="shrink-0 px-1 leading-none text-ink-soft hover:text-ink"
-          onClick={() => {
-            rememberHidden(scope, status.state);
-            setHidden(status.state);
-          }}
-        >
-          <IconX size={12} />
-        </button>
-      )}
     </div>
   );
 }

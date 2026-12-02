@@ -325,15 +325,22 @@ pub fn with_ligus_tools(system: &str, folded: bool, extra_blocks: &[&str]) -> St
     format!("{}\n\n{}", out.trim_end(), ligus_tools_guidance(folded))
 }
 
+/// What an agent is told about its network and credentials: what it can
+/// reach, how a person gives it more, and that it never handles a secret.
+pub fn access_guidance() -> &'static str {
+    "Network access and credentials: your network goes through Ligus's sandbox. You can reach your model, the chat's MCP servers, the hosts of the chat's network presets, and the hosts of links the person sent in the message that started this turn (this turn only). Web search works when this chat's network isn't restricted. When you need more, say exactly which host or access you need and why, then ask the person to do one of these: send the link in their message; switch on a network preset for this chat in Settings → Guards → Network presets (for example github, to read GitHub); or turn on Let agents use my GitHub login in Settings → Code hosts, so gh and git push work as them without you ever seeing a token. Never suggest copying, printing or exporting a token, password or API key (no gh auth token, no export GH_TOKEN=..., no pasting a key into the chat, a file or an environment variable), and never try to read one from this machine."
+}
+
 /// System prompt for the primary runtime: it coordinates and may act directly.
 pub fn primary_system_prompt(session: &ChatSession) -> String {
     let base = format!(
         "You are the primary runtime for this Ligus workspace. You \
-coordinate the conversation and may take actions or answer directly.\n\n{roster}\n\n{guide}\n\n{transcript}\n\n{paths}\n\n{wf}\n\n{prop}",
+coordinate the conversation and may take actions or answer directly.\n\n{roster}\n\n{guide}\n\n{transcript}\n\n{paths}\n\n{access}\n\n{wf}\n\n{prop}",
         roster = workspace_roster(session),
         guide = mention_guidance(),
         transcript = transcript_guidance(),
         paths = path_guidance(),
+        access = access_guidance(),
         wf = workflow_guidance(),
         prop = proposal_guidance(),
     );
@@ -350,13 +357,14 @@ pub fn agent_system_prompt(session: &ChatSession, agent: &WorkspaceAgent) -> Str
     let base = format!(
         "You are {name}, {role}, collaborating in this Ligus workspace. \
 Stay in character as {name}; you are distinct from the primary runtime and the \
-other agents.\n\n{roster}\n\n{guide}\n\n{transcript}\n\n{paths}\n\n{wf}\n\n{prop}",
+other agents.\n\n{roster}\n\n{guide}\n\n{transcript}\n\n{paths}\n\n{access}\n\n{wf}\n\n{prop}",
         name = agent.name,
         role = role,
         roster = workspace_roster(session),
         guide = mention_guidance(),
         transcript = transcript_guidance(),
         paths = path_guidance(),
+        access = access_guidance(),
         wf = workflow_guidance(),
         prop = proposal_guidance(),
     );
@@ -383,6 +391,20 @@ mod tests {
         scout.role = "researcher".into();
         s.workspace_agents.push(scout);
         s
+    }
+
+    /// Agents are told the real ways to get access, and never to coach a
+    /// person into copying a secret.
+    #[test]
+    fn prompts_carry_access_guidance() {
+        let s = session();
+        let agent = s.workspace_agents[0].clone();
+        for p in [primary_system_prompt(&s), agent_system_prompt(&s, &agent)] {
+            assert!(p.contains(access_guidance()), "{p}");
+        }
+        let g = access_guidance();
+        assert!(g.contains("Never suggest copying") && g.contains("export GH_TOKEN"));
+        assert!(g.contains("Network presets") && g.contains("Let agents use my GitHub login") && g.contains("links the person sent"));
     }
 
     #[test]

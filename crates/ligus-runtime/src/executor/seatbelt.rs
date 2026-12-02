@@ -412,7 +412,13 @@ impl TurnExecutor for Seatbelt {
     }
 
     fn confine(&self, program: &OsStr, args: &[OsString], cwd: &Path, plan: &EnforcementPlan, proxy: Option<&EgressProxy>) -> io::Result<std::process::Command> {
-        let prof = profile(plan, proxy.map(EgressProxy::port));
+        let mut prof = profile(plan, proxy.map(EgressProxy::port));
+        // This device's GitHub login: `gh` reaches GitHub through one
+        // socket the turn's proxy serves (`crate::github_login`), the only
+        // other unix socket the turn may connect to.
+        if let Some(sock) = proxy.and_then(EgressProxy::github_socket).filter(|_| plan.github_login) {
+            prof.push_str(&format!("(allow network-outbound (remote unix-socket (path-literal {})))\n", q(sock)));
+        }
         // The profile goes in the turn's 0700 scratch dir (never the repo).
         let path = plan.tmp.join(".ligus-sandbox.sb");
         crate::private_file::write_private_atomic(&path, prof.as_bytes())?;

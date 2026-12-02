@@ -108,8 +108,8 @@ pub(crate) fn make_link_request(cfg: &Config, label: Option<String>, new_device:
     let ka = ids.key_agreement(device_id)?;
     let account_kp = ids.account_keypair(stored.account.id)?;
     let previous = fresh_key.then_some((stored.account.id, &account_kp));
-    let host = ligus_runtime::machine_hostname().unwrap_or_else(|| "this computer".into());
-    let label = label.map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).unwrap_or_else(|| format!("ligus on {host}"));
+    // Never the host name by default: "ligus on Mac" until the person names it.
+    let label = label.map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).unwrap_or_else(|| ligus_runtime::device_names::generic_tool_name("ligus"));
     let request = LinkRequest::new(&device_kp, &ka.public_key_bytes(), &label, now, previous);
     state.add_pending(&request, now);
     state.save(&cfg.data_dir)?;
@@ -586,11 +586,11 @@ async fn finish_redeem(
     if let Err(e) = svc.accept_device_certificate(ws) {
         eprintln!("ligus: accepting this computer's certificate failed (will retry on the next start): {e}");
     }
-    // Its name, as its first word as the person (identity model v2, 7.6).
+    // Its name, as its first word as the person (identity model v2, 7.6);
+    // where device names are hidden, an empty label (`device_names`).
     let label = pending_label;
     if !label.is_empty() {
-        let device = svc.device_id();
-        if let Err(e) = svc.set_device_label(ws, device, &label) {
+        if let Err(e) = svc.name_this_device_at_link(ws, &label) {
             eprintln!("ligus: naming this computer failed (it keeps working): {e}");
         }
     }
@@ -683,6 +683,85 @@ pub fn cmd_list(cfg: &Config, json: bool) -> Result<()> {
     Ok(())
 }
 
+/// `ligus devices revoke <device-id>`: revoke one of your devices in this
+/// data dir's workspace, with your passkey (handed off to your desktop or
+/// phone) or your recovery key, and push it. This CLI holds one workspace:
+/// your desktop finishes the rest (My devices shows a device revoked in some
+/// workspaces and not others, with Revoke everywhere).
+pub async fn cmd_revoke(cfg: &Config, device: Option<&str>, words: Option<String>, json: bool, handoff: Option<std::time::Duration>) -> Result<()> {
+    let Some(device) = device else {
+        return Err(problem(crate::problem::EXIT_USAGE, "usage", "give the device id to revoke", Some("ligus devices list --json, then ligus devices revoke <device-id>")));
+    };
+    let device = Uuid::parse_str(device.trim()).map_err(|_| problem(crate::problem::EXIT_USAGE, "usage", "that isn't a device id", Some("ligus devices list --json")))?;
+    const FIX: &str = "revoke it from your desktop (Settings > Profile > My devices > Revoke everywhere), or pass --recovery-words-file in your own terminal";
+    if words.is_none() && handoff.is_none() {
+        return Err(problem(EXIT_HUMAN, "presence_needed", "revoking a device needs your passkey or recovery key", Some(FIX)));
+    }
+    if identity(cfg).load()?.is_some_and(|s| s.service) {
+        return Err(problem(EXIT_REFUSED, "box", "this data dir is a box: it has no devices of its own to revoke", Some("an Admin revokes a box's device from the desktop (Members)")));
+    }
+    // Revoke against the newest copy of the log.
+    let _ = crate::sync_once(cfg).await;
+    let mut svc = crate::open_service(cfg)?;
+    let ws = uuid_of_room(&cfg.room);
+    if device == svc.device_id() {
+        return Err(problem(EXIT_REFUSED, "this_device", "that is this computer: revoke it from another of your devices", None));
+    }
+    let standing = svc.device_standing_in(ws, device);
+    let state = match standing {
+        ligus_runtime::chat_service::DeviceStanding::NotHere => {
+            return Err(problem(
+                crate::problem::EXIT_NOT_FOUND,
+                "not_found",
+                format!("{device} isn't one of your devices in '{}'", cfg.room),
+                Some("ligus devices list"),
+            ))
+        }
+        ligus_runtime::chat_service::DeviceStanding::Revoked => "alreadyRevoked",
+        ligus_runtime::chat_service::DeviceStanding::Active => {
+            let Some(presence) = crate::handoff::install_for_command(cfg, &mut svc, words.as_deref(), handoff)? else {
+                return Err(problem(EXIT_HUMAN, "presence_needed", "revoking a device needs your passkey or recovery key", Some(FIX)));
+            };
+            svc.revoke_own_device_in(ws, device).map_err(|e| presence.explain(problem(EXIT_REFUSED, "refused", e.to_string(), None), "ligus devices revoke", FIX))?;
+            "revoked"
+        }
+    };
+    drop(svc);
+    let pushed = crate::sync_once(cfg).await;
+    let mut r = Report::new("devices revoke");
+    let mut exit = 0;
+    match (state, &pushed) {
+        ("alreadyRevoked", _) => r.add(Check::ok("devices.revoked", "revoked", format!("{device} was already revoked in '{}'", cfg.room))),
+        (_, Ok(_)) => r.add(Check::ok("devices.revoked", "revoked", format!("{device} is revoked in '{}': every member stops accepting it", cfg.room))),
+        (_, Err(e)) => {
+            exit = EXIT_OFFLINE;
+            r.add(
+                Check::fail("devices.revoked", "revoked", format!("revoked here, not on the relay yet: {e}"))
+                    .fix("run `ligus sync` until it goes through: members don't refuse the device until they have it"),
+            );
+        }
+    }
+    r.add(
+        Check::warn("devices.elsewhere", "other workspaces", "this CLI holds one workspace: the device may still be active in your others")
+            .fix("on your desktop: Settings > Profile > My devices shows where it's still active; choose Revoke everywhere"),
+    );
+    r.add(Check::warn("devices.read", "what it read", "a revoked device keeps what it already read").fix("to cut that too, rotate the workspace key from the desktop"));
+    if exit != 0 {
+        r.next("ligus sync");
+    }
+    r.next("on your desktop: My devices > Revoke everywhere");
+    let text = match (state, exit) {
+        ("alreadyRevoked", _) => format!("{device} was already revoked in '{}'.\n", cfg.room),
+        (_, 0) => format!("Revoked {device} in '{}'. Finish it in your other workspaces from your desktop: My devices > Revoke everywhere.\n", cfg.room),
+        _ => format!("Revoked {device} here, but it isn't on the relay yet: run `ligus sync`.\n"),
+    };
+    print(&r, exit, json, serde_json::json!({ "deviceId": device, "workspaces": [{ "workspace": cfg.room, "state": if exit == 0 { state } else { "waiting" } }] }), &text);
+    if exit != 0 {
+        std::process::exit(exit);
+    }
+    Ok(())
+}
+
 /// `ligus devices rename <device-id|this> <name>`.
 pub async fn cmd_rename(cfg: &Config, device: Option<&str>, name: Option<&str>, json: bool) -> Result<()> {
     let (Some(device), Some(name)) = (device, name) else {
@@ -697,14 +776,20 @@ pub async fn cmd_rename(cfg: &Config, device: Option<&str>, name: Option<&str>, 
         Uuid::parse_str(device.trim()).map_err(|_| problem(crate::problem::EXIT_USAGE, "usage", "that isn't a device id", Some("ligus devices list --json")))?
     };
     let wrote = svc.set_device_label(ws, id, name).map_err(|e| problem(EXIT_REFUSED, "refused", e.to_string(), None))?;
+    let shared = svc.device_names_shown(ws);
     drop(svc);
     if wrote {
         let _ = crate::sync_once(cfg).await;
     }
     let mut r = Report::new("devices rename");
     let shown_name = shown(name.trim());
-    r.add(Check::ok("devices.renamed", "renamed", if shown_name.is_empty() { "name cleared".to_string() } else { format!("{id} is now called {shown_name}") }));
-    print(&r, 0, json, serde_json::json!({ "deviceId": id, "label": shown_name, "changed": wrote }), &format!("{id} is now called {shown_name}\n"));
+    let line = match (shown_name.is_empty(), shared) {
+        (true, _) => "name cleared".to_string(),
+        (false, true) => format!("{id} is now called {shown_name}"),
+        (false, false) => format!("{id} is now called {shown_name} on this computer; other members here see one of your devices"),
+    };
+    r.add(Check::ok("devices.renamed", "renamed", line.clone()));
+    print(&r, 0, json, serde_json::json!({ "deviceId": id, "label": shown_name, "changed": wrote, "shownHere": shared }), &format!("{line}\n"));
     Ok(())
 }
 

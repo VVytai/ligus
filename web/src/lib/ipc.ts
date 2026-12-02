@@ -178,8 +178,8 @@ export const linkRequestStatus = () => invoke<LinkFlowDto>("link_request_status"
 /// Post this desktop's link request to the approval address the other
 /// device shows, or to the one behind the short code it shows (`K7Q-4MX`),
 /// typed for `relay` (the community relay when left out).
-export const linkRequestStart = (address: string, relay?: string) =>
-  relay ? invoke<LinkFlowDto>("link_request_start", { address, relay }) : invoke<LinkFlowDto>("link_request_start", { address });
+export const linkRequestStart = (address: string, relay?: string, name?: string) =>
+  invoke<LinkFlowDto>("link_request_start", { address, ...(relay ? { relay } : {}), ...(name?.trim() ? { name: name.trim() } : {}) });
 
 /// My devices > Add a computer: "Link a device: code K7Q-4MX"
 /// (`app/src/link_code_ui.rs`). `state`: idle, posting, live, used (the
@@ -1456,6 +1456,10 @@ export interface MyDeviceDto {
   neverWritten?: boolean;
   /** Pending (approved, nothing written), Active, Idle (no signature or beat for 30 days) or Revoked. */
   state?: DeviceState;
+  /** Active here, already revoked in these other workspaces: a revocation to finish. */
+  revokedIn?: string[];
+  /** Revoked here, still active in these other workspaces: a revocation to finish. */
+  activeIn?: string[];
 }
 export type DeviceState = "pending" | "active" | "idle" | "revoked";
 export interface DeviceRequestDto {
@@ -1473,6 +1477,40 @@ export const inspectDeviceCode = (code: string) => invoke<DeviceCodeDto>("inspec
 export const approveDevice = (code: string, retireMember: boolean) =>
   invoke<ApproveDeviceDto>("approve_device", { code, retireMember });
 export const listMyDevices = () => invoke<MyDeviceDto[]>("list_my_devices");
+/** One workspace on the Revoke everywhere sheet: `active` (to revoke) or `revoked` (already). */
+export interface RevokeRowDto {
+  workspaceId: string;
+  name: string;
+  state: "active" | "revoked";
+}
+export interface RevokePlanDto {
+  deviceId: string;
+  rows: RevokeRowDto[];
+}
+/** One step: `revoked` (and on the relay), `waiting` (written here, not on the relay yet), `alreadyRevoked`, or `failed` (nothing written). */
+export interface RevokeStepDto {
+  workspaceId: string;
+  state: "revoked" | "waiting" | "alreadyRevoked" | "failed";
+  message: string | null;
+}
+/// Every workspace on this computer where the device is one of yours.
+export const revokeEverywherePlan = (deviceId: string) => invoke<RevokePlanDto>("revoke_everywhere_plan", { deviceId });
+/// Revoke it in one workspace (`index` of `total`, for the passkey sheet), then push.
+export const revokeDeviceInWorkspace = (deviceId: string, workspaceId: string, index: number, total: number) =>
+  invoke<RevokeStepDto>("revoke_device_in_workspace", { deviceId, workspaceId, index, total });
+/// Send a `waiting` workspace's revocation to its relay again.
+export const revokeRetrySync = (workspaceId: string) => invoke<RevokeStepDto>("revoke_retry_sync", { workspaceId });
+/** "Show my device names here" in the workspace the view shows. */
+export interface DeviceNamesDto {
+  shown: boolean;
+  choice: boolean | null;
+  alone: boolean;
+  local: boolean;
+}
+export const deviceNamesStatus = () => invoke<DeviceNamesDto>("device_names_status", { workspaceId: shownWorkspace() });
+/// `on`: your choice; `null`: back to the default (on while you're alone here).
+export const setDeviceNamesShown = (on: boolean | null) =>
+  invoke<DeviceNamesDto>("set_device_names_shown", { workspaceId: shownWorkspace(), on });
 /// Rename one of your devices: a synced name every member sees; empty clears it.
 export const renameDevice = (deviceId: string, label: string) => invoke<void>("rename_device", { deviceId, label });
 
@@ -2437,6 +2475,12 @@ export const getWorkspaceCliUserConfig = () => invoke<boolean>("get_workspace_cl
 /// CLI setup on this device. Off by default.
 export const setWorkspaceCliUserConfig = (enabled: boolean) => invoke<void>("set_workspace_cli_user_config", { workspaceId: shownWorkspace(), enabled });
 
+/// "Let agents use my GitHub login on this device" (Settings → Code hosts)
+/// and which login it would use; never the token.
+export type GithubLoginForAgents = { enabled: boolean; source: string | null; detail: string };
+export const getGithubLoginForAgents = () => invoke<GithubLoginForAgents>("get_github_login_for_agents");
+export const setGithubLoginForAgents = (enabled: boolean) => invoke<void>("set_github_login_for_agents", { enabled });
+
 /// Turn presets on for the active workspace on this device (`[]` = off).
 export const setWorkspaceEgressPresets = (presets: string[]) =>
   invoke<void>("set_workspace_egress_presets", { workspaceId: shownWorkspace(), presets });
@@ -2741,6 +2785,8 @@ export type Rules4StatusDto = {
   readiness: string[];
   oldDevices: DeviceBuildDto[];
   unknownDevices: DeviceBuildDto[];
+  /** What goes read-only, for one sentence ("lt on Mac", "2 of Ben's devices"): never another person's device name. */
+  readOnly?: string[];
   endpointRuntimes: EndpointRuntimeDto[];
   /** Rules 4: agents a person here may pin to what their runtime runs. */
   pins: PinOfferDto[];
@@ -3096,7 +3142,9 @@ export const setupFlows = () => invoke<SetupFlowDef[]>("setup_flows");
 export const setupStatus = () => invoke<SetupStatus[]>("setup_status");
 
 // ── Set up Ligus: the checklist every surface shows (`ligus.setup.v1`) ──────
-export type SetupRowId = "you" | "passkey" | "device" | "sandbox" | "devices" | "phone" | "box" | "agents" | "workspace" | "cleanup";
+/// "home" shows only when this device's relay or base branch differs from the
+/// workspace home an Admin published.
+export type SetupRowId = "you" | "passkey" | "device" | "sandbox" | "devices" | "phone" | "box" | "agents" | "workspace" | "home" | "cleanup";
 /// done ✓, notSetUp ○ (grey: never chosen), attention • (amber). Never red.
 export type SetupRowState = "done" | "notSetUp" | "attention";
 export interface SetupRowAction {

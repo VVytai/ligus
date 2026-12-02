@@ -774,12 +774,9 @@ async fn commit<H: LinkHost>(
         // Rules 3: this desktop's own copy of the certificate, without which
         // it counts for nothing there.
         let accepted = svc.accept_device_certificate(ws).map_err(|e| e.to_string());
-        let named = if label.is_empty() {
-            Ok(false)
-        } else {
-            let device = svc.device_id();
-            svc.set_device_label(ws, device, &label).map_err(|e| e.to_string())
-        };
+        // Its name as its first word as you (or, where your device names
+        // are hidden, an empty label: `device_names`).
+        let named = if label.is_empty() { Ok(false) } else { svc.name_this_device_at_link(ws, &label).map_err(|e| e.to_string()) };
         if let Some(k) = ka_pub {
             if let Err(e) = svc.publish_key_agreement(ws, k) {
                 tracing::debug!(target: "link", "key-agreement key not published yet: {e}");
@@ -1256,8 +1253,13 @@ impl LinkHost for AppHost {
         Ok((device, ka))
     }
 
+    /// The name the person gave this computer on the link screen, else what
+    /// it is ("Mac"): never its Sharing name.
     fn label(&self) -> String {
-        crate::computer_name().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "Desktop".into())
+        let st = self.state();
+        let svc = st.service.lock().unwrap();
+        ligus_runtime::device_names::local_name(svc.store(), svc.device_id())
+            .unwrap_or_else(|| ligus_runtime::device_names::generic_computer_name().to_string())
     }
 
     fn token(&self, relay: &str) -> Option<String> {
@@ -1313,7 +1315,15 @@ pub(crate) fn link_request_status() -> LinkFlowDto {
 /// Post this desktop's link request to the approval address the other
 /// device shows, and wait for it there.
 #[tauri::command]
-pub(crate) async fn link_request_start(app: tauri::AppHandle, address: String, relay: Option<String>) -> Result<LinkFlowDto, String> {
+pub(crate) async fn link_request_start(app: tauri::AppHandle, address: String, relay: Option<String>, name: Option<String>) -> Result<LinkFlowDto, String> {
+    // The name typed on the link screen: kept here, and sent with the
+    // request (an empty one means "Mac").
+    if let Some(n) = name.map(|n| ligus_proto::names::clean_display_name(&n)).filter(|n| !n.trim().is_empty()) {
+        ligus_core::profile::label_ok(&n)?;
+        let st = tauri::Manager::state::<crate::AppState>(&app);
+        let svc = st.service.lock().unwrap();
+        ligus_runtime::device_names::remember_name(svc.store(), svc.device_id(), &n).map_err(|e| e.to_string())?;
+    }
     Ok(start(Arc::new(AppHost(app)), FLOW.clone(), &address, relay.as_deref()).await)
 }
 
