@@ -248,7 +248,9 @@ turns refused, where neither is available. The table shows the first.
   TCP is limited by port rather than address, other processes are visible,
   and nothing can be created at the worktree's top level. See
   [The Linux agent sandbox](../../operate/ops/linux-sandbox.md), including the
-  optional AppArmor profile that restores bubblewrap on Ubuntu 24.04.
+  [AppArmor profile](../../operate/ops/linux-sandbox.md#apparmor-profile) that
+  restores bubblewrap on Ubuntu 24.04 (`ligus doctor --sandbox` prints it for
+  the host).
 - **Why the macOS profile is default-allow.** The Seatbelt profile allows
   by default and then denies what matters: every file write outside the
   turn's paths, reads of Ligus's data and your credential dirs, all network

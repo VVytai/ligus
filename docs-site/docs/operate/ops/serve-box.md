@@ -129,8 +129,10 @@ this way (exit 6): a person leaves from their desktop.
   stdio MCP server, and HTTP models answer without local tools. Run `ligus doctor` to see
   the tier. On **Ubuntu 24.04** AppArmor blocks bubblewrap's user namespace
   (`kernel.apparmor_restrict_unprivileged_userns=1`, and no bwrap profile
-  ships before 24.10): the box uses the Landlock tier until you install the
-  [optional AppArmor profile](linux-sandbox.md#apparmor-profile). The
+  ships before 24.10): the box uses the Landlock tier, and refuses local
+  servers, until you add the
+  [AppArmor profile for bwrap](linux-sandbox.md#apparmor-profile) that
+  `ligus doctor --sandbox` prints, and restart the box. The
   [container image](../deploy/kubernetes.md) ships `bwrap`.
 - **HOME is not the data dir.** Agent CLIs keep their logins under `$HOME`;
   run the service with a `HOME` outside `LIGUS_DATA_DIR` (the container image

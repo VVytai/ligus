@@ -2744,7 +2744,14 @@ pub const COMMANDS: &[Cmd] = &[
                   narrows it to those checks; a preflight flag (--require-confined, --expect-tier, --turn-test) \
                   narrows it to the sandbox and makes it exit non-zero, for init containers and CI. With --json it \
                   prints one ligus.checks.v1 document (ligus help checks). --sandbox adds what an agent turn may \
-                  read and write here (when the checks pass).",
+                  read and write here (when the checks pass). On Linux, when AppArmor's user-namespace restriction \
+                  (Ubuntu 24.04) keeps bubblewrap out, check sandbox.apparmor prints the fix ready to paste: an \
+                  AppArmor profile for the bwrap binary only (its real path) that grants userns, written to \
+                  /etc/apparmor.d/bwrap and loaded with sudo apparmor_parser -r (or just the load, when a bwrap \
+                  profile is there but not loaded); then restart Ligus. The bubblewrap tier gives each turn its own \
+                  network namespace, so \"May run local servers\" works; the Landlock tier refuses local servers. \
+                  Ligus only reads /proc/sys/kernel/apparmor_restrict_unprivileged_userns and /etc/apparmor.d: it \
+                  never changes AppArmor or runs sudo.",
         synopsis: &[
             "ligus doctor [--json]",
             "ligus doctor [--require-confined] [--expect-tier TIER] [--turn-test] [--json]",
@@ -3613,10 +3620,21 @@ Ubuntu: \"agent sandbox: landlock\" instead of bwrap, or bwrap fails to create a
 user namespace
   Ubuntu 24.04 restricts unprivileged user namespaces (AppArmor,
   kernel.apparmor_restrict_unprivileged_userns=1) and ships no profile for bwrap, so
-  Ligus falls back to the Landlock tier (Linux 6.7+). For bwrap install the profile:
-    sudo install -m 0644 deploy/linux/apparmor/ligus-bwrap /etc/apparmor.d/ligus-bwrap
-    sudo apparmor_parser -r /etc/apparmor.d/ligus-bwrap
-  verify: ligus doctor --expect-tier bwrap. No sandbox at all: install bubblewrap.
+  Ligus falls back to the Landlock tier (Linux 6.7+), which refuses local servers.
+  ligus doctor --sandbox prints the fix for this host (check sandbox.apparmor): an
+  AppArmor profile for the bwrap binary that grants userns, e.g. for /usr/bin/bwrap
+    sudo tee /etc/apparmor.d/bwrap >/dev/null <<'EOF'
+    abi <abi/4.0>,
+    include <tunables/global>
+    profile bwrap /usr/bin/bwrap flags=(unconfined) {
+      userns,
+      include if exists <local/bwrap>
+    }
+    EOF
+    sudo apparmor_parser -r /etc/apparmor.d/bwrap
+  then restart Ligus (desktop, serve or worker); verify: ligus doctor --expect-tier
+  bwrap. A stricter profile is in deploy/linux/apparmor/ligus-bwrap. No sandbox at
+  all: install bubblewrap.
 
 serve won't start: \"refusing to listen on 0.0.0.0\"
   Use a loopback, LAN or Tailscale address (or LIGUS_SERVE_ALLOW_ANY_BIND=1 behind
