@@ -122,7 +122,7 @@ export function ToolsSection() {
   return (
     <Section
       title="MCP servers"
-      info="Servers stay inert until enabled. Add a hosted server (e.g. Linear) and Connect to authorize it, or install a workspace-scoped entry from a manifest URL or GitHub reference."
+      help="tools.mcp" info="Servers stay inert until enabled. Add a hosted server (e.g. Linear) and Connect to authorize it, or install a workspace-scoped entry from a manifest URL or GitHub reference."
       action={
         <Button size="sm" onClick={() => setSheetOpen(true)}>
           Add a server

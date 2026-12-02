@@ -12,12 +12,12 @@ keywords:
   - e2ee
 kubeVersion: ">=1.27.0-0"
 dependencies:
-  # The relay chart lives in the relay repository (relay v0.3.0) and is
+  # The relay chart lives in the relay repository (relay v0.5.0) and is
   # published to the OCI registry below: `helm dependency build` fetches it
   # into charts/ (README). Most installs point at an existing relay
   # (relayUrl) instead.
   - name: langstroth-relay
     alias: relay
-    version: 0.3.0
+    version: 0.5.0
     repository: oci://ghcr.io/langstroth-ai/charts
     condition: relay.enabled

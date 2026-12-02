@@ -9770,9 +9770,10 @@ async fn run_turn_answering(
 /// its context *after* its own prompt is posted but *before* a sibling
 /// stage's prompt lands, so context assembly and execution are split.
 ///
-/// Run one prepared turn, with the flow hooks around it: the turn's context
-/// is primed (hand-off card, marks, queue notes) and the finished turn is
-/// tagged with its measured facts (see [`flow`]).
+/// Run one prepared turn, with the flow hooks around it: the engine primes
+/// the turn's context with this device's flow settings (hand-off card,
+/// marks, queue notes), and the finished turn is tagged with its measured
+/// facts (see [`flow`]).
 #[allow(clippy::too_many_arguments)]
 async fn run_prepared_turn(
     app: &AppHandle,
@@ -9782,16 +9783,15 @@ async fn run_prepared_turn(
     responder: &Responder,
     session: &ChatSession,
     system: String,
-    mut turns: Vec<ChatTurn>,
+    turns: Vec<ChatTurn>,
 ) -> Result<TurnOutcome, String> {
     let started_ms = ligus_core::flow::now_ms();
-    let primed = flow::prime_turns(state, session, responder, &mut turns);
-    let system = flow::with_guidance(state, system);
+    let primed = Mutex::new(ligus_runtime::turn_engine::prime::Primed::default());
     let before = {
         let svc = state.service.lock().unwrap();
         svc.load_in(workspace_id, session_id).ok().flatten().map(|s| s.messages.len()).unwrap_or(0)
     };
-    let result = run_prepared_turn_inner(app, state, session_id, workspace_id, responder, session, system, turns).await;
+    let result = run_prepared_turn_inner(app, state, session_id, workspace_id, responder, session, system, turns, &primed).await;
     if let Err(e) = &result {
         crate::chat_models::note_turn_error(app, session_id, responder, e);
     }
@@ -9811,7 +9811,7 @@ async fn run_prepared_turn(
         message_id,
         started_ms,
         error: result.as_ref().err().map(String::as_str).filter(|e| !e.contains("stopped by user")),
-        primed,
+        primed: primed.lock().map(|p| *p).unwrap_or_default(),
     };
     flow::after_turn(app, state, session_id, workspace_id, facts);
     result
@@ -9827,6 +9827,7 @@ async fn run_prepared_turn_inner(
     session: &ChatSession,
     system: String,
     turns: Vec<ChatTurn>,
+    primed: &Mutex<ligus_runtime::turn_engine::prime::Primed>,
 ) -> Result<TurnOutcome, String> {
     // The message this turn answers: the last real (non-streaming) message before
     // our reply is appended. Stamped on the reply as the per-request correlation
@@ -10007,6 +10008,7 @@ async fn run_prepared_turn_inner(
             repo_root: Some(turn_repo_root(&scope.repo_root, &scope.dir).into()),
             base: scope.repo.as_ref().map(|r| (r.tip.clone(), r.base_branch.clone())),
         },
+        primed,
     };
     let input = ligus_runtime::turn_engine::TurnInput {
         workspace_id,
@@ -17269,6 +17271,8 @@ pub fn run() {
             flow::flow_get_settings,
             flow::flow_set_settings,
             flow::flow_handoffs,
+            flow::flow_routed_replies,
+            flow::flow_ask_reviewers,
             flow::flow_routing_report,
             flow::flow_clear_route_stop,
             flow::flow_queue_report,
@@ -17427,6 +17431,7 @@ pub fn run() {
             repos_ui::accept_repo_alias,
             repos_ui::bind_repo_checkout,
             repos_ui::unbind_repo_checkout,
+            repos_ui::sync_fork_checkout,
             repos_ui::rescan_repos,
             repos_ui::set_repo_coverage_reporting,
             repos_ui::chat_workspace_repo,

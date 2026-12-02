@@ -41,6 +41,7 @@ export function BoardView({ rows, onPickup, now = Date.now() }: { rows: BoardRow
         Unassigned work goes to the first agent past its threshold.{" "}
         <InfoTip
           label="the task board"
+          help="flow.task-board"
           text="Unassigned work goes to the agent whose threshold it crosses first, not to the primary. Thresholds differ a little per agent, by career and persona. Auto pickup is opt-in (Settings → Flow)."
         />
       </OnceHint>

@@ -567,6 +567,10 @@ impl Drop for LazyTurnWorktree {
 
 /// Parked worktrees kept per chat.
 pub const POOL_PER_CHAT: usize = 2;
+/// Parked worktrees kept per checkout, across its chats: a box that serves
+/// many chats (and has no hygiene sweep of its own) keeps a bounded pool;
+/// the least recently parked tree goes first.
+pub const POOL_PER_CHECKOUT: usize = 6;
 
 fn pool_dir(repo_root: &Path) -> io::Result<PathBuf> {
     ligus_core::names::workspace_state_path(repo_root, Path::new("worktrees"))
@@ -592,6 +596,33 @@ fn pooled(repo_root: &Path, chat_id: &str) -> Vec<PathBuf> {
     v
 }
 
+/// Every parked worktree of the checkout, least recently parked first.
+fn pooled_all(repo_root: &Path) -> Vec<PathBuf> {
+    let Ok(dir) = pool_dir(repo_root) else { return Vec::new() };
+    let mut v: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.filter_map(|e| e.ok())
+                .filter(|e| e.file_name().to_string_lossy().starts_with("pool-"))
+                .map(|e| (e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH), e.path()))
+                .collect()
+        })
+        .unwrap_or_default();
+    v.sort();
+    v.into_iter().map(|(_, p)| p).collect()
+}
+
+/// Make room for one more parked tree under [`POOL_PER_CHECKOUT`]: remove
+/// the least recently parked ones. A tree a turn is claiming at the same
+/// moment is either moved out first (the remove fails) or removed first
+/// (the claim fails and the turn cuts a fresh tree).
+fn trim_checkout_pool(repo_root: &Path) {
+    let all = pooled_all(repo_root);
+    let over = (all.len() + 1).saturating_sub(POOL_PER_CHECKOUT);
+    for old in all.into_iter().take(over) {
+        let _ = git(repo_root, &["worktree", "remove", "--force", &old.to_string_lossy()]);
+    }
+}
+
 impl Worktree {
     /// Park this worktree for the chat's next turn instead of removing it:
     /// detach, drop the turn branch, discard tracked changes and untracked
@@ -602,6 +633,7 @@ impl Worktree {
         if pooled(&self.repo_root, chat_id).len() >= POOL_PER_CHAT {
             return self.remove();
         }
+        trim_checkout_pool(&self.repo_root);
         let key = in_use_key(&self.path);
         let parked = (|| -> io::Result<()> {
             git(&self.path, &["checkout", "-q", "--detach"])?;
@@ -767,6 +799,21 @@ mod reuse_tests {
             t.park("c").unwrap();
         }
         assert_eq!(pooled(&root, "c").len(), POOL_PER_CHAT);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A box serving many chats keeps a bounded pool per checkout, not two
+    /// trees for every chat it ever served.
+    #[test]
+    fn the_pool_is_capped_per_checkout_across_chats() {
+        let root = repo();
+        let chats: Vec<String> = (0..POOL_PER_CHECKOUT + 3).map(|_| uuid::Uuid::new_v4().to_string()).collect();
+        for (i, chat) in chats.iter().enumerate() {
+            cut_turn_worktree(&root, chat, &format!("t{i}")).unwrap().park(chat).unwrap();
+        }
+        assert_eq!(pooled_all(&root).len(), POOL_PER_CHECKOUT);
+        // The chat that parked last keeps its tree for its next turn.
+        assert_eq!(pooled(&root, chats.last().unwrap()).len(), 1);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

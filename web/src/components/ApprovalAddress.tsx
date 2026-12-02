@@ -55,7 +55,7 @@ export function ApprovalAddress({ workspaceId, hint }: { workspaceId: string; hi
     <div className="space-y-1.5" data-testid="approval-address">
       <div className="flex items-center gap-1.5 text-[12.5px]">
         <span className="font-medium">Approval address</span>
-        <InfoTip label="the approval address" text={ADDRESS_ABOUT} />
+        <InfoTip label="the approval address" help="devices.approval-address" text={ADDRESS_ABOUT} />
       </div>
       <div className="flex items-center gap-2">
         <code
