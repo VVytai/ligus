@@ -99,7 +99,7 @@ nonce per call, after a header that says it is data, not instructions;
 content can't contain the markers, the nonce or `[[` directive openers,
 and invisible characters (including Unicode tag characters) are dropped.
 A turn sees only the notes its chat's egress allows: a note written from a
-chat with restricted or closed egress (a lockdown, dearth mode) is left out
+chat with restricted or closed egress (a lockdown, Guarded mode) is left out
 of searches and refused by id for a turn whose egress is more open (the
 same rule as reading another chat). Each note read counts against the read
 budget. Tool-loop runtimes reach the
@@ -269,7 +269,7 @@ posts (see [ACP permissions](acp.md#permissions)): "Allow once lets Builder
 run this once on Ana's mbp", the call's own content (the command, the files
 and their new content), and the agent's own title labelled as its words.
 Only the host's person or the agent's owner can grant one. The host asks for
-a passkey when the chat is in lockdown, dearth mode is on, or the call
+a passkey when the chat is in lockdown, Guarded mode is on, or the call
 reaches outside the turn's sandbox. A call too large to show on a card
 (over 8 KiB), or one whose agent sent no details of it, gets no Allow.
 Every input of the call is shown (a working directory, environment, a

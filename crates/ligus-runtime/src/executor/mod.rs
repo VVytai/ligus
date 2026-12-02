@@ -43,6 +43,7 @@ use ligus_core::ModelProviderKind;
 use crate::author_gate::GatePlan;
 use crate::egress::{EgressPreset, EgressProxy, HostPort};
 
+pub mod apparmor;
 pub mod cli_home;
 #[cfg(unix)]
 pub mod landlock_rules;
@@ -754,7 +755,13 @@ pub struct PlanInputs<'a> {
 /// refresh).
 pub fn provider_endpoints(kind: ModelProviderKind) -> Vec<HostPort> {
     let hosts: &[&str] = match kind {
-        ModelProviderKind::ClaudeCode => &["api.anthropic.com", "console.anthropic.com", "claude.ai", "statsig.anthropic.com"],
+        // platform.claude.com: OAuth token exchange and refresh for both
+        // Console and claude.ai sign-ins (Claude Code's network
+        // requirements); without it a signed-in CLI fails when its token
+        // needs refreshing. Telemetry and feature-flag hosts (Datadog,
+        // Sentry, statsig.anthropic.com) stay out: none is on Claude Code's
+        // list of required hosts.
+        ModelProviderKind::ClaudeCode => &["api.anthropic.com", "platform.claude.com", "console.anthropic.com", "claude.ai"],
         ModelProviderKind::Codex => &["api.openai.com", "chatgpt.com", "auth.openai.com"],
         ModelProviderKind::Copilot => &["api.githubcopilot.com", "api.individual.githubcopilot.com", "github.com", "api.github.com"],
         ModelProviderKind::Antigravity => &[
@@ -1304,7 +1311,7 @@ fn select_executor() -> (Arc<dyn TurnExecutor>, SandboxStatus) {
     }
     #[cfg(target_os = "macos")]
     if seatbelt::available() {
-        let s = SandboxStatus { kind: ExecutorKind::Seatbelt, summary: "Seatbelt (sandbox-exec)".into(), notes: Vec::new() };
+        let s = SandboxStatus { kind: ExecutorKind::Seatbelt, summary: "Seatbelt (sandbox-exec)".into(), notes: Vec::new(), apparmor_fix: None };
         return (Arc::new(seatbelt::Seatbelt), s);
     }
     #[cfg(target_os = "linux")]
@@ -2215,11 +2222,14 @@ pub struct SandboxStatus {
     /// What this tier doesn't enforce here (residuals, kernel features
     /// missing), and what would restore a stronger tier.
     pub notes: Vec<String>,
+    /// On Linux, when AppArmor's user-namespace restriction keeps bubblewrap
+    /// out: the AppArmor profile that restores the bubblewrap tier.
+    pub apparmor_fix: Option<apparmor::AppArmorFix>,
 }
 
 impl SandboxStatus {
     pub fn unconfined(why: String, notes: Vec<String>) -> Self {
-        SandboxStatus { kind: ExecutorKind::Unconfined, summary: format!("no agent sandbox: {why}; CLI agent turns, commands, MCP servers and pre-flight tests are refused (any tier); tool-less HTTP model chat still runs"), notes }
+        SandboxStatus { kind: ExecutorKind::Unconfined, summary: format!("no agent sandbox: {why}; CLI agent turns, commands, MCP servers and pre-flight tests are refused (any tier); tool-less HTTP model chat still runs"), notes, apparmor_fix: None }
     }
 
     /// The tier's short name: `seatbelt`, `bwrap`, `landlock` or `unconfined`.

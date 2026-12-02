@@ -5,11 +5,12 @@ import { toast, errMsg } from "@/components/Toast";
 import { confirmDialog } from "@/components/Dialog";
 import { setupRun, workspaceRules4Status, workspaceRulesUpgrade, type PinOfferDto } from "@/lib/ipc";
 
-/// Settings > Workspace rules (workspace model v3, 15.2). Below rules 4 the
-/// Owner sees what upgrading changes and the readiness list (devices on an
-/// older Ligus by name and build: they go read-only here), and one button:
-/// one passkey, never back. On rules 4, agents that still name a runtime can
-/// be pinned to what it runs, so their model is theirs to change.
+/// Settings > Workspace rules (workspace model v3, 15.2). Below the newest
+/// rules this build enforces, the Owner sees what upgrading changes and the
+/// readiness list (devices on an older Ligus by name and build: they go
+/// read-only here), and one button: one passkey, never back. On rules 4 and
+/// later, agents that still name a runtime can be pinned to what it runs, so
+/// their model is theirs to change.
 export function WorkspaceRulesSection() {
   const qc = useQueryClient();
   const status = useQuery({ queryKey: ["rules4-status"], queryFn: workspaceRules4Status });
@@ -22,7 +23,7 @@ export function WorkspaceRulesSection() {
     mutationFn: workspaceRulesUpgrade,
     onSuccess: () => {
       refresh();
-      toast.success("This workspace is on rules 4.");
+      toast.success(`This workspace is on rules ${status.data?.latest}.`);
     },
     onError: (e) => toast.error(errMsg(e)),
   });
@@ -54,72 +55,72 @@ export function WorkspaceRulesSection() {
   const st = status.data;
   if (!st) return <p className="text-xs text-ink-soft">Loading…</p>;
 
-  if (st.rules < 4) {
-    if (!st.isOwner)
-      return (
-        <Section title="Workspace rules">
-          <p className="text-xs text-ink-soft" data-testid="rules4-not-owner">
-            This workspace is on rules {st.rules}. Its Owner can upgrade it.
-          </p>
-        </Section>
-      );
-    const readOnly = st.oldDevices.map((d) => d.name);
-    return (
-      <Section
-        title="Upgrade workspace rules"
-        info="Rules decide what every device accepts here. Rules 4 gives each agent its own model choice and keeps model server addresses on the hosts that run them. New workspaces start on it."
-      >
-        <p className="text-xs text-ink-soft" data-testid="rules4-intro">
-          Upgrading takes your passkey once and can't be undone.
+  const behind = st.rules < st.latest;
+  const readOnly = st.oldDevices.map((d) => d.name);
+  const rulesSection = !behind ? (
+    <Section title="Workspace rules">
+      <p className="text-xs text-ink-soft" data-testid="rules4-on">
+        This workspace is on rules {st.rules}.
+      </p>
+    </Section>
+  ) : !st.isOwner ? (
+    <Section title="Workspace rules">
+      <p className="text-xs text-ink-soft" data-testid="rules4-not-owner">
+        This workspace is on rules {st.rules}. Its Owner can upgrade it to rules {st.latest}.
+      </p>
+    </Section>
+  ) : (
+    <Section
+      title="Upgrade workspace rules"
+      help="rules.workspace-rules"
+      info={`Rules decide what every device accepts here. This workspace is on rules ${st.rules}; upgrading moves it to rules ${st.latest}, which new workspaces start on.`}
+    >
+      <p className="text-xs text-ink-soft" data-testid="rules4-intro">
+        Upgrading to rules {st.latest} takes your passkey once and can't be undone.
+      </p>
+      {st.readiness.length === 0 ? (
+        <p className="text-xs text-ink-soft" data-testid="rules4-ready">
+          Every device here is ready.
         </p>
-        {st.readiness.length === 0 ? (
-          <p className="text-xs text-ink-soft" data-testid="rules4-ready">
-            Every device here is ready.
-          </p>
-        ) : (
-          <ul className="space-y-1 text-xs" data-testid="rules4-readiness">
-            {st.readiness.map((l) => (
-              <li key={l}>{l}</li>
-            ))}
-          </ul>
-        )}
-        <FormDisclosure label="What changes" open={showChanges} onToggle={() => setShowChanges((v) => !v)}>
-          <ul className="space-y-1 px-2.5 text-xs text-ink-soft" data-testid="rules4-changes">
-            {st.changes.map((c) => (
-              <li key={c}>{c}</li>
-            ))}
-          </ul>
-        </FormDisclosure>
-        <Button
-          variant="primary"
-          size="md"
-          disabled={upgrade.isPending}
-          onClick={async () => {
-            const devices = readOnly.length ? ` ${readOnly.join(", ")} ${readOnly.length === 1 ? "goes" : "go"} read-only here until updated.` : "";
-            const ok = await confirmDialog(`Upgrade this workspace to rules 4?${devices} This can't be undone.`, {
-              title: "Upgrade workspace rules",
-              confirmLabel: "Upgrade",
-            });
-            if (ok) upgrade.mutate();
-          }}
-        >
-          Upgrade workspace rules
-        </Button>
-      </Section>
-    );
-  }
+      ) : (
+        <ul className="space-y-1 text-xs" data-testid="rules4-readiness">
+          {st.readiness.map((l) => (
+            <li key={l}>{l}</li>
+          ))}
+        </ul>
+      )}
+      <FormDisclosure label="What changes" open={showChanges} onToggle={() => setShowChanges((v) => !v)}>
+        <ul className="space-y-1 px-2.5 text-xs text-ink-soft" data-testid="rules4-changes">
+          {st.changes.map((c) => (
+            <li key={c}>{c}</li>
+          ))}
+        </ul>
+      </FormDisclosure>
+      <Button
+        variant="primary"
+        size="md"
+        disabled={upgrade.isPending}
+        onClick={async () => {
+          const devices = readOnly.length ? ` ${readOnly.join(", ")} ${readOnly.length === 1 ? "goes" : "go"} read-only here until updated.` : "";
+          const ok = await confirmDialog(`Upgrade this workspace to rules ${st.latest}?${devices} This can't be undone.`, {
+            title: "Upgrade workspace rules",
+            confirmLabel: "Upgrade",
+          });
+          if (ok) upgrade.mutate();
+        }}
+      >
+        Upgrade workspace rules
+      </Button>
+    </Section>
+  );
 
   return (
     <>
-      <Section title="Workspace rules">
-        <p className="text-xs text-ink-soft" data-testid="rules4-on">
-          This workspace is on rules 4.
-        </p>
-      </Section>
-      {st.pins.length > 0 && (
+      {rulesSection}
+      {st.rules >= 4 && st.pins.length > 0 && (
         <Section
           title="Pin agents to what they run"
-          info="These agents still name a runtime. Pinning one makes it carry its own model choice, so changing its model later needs no passkey. Each pin asks for your passkey once."
+          help="rules.pin" info="These agents still name a runtime. Pinning one makes it carry its own model choice, so changing its model later needs no passkey. Each pin asks for your passkey once."
         >
           <ul className="ligus-rowlist text-sm" data-testid="rules4-pins">
             {st.pins.map((p) => (

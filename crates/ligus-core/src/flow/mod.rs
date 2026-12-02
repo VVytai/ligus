@@ -15,7 +15,7 @@
 //!   out of rotation at once instead of waiting for its average to drift.
 //! - **Backpressure** ([`tremble`]): queue length and waiting time at the human
 //!   gate, a note telling upstream agents to stop opening new work, and opt-in
-//!   recruiting of more reviewers or an idle host.
+//!   recruiting of more reviewers.
 //! - **Threshold task board** ([`board`]) and **careers** ([`career`]): open
 //!   work is picked up by the agent whose threshold it crosses first, with
 //!   per-agent threshold diversity and a reversible default career.
@@ -206,8 +206,9 @@ pub struct EdgeWait {
     pub at_ms: i64,
 }
 
-/// A backpressure response that fired: more reviewers were asked, a stage was
-/// offered to an idle host, or upstream agents were told to stop opening work.
+/// A backpressure response that fired: more reviewers were asked (older logs
+/// also hold stages offered to an idle host, a removed feature, and
+/// stop-upstream notes posted in the chat).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecruitNotice {
@@ -245,8 +246,9 @@ pub struct HomeBeacon {
     /// The branch chats are cut from (e.g. `main`).
     #[serde(default)]
     pub base_branch: String,
-    /// Host that coordinates the workspace (runs its workflows, serves the
-    /// phone), if any.
+    /// A host an older build published as "coordinator". Nothing reads it
+    /// (the coordinator that runs workflows is the guards' lease); kept so
+    /// old beacons still parse.
     #[serde(default)]
     pub coordinator_host_id: String,
     /// Free-form note ("ask Ana for an invite").

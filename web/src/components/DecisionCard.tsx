@@ -7,6 +7,7 @@ import { answerAsk, revokeAccessGrant, type AccessItemDto, type AskChoice, type 
 import { toast, errMsg } from "@/components/Toast";
 import { docsUrl } from "@/lib/docs";
 import { openSettingsTab } from "@/lib/nav";
+import { cancelAskReply, startAskReply, useAskReply } from "@/lib/askReply";
 
 /// A decision card (docs/design/agent-questions.md 7.1): one per open
 /// question. The header and the effect line are Ligus's words; the quote is
@@ -48,7 +49,15 @@ export function settledLine(a: AskDto): string {
   const who = names.length <= 1 ? names[0] ?? "Someone" : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   const at = clock(a.answeredBy[a.answeredBy.length - 1]?.atMs ?? 0);
   if (a.declined) return `${who} said Not now${at ? ` · ${at}` : ""}`;
-  if (a.answer != null) return `${who} answered ${a.answer}${at ? ` · ${at}` : ""}`;
+  const choice = (a.answer ?? "").trim();
+  const words = (a.answerText ?? "").trim();
+  if (choice || words) {
+    // A choice reads as itself; free text shows its words, quoted.
+    const quoted = words ? `“${words.length > 280 ? `${words.slice(0, 280)}…` : words}”` : "";
+    const what = choice && quoted ? `${choice}: ${quoted}` : choice || quoted;
+    return `${who} answered ${what}${at ? ` · ${at}` : ""}`;
+  }
+  if (a.answer != null) return `${who} answered${at ? ` · ${at}` : ""}`;
   return `${a.agentName} stopped waiting.`;
 }
 
@@ -305,13 +314,14 @@ export function DecisionCard({ sessionId, ask, origin }: { sessionId: string; as
 
 function QuestionCard({ sessionId, ask, origin }: { sessionId: string; ask: AskDto; origin?: string }) {
   const qc = useQueryClient();
-  const [reply, setReply] = useState<string | null>(null);
+  // Reply is written in the chat's main composer, never in the card.
+  const replying = useAskReply(sessionId)?.askId === ask.askId;
   const [picked, setPicked] = useState<number | null>(null);
   const [hidden, setHidden] = useState(() => hiddenHere(ask.askId));
   const send = useMutation({
     mutationFn: (c: AskChoice) => answerAsk(sessionId, ask.askId, c),
     onSuccess: () => {
-      setReply(null);
+      cancelAskReply(ask.askId);
       void qc.invalidateQueries({ queryKey: ["asks", sessionId] });
       void qc.invalidateQueries({ queryKey: ["chatAttention"] });
     },
@@ -351,7 +361,7 @@ function QuestionCard({ sessionId, ask, origin }: { sessionId: string; ask: AskD
   };
   const textAllowed = ask.allowText || (ask.v < 2 && !grant);
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!ask.eligible || grant || reply !== null) return;
+    if (!ask.eligible || grant) return;
     const n = Number(e.key);
     if (Number.isInteger(n) && n >= 1 && n <= Math.min(5, ask.options.length)) {
       e.preventDefault();
@@ -446,33 +456,16 @@ function QuestionCard({ sessionId, ask, origin }: { sessionId: string; ask: AskD
               </Button>
             ))
           )}
-          {textAllowed &&
-            (reply === null ? (
-              <button type="button" className="text-sm text-ink-soft underline" onClick={() => setReply("")}>
-                Reply…
-              </button>
-            ) : (
-              <form
-                className="flex min-w-0 flex-1 gap-1.5"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (reply.trim()) choose({ text: reply.trim() });
-                }}
-              >
-                <input
-                  autoFocus
-                  aria-label="Your reply"
-                  maxLength={1000}
-                  className="min-w-0 flex-1 rounded-lg border px-2 py-1 text-sm"
-                  style={{ borderColor: "var(--ligus-line)", background: "var(--ligus-panel)" }}
-                  value={reply}
-                  onChange={(e) => setReply(e.target.value)}
-                />
-                <Button type="submit" variant="primary" disabled={!reply.trim() || send.isPending}>
-                  Send
-                </Button>
-              </form>
-            ))}
+          {textAllowed && (
+            <button
+              type="button"
+              className="text-sm text-ink-soft underline"
+              aria-pressed={replying}
+              onClick={() => startAskReply({ sessionId, askId: ask.askId, agentName: ask.agentName })}
+            >
+              Reply…
+            </button>
+          )}
           <button type="button" className="ml-auto text-sm text-ink-soft" onClick={notNow} disabled={send.isPending}>
             Not now
           </button>

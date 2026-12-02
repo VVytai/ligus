@@ -21,6 +21,7 @@
 
 pub mod apply;
 pub mod clone;
+pub mod fork_sync;
 pub mod git;
 pub mod marker;
 pub mod scan;

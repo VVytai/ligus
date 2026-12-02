@@ -3,7 +3,7 @@ import type { EntranceDto } from "./EntranceDto";
 import type { PendingJoinDto } from "./PendingJoinDto";
 
 /**
- * Dearth mode as the desktop shows it.
+ * Guarded mode (`dearth` in code and on the wire) as the desktop shows it.
  */
 export type DearthStateDto = { enabled: boolean, reason: string, broodPaths: Array<string>, allowedMcpServers: Array<string>, setBy: string, 
 /**
@@ -15,6 +15,11 @@ setAt: string,
  */
 canManage: boolean, defaultBroodPaths: Array<string>, pending: Array<PendingJoinDto>, 
 /**
- * The workspace's entrances and what dearth mode does to each.
+ * The workspace's entrances and what Guarded mode does to each.
  */
-entrances: Array<EntranceDto>, };
+entrances: Array<EntranceDto>, 
+/**
+ * Human members who are Admin or Owner: the two-Admin rule for new
+ * members and devices only has a second Admin to ask when this is 2+.
+ */
+adminCount: number, };

@@ -2221,6 +2221,9 @@ async fn live_gateway_turn_reads_a_file() {
 #[path = "tunnel/e2e_tests.rs"]
 mod tunnel_e2e;
 
+#[path = "tunnel/direct_e2e_tests.rs"]
+mod tunnel_direct_e2e;
+
 /// A message the box wrote as its own (since retired) member reads on the
 /// phone as the owner's, via the box.
 #[test]
@@ -2775,6 +2778,45 @@ async fn fork_checkouts_base_on_upstream_and_open_prs_there() {
     let wt = ligus_runtime::git_worktree::chat_worktree(&co, &chat_id).unwrap();
     assert_eq!(rev(&wt, "HEAD"), rev(&up_bare, "main"), "the chat branch starts from upstream's tip");
 
+    // Sync my fork: the fork's own main on the code host catches up with
+    // upstream (fast-forward only); the dry run pushes nothing.
+    let sf = format!("/v1/chats/{chat_id}/repo/sync-fork");
+    let g = h.get(&sf).await;
+    assert_eq!((g["fork"]["branch"].clone(), g["schedule"]["everyHours"].clone()), (json!("main"), json!(0)), "{g}");
+    assert_ne!(rev(&fork_bare, "main"), rev(&up_bare, "main"), "the fork is stale");
+    let d = h.send(reqwest::Method::POST, &sf, Some(json!({ "dryRun": true }))).await;
+    assert_eq!((d["state"].clone(), d["behind"].clone()), (json!("wouldUpdate"), json!(2)), "{d}");
+    assert_ne!(rev(&fork_bare, "main"), rev(&up_bare, "main"));
+    let r = h.send(reqwest::Method::POST, &sf, None).await;
+    assert_eq!(r["state"], "updated", "{r}");
+    assert_eq!(rev(&fork_bare, "main"), rev(&up_bare, "main"), "the fork's main is upstream's");
+    assert_eq!(h.send(reqwest::Method::POST, &sf, None).await["state"], "upToDate");
+    // A schedule: run by the box's loop, its result recorded.
+    let sc = h.send(reqwest::Method::PUT, &format!("{sf}/schedule"), Some(json!({ "everyHours": 24 }))).await;
+    assert_eq!(sc["schedule"]["everyHours"], 24, "{sc}");
+    let (c, v) = status_of(&h, reqwest::Method::PUT, &format!("{sf}/schedule"), Some(json!({ "everyHours": 9999 }))).await;
+    assert_eq!(c, 400, "{v}");
+    commit(&up_work, "UPSTREAM3.md");
+    assert_eq!(super::repos_api::fork_sync_once(&h.handle.shared, ligus_runtime::repos::scratch::now()), 1);
+    assert_eq!(rev(&fork_bare, "main"), rev(&up_bare, "main"), "the schedule synced it");
+    assert_eq!(h.get(&sf).await["schedule"]["lastResult"], "updated");
+    assert_eq!(super::repos_api::fork_sync_once(&h.handle.shared, ligus_runtime::repos::scratch::now()), 0, "not due again yet");
+    // Diverged: a commit only the fork has, and upstream moves on. Refused,
+    // and the fork is left as it was.
+    let side = h._tmp.path().join("fork-side");
+    git(h._tmp.path(), &["clone", "-q", fork_bare.to_str().unwrap(), side.to_str().unwrap()]);
+    // A fresh clone has no committer identity on a CI runner.
+    git(&side, &["config", "user.email", "t@t"]);
+    git(&side, &["config", "user.name", "t"]);
+    commit(&side, "FORK-ONLY.md");
+    commit(&up_work, "UPSTREAM4.md");
+    let before = rev(&fork_bare, "main");
+    let (c, v) = status_of(&h, reqwest::Method::POST, &sf, None).await;
+    assert_eq!(c, 409, "{v}");
+    assert!(v["error"].as_str().unwrap().contains("diverged"), "{v}");
+    assert_eq!(rev(&fork_bare, "main"), before, "never forced");
+    let _ = h.send(reqwest::Method::PUT, &format!("{sf}/schedule"), Some(json!({ "everyHours": 0 }))).await;
+
     // PR: readable branch on the fork, a draft upstream.
     std::fs::write(wt.join("FIX.md"), "fix\n").unwrap();
     git(&wt, &["add", "-A"]);
@@ -2873,6 +2915,8 @@ async fn repo_writes_need_a_box_that_can_write() {
         (reqwest::Method::POST, "/v1/repos/clone".to_string(), Some(json!({ "repo": "a/b" }))),
         (reqwest::Method::PUT, format!("/v1/chats/{chat_id}/repo"), Some(json!({ "repo": null }))),
         (reqwest::Method::POST, format!("/v1/chats/{chat_id}/repo/pull"), None),
+        (reqwest::Method::POST, format!("/v1/chats/{chat_id}/repo/sync-fork"), None),
+        (reqwest::Method::PUT, format!("/v1/chats/{chat_id}/repo/sync-fork/schedule"), Some(json!({ "everyHours": 24 }))),
         (reqwest::Method::POST, format!("/v1/chats/{chat_id}/pr"), Some(json!({ "title": "x" }))),
     ] {
         let (c, v) = status_of(&h, m, &path, body).await;
@@ -5196,6 +5240,8 @@ async fn repo_owner_actions_refuse_the_bearer_off_loopback() {
         // workspace's repos too, and were open to every bearer holder.
         (reqwest::Method::POST, format!("/v1/chats/{chat}/pr"), json!({ "title": "x" })),
         (reqwest::Method::POST, format!("/v1/chats/{chat}/repo/pull"), json!({})),
+        (reqwest::Method::POST, format!("/v1/chats/{chat}/repo/sync-fork"), json!({})),
+        (reqwest::Method::PUT, format!("/v1/chats/{chat}/repo/sync-fork/schedule"), json!({ "everyHours": 24 })),
         (reqwest::Method::POST, "/v1/workspace-repos".to_string(), json!({ "input": "https://github.com/a/b" })),
         (reqwest::Method::DELETE, format!("/v1/workspace-repos/{}", Uuid::new_v4()), json!({})),
         (reqwest::Method::POST, format!("/v1/workspace-repos/{}/confirm", Uuid::new_v4()), json!({ "checkout": "nowhere" })),

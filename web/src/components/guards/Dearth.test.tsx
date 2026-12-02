@@ -34,7 +34,7 @@ vi.mock("@/lib/ipc", () => ({
 vi.mock("@/components/Toast", () => ({ toast: { success: vi.fn(), error: vi.fn() }, errMsg: (e: unknown) => String(e) }));
 
 import { DearthBanner, dearthSummary } from "./DearthBanner";
-import { GuardsSection, hygieneSummary, windowTone } from "./GuardsSection";
+import { GuardsSection, guardedEffects, hygieneSummary, windowTone } from "./GuardsSection";
 
 const base: DearthStateDto = {
   enabled: false,
@@ -47,6 +47,7 @@ const base: DearthStateDto = {
   defaultBroodPaths: [".github/**"],
   pending: [],
   entrances: [{ name: "linear", kind: "mcp", state: "open" }],
+  adminCount: 2,
 };
 
 const wrap = (ui: React.ReactNode) =>
@@ -57,7 +58,7 @@ beforeEach(() => {
   approveJoin.mockClear();
 });
 
-describe("dearth banner", () => {
+describe("Guarded mode banner", () => {
   it("is hidden when off and visible when on", async () => {
     state.d = base;
     const { unmount } = wrap(<DearthBanner onManage={() => {}} />);
@@ -68,6 +69,7 @@ describe("dearth banner", () => {
     const onManage = vi.fn();
     wrap(<DearthBanner onManage={onManage} />);
     await waitFor(() => expect(screen.getByTestId("dearth-banner")).toBeInTheDocument());
+    expect(screen.getByText("Guarded mode is on")).toBeInTheDocument();
     expect(screen.getByText("(leaked invite)")).toBeInTheDocument();
     expect(screen.getByText("1 waiting for approval")).toBeInTheDocument();
     await userEvent.click(screen.getByText("Manage"));
@@ -76,17 +78,19 @@ describe("dearth banner", () => {
 
   it("summarizes the restrictions", () => {
     expect(dearthSummary({ ...base, allowedMcpServers: [] })).toContain("no network tools");
-    expect(dearthSummary({ ...base, allowedMcpServers: ["a", "b"] })).toContain("2 allow-listed MCP servers");
+    expect(dearthSummary({ ...base, allowedMcpServers: ["a", "b"] })).toContain("2 allowed MCP servers");
   });
 });
 
 describe("guards settings", () => {
-  it("switches dearth mode on with the edited lists", async () => {
+  it("turns Guarded mode on with the edited lists", async () => {
     state.d = base;
     wrap(<GuardsSection />);
-    await waitFor(() => expect(screen.getByText("Switch on")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Turn on")).toBeInTheDocument());
+    expect(screen.getByTestId("guarded-heading").textContent).toBe("Guarded mode · Off");
+    expect(screen.queryByText(/When it's on/)).toBeNull();
     await userEvent.type(screen.getByPlaceholderText("e.g. invite link leaked"), "audit");
-    await userEvent.click(screen.getByText("Switch on"));
+    await userEvent.click(screen.getByText("Turn on"));
     expect(setDearthMode).toHaveBeenCalledWith(true, "audit", [".github/**"], []);
   });
 
@@ -101,9 +105,36 @@ describe("guards settings", () => {
     };
     wrap(<GuardsSection />);
     await waitFor(() => expect(screen.getByText("Bob")).toBeInTheDocument());
-    expect(screen.queryByText("Switch off")).toBeNull();
+    expect(screen.queryByText("Turn off")).toBeNull();
+    expect(screen.getByTestId("guarded-heading").textContent).toBe("Guarded mode · On");
     expect(screen.queryByText("Approve")).toBeNull();
     expect(screen.getByText("needs another Admin")).toBeInTheDocument();
+  });
+});
+
+describe("Guarded mode effects", () => {
+  it("mutes only the effects that aren't in effect, with a reason", () => {
+    const two = guardedEffects(base);
+    expect(two.map((e) => e.idle)).toEqual(["", "", "", ""]);
+    expect(two[0].text).toContain("two different Admins");
+    const none = guardedEffects({ ...base, broodPaths: [] });
+    expect(none[2].idle).toContain("No protected paths");
+  });
+
+  it("says plainly that no one new can join with one Admin, and links to People", async () => {
+    const one = guardedEffects({ ...base, adminCount: 1 });
+    expect(one[0]).toMatchObject({ text: "No one new can join while it's on — you're the only Admin.", idle: "", addAdmin: true });
+    expect(guardedEffects({ ...base, adminCount: 1, canManage: false })[0]).toMatchObject({ addAdmin: false });
+    state.d = { ...base, adminCount: 1 };
+    const onOpenPeople = vi.fn();
+    wrap(<GuardsSection onOpenPeople={onOpenPeople} />);
+    await waitFor(() => expect(screen.getByTestId("guarded-effects")).toBeInTheDocument());
+    const effects = screen.getByTestId("guarded-effects");
+    expect(effects.querySelectorAll("li[data-idle]").length).toBe(0);
+    const line = screen.getByText(/No one new can join while it's on/).closest("li")!;
+    expect(line.className).not.toContain("text-ink-soft");
+    await userEvent.click(screen.getByText("Add a second Admin"));
+    expect(onOpenPeople).toHaveBeenCalled();
   });
 });
 

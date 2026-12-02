@@ -214,9 +214,13 @@ export function EditorView() {
     try {
       content = await readWorkspaceFile(path);
     } catch (e) {
-      toast.error(`Couldn't open ${path}: ${errMsg(e)}`);
+      // A tab reopened from last time whose file has since gone just closes
+      // quietly; only a file you asked to open now reports the failure.
+      if (editorStore.isRestored(path)) editorStore.closeTab(path);
+      else toast.error(`Couldn't open ${path}: ${errMsg(e)}`);
       return null;
     }
+    editorStore.markLoaded(path);
     const model = monaco.editor.createModel(content, languageForPath(path));
     model.onDidChangeContent(() => {
       if (suppressDirty.current) return;
@@ -349,6 +353,22 @@ export function EditorView() {
         if (gutterTimer.current) clearTimeout(gutterTimer.current);
         gutterTimer.current = setTimeout(() => void refreshGutter(mountedPath.current), 350);
       });
+      // Note the cursor and scroll (debounced) so they survive a relaunch.
+      let posTimer: ReturnType<typeof setTimeout> | null = null;
+      const notePos = () => {
+        if (posTimer) clearTimeout(posTimer);
+        posTimer = setTimeout(() => {
+          const path = mountedPath.current;
+          const p = editor.getPosition();
+          if (!path || !p || editor.getModel() !== models.current.get(path)) return;
+          editorStore.notePosition(path, { line: p.lineNumber, column: p.column, scrollTop: editor.getScrollTop() });
+        }, 400);
+      };
+      editor.onDidChangeCursorPosition(notePos);
+      editor.onDidScrollChange(notePos);
+      editor.onDidDispose(() => {
+        if (posTimer) clearTimeout(posTimer);
+      });
       setReady(true);
     },
     [save, refreshGutter],
@@ -373,6 +393,16 @@ export function EditorView() {
       editor.setModel(model);
       const vs = viewStates.current.get(activePath);
       if (vs) editor.restoreViewState(vs);
+      else {
+        // First showing this session: put the cursor and scroll back where
+        // they were last time (clamped, in case the file got shorter).
+        const pos = editorStore.getPosition(activePath);
+        if (pos) {
+          const line = Math.min(pos.line, model.getLineCount());
+          editor.setPosition({ lineNumber: line, column: Math.min(pos.column, model.getLineMaxColumn(line)) });
+          editor.setScrollTop(pos.scrollTop);
+        }
+      }
       mountedPath.current = activePath;
       // Drop the throwaway model @monaco-editor/react created on mount.
       const init = initialModel.current;

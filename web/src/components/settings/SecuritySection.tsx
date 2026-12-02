@@ -100,7 +100,7 @@ export function SecuritySection() {
             Register a passkey
           </Button>
         }
-        info="A passkey confirms that you, not just your device, approved an admin action. Any passkey works: Touch ID and iCloud Keychain, Windows Hello, Google Password Manager, a phone, or a security key. Register at least two."
+        help="security.passkeys" info="A passkey confirms that you, not just your device, approved an admin action. Any passkey works: Touch ID and iCloud Keychain, Windows Hello, Google Password Manager, a phone, or a security key. Register at least two."
       >
         {status.isError && (
           <p role="alert" className="text-xs" style={{ color: "var(--ligus-danger-ink)" }}>
@@ -156,7 +156,7 @@ export function SecuritySection() {
           </Sheet>
         )}
       </Section>
-      <Section title="Recovery key" info="24 words that stand in for a lost passkey.">
+      <Section title="Recovery key" help="security.recovery-key" info="24 words that stand in for a lost passkey.">
         <p className="text-xs text-ink-soft">Shown once and never stored: write them down and keep them offline.</p>
         {words ? (
           <div className="space-y-2 rounded-xl border px-3 py-2.5" style={fieldStyle}>
@@ -180,7 +180,7 @@ export function SecuritySection() {
       {st && st.rules < 3 && st.isOwner && (
         <Section
           title="Stricter device rules"
-          info="Rules 3: a device counts only once it accepted its approval, duplicate members retire into their person, and model keys are refused on the log. Devices on Ligus 0.3 become read-only here."
+          help="rules.rules-3" info="Rules 3: a device counts only once it accepted its approval, duplicate members retire into their person, and model keys are refused on the log. Devices on Ligus 0.3 become read-only here."
         >
           <p className="text-xs text-ink-soft" data-testid="rules3-intro">
             New workspaces start on these rules. Switching this one is confirmed with your passkey and can't be undone.

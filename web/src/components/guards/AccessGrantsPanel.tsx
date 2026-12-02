@@ -68,6 +68,7 @@ export function AccessGrantsPanel() {
   return (
     <Section
       title="Access you've given agents"
+      help="guards.access-grants"
       info="When a sandbox blocks something an agent needs, it can ask the person who started its turn for one narrow grant on an access card: an exact public site, a network preset, web search or read-only GitHub. Allowed for this turn, or for this chat (only that agent's turns you start there, on the machine that runs it, for 7 days at most). Revoke takes it back everywhere at once."
     >
       <Hint>

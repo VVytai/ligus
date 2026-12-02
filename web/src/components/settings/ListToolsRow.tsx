@@ -24,7 +24,7 @@ export function ListToolsRow() {
         <span className="text-sm">List this computer's tools</span>
         <InfoTip
           label="List this computer's tools"
-          text="Members see which coding tools this computer can run and whether they're signed in, so they can place agents here. Names only: no keys, accounts or addresses. Off: this computer lists none."
+          help="host.list-tools" text="Members see which coding tools this computer can run and whether they're signed in, so they can place agents here. Names only: no keys, accounts or addresses. Off: this computer lists none."
         />
       </div>
       <Switch on={on.data} label="List this computer's tools" disabled={save.isPending} onChange={(v) => save.mutate(v)} />

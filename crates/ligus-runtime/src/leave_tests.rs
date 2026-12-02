@@ -106,7 +106,7 @@ async fn a_teammate_leaves_with_their_passkey_and_the_founder_cant() {
     taylor.sync().await;
     mac.sync().await;
     let (_, t) = mac.svc.store().load_config(ws, None, None).unwrap();
-    assert_eq!(t.current().rules, ligus_core::authz::RULES_V4, "a 0.5 workspace is on rules 4");
+    assert_eq!(t.current().rules, ligus_core::authz::RULES_NEW_WORKSPACE, "a new workspace is on the newest rules");
 
     // The founder stays.
     match mac.svc.leave_check(ws).unwrap() {

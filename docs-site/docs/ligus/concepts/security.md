@@ -122,7 +122,7 @@ an API model calling MCP tools:
 
 - **Isolated worktree.** An agent that can edit files runs in its own git
   worktree, and its changes come back as a proposal for review. While the
-  envelope is tightened (dearth mode, a chat lockdown), a turn that can't get
+  envelope is tightened (Guarded mode, a chat lockdown), a turn that can't get
   a worktree is refused instead of running in place.
 - **Filesystem allow-list.** Agents never write into `.git`, `.ligus`,
   `.claude`, `.vscode` or the workspace config files. Ligus's built-in file
@@ -201,11 +201,13 @@ turns refused, where neither is available. The table shows the first.
 - **Egress proxy.** Each turn gets its own HTTP `CONNECT` proxy on
   `127.0.0.1`, with a random credential in the child's `HTTPS_PROXY`. It
   allows exactly the runtime's model endpoints (Claude Code:
-  `api.anthropic.com`, `console.anthropic.com`, `claude.ai`; Codex:
+  `api.anthropic.com`, `platform.claude.com` (where its sign-in token is
+  refreshed), `console.anthropic.com`, `claude.ai`, and no telemetry or
+  feature-flag host; Codex:
   `api.openai.com`, `chatgpt.com`, `auth.openai.com`; Copilot:
   `api.githubcopilot.com`, `github.com`, `api.github.com`; Antigravity: the
   Google endpoints; an API runtime: its base URL) plus the hosts of the MCP
-  servers this chat may reach. Under dearth mode only the allow-listed MCP
+  servers this chat may reach. Under Guarded mode only the allow-listed MCP
   servers' hosts are added; under a chat lockdown only the model endpoints
   remain. The `CONNECT` host and the TLS server name (SNI) must both match;
   there is no TLS interception, except for the three GitHub hosts when you
@@ -254,7 +256,9 @@ turns refused, where neither is available. The table shows the first.
   TCP is limited by port rather than address, other processes are visible,
   and nothing can be created at the worktree's top level. See
   [The Linux agent sandbox](../../operate/ops/linux-sandbox.md), including the
-  optional AppArmor profile that restores bubblewrap on Ubuntu 24.04.
+  [AppArmor profile](../../operate/ops/linux-sandbox.md#apparmor-profile) that
+  restores bubblewrap on Ubuntu 24.04 (`ligus doctor --sandbox` prints it for
+  the host).
 - **Why the macOS profile is default-allow.** The Seatbelt profile allows
   by default and then denies what matters: every file write outside the
   turn's paths, reads of Ligus's data and your credential dirs, all network
@@ -553,7 +557,8 @@ bound code folder):
 | `mcp-proxy.anthropic.com` | the proxy behind your claude.ai MCP connectors (Drive, Gmail, ...) | Only if you want those connectors in Ligus turns: switch on the `claude-connectors` preset below. |
 
 Ligus treats these, and other known telemetry and error-reporting hosts
-(Datadog, Sentry, Statsig), as *known optional*: they're recorded and
+(Datadog, Sentry, Statsig, including Claude Code's
+`statsig.anthropic.com`), as *known optional*: they're recorded and
 logged but don't post a chat notice. When a turn is refused anything else,
 the notice names it, says how to allow it, and lists the optional ones
 apart as not affecting the turn.
@@ -587,7 +592,7 @@ config file can switch one on for you. Turns that run on another device
 follow that device's settings.
 
 A preset never loosens a guard. It applies only while the chat's egress is
-open: under [dearth mode](#dearth-mode-a-tighter-entrance-on-demand) the
+open: under [Guarded mode](#guarded-mode-a-tighter-entrance-on-demand) the
 chat keeps only its allow-listed MCP servers, and under a chat
 [lockdown](#self-medication-a-chat-that-shows-infection-locks-itself-down)
 only the model endpoints. **Settings → Guards** shows *ignored* on the chat
@@ -623,7 +628,7 @@ It stays narrow:
 - **Redirects:** followed only within the linked host and its `www.` twin.
   A redirect to any other host is blocked (the chat names it); send that
   link too if you want the agent to follow it.
-- **Never under a guard.** Under dearth mode or a chat lockdown, links
+- **Never under a guard.** Under Guarded mode or a chat lockdown, links
   widen nothing.
 - The agent gets the hosts, not more: it can't add hosts of its own, and
   links it finds on a page stay blocked.
@@ -776,7 +781,7 @@ never sees. So every Claude Code turn Ligus starts (desktop, `ligus serve`,
 | Feature | In a Ligus turn | How |
 |---|---|---|
 | Read, edit, write, search files; in-process sub-agents | **Yes**, at the chat's permission tier | `--tools` allow-list. Sub-agents run in the same process, sandbox and tool set. |
-| Shell (`Bash`) | At the *Edits + shell* tier and up, while egress is open, in a turn the workspace Owner started (or with an Owner's grant to the agent) | `--tools`; denied under dearth mode or a lockdown, and [for other members' turns](#owner-only-shell) |
+| Shell (`Bash`) | At the *Edits + shell* tier and up, while egress is open, in a turn the workspace Owner started (or with an Owner's grant to the agent) | `--tools`; denied under Guarded mode or a lockdown, and [for other members' turns](#owner-only-shell) |
 | Ligus's own tools (`mcp__ligus__*`) | **Yes**, pre-approved | `--allowedTools mcp__ligus`. Ligus authorizes each call itself. |
 | The chat's MCP servers (Settings → MCP, filtered by the envelope) | **Yes**; pre-approved when the author may write | `--strict-mcp-config` with only those servers, `--allowedTools mcp__<id>` |
 | Web search (`WebSearch`) | **Yes**, pre-approved, while the chat's egress is open | Web search runs on Anthropic's side, so the egress proxy never sees it; Ligus follows the chat's egress policy instead and removes it when egress is restricted. |
@@ -809,7 +814,7 @@ hooks, and get your plugins and skills (your `~/.claude/plugins`, `skills`,
 home). Hooks and plugins then run inside the turn's OS sandbox, under its
 write, read and egress rules. The opt-in is off by default, stored on this
 device only (`cli_user_config_workspaces` in `settings.json`), and ignored
-while a chat is locked down or the workspace is in dearth mode. It never
+while a chat is locked down or Guarded mode is on. It never
 brings back the tools in the *No* rows above, and MCP stays strict (use
 Settings → MCP to give a chat a server). The same switch lets Codex turns
 load your `~/.codex/config.toml` (below). Turns on `ligus serve`,
@@ -1071,9 +1076,11 @@ last line has kind `cursor`; pass its `ligus.cursor` value as the next
 which observes every chat again). Readers should reject lines whose
 `schema` they don't know and ignore kinds they don't.
 
-## Dearth mode: a tighter entrance on demand
+<a id="dearth-mode-a-tighter-entrance-on-demand"></a>
 
-An Admin can put the workspace in [dearth mode](../features/guards.md#dearth-mode)
+## Guarded mode: a tighter entrance on demand {#guarded-mode-a-tighter-entrance-on-demand}
+
+An Admin can put the workspace in [Guarded mode](../features/guards.md#guarded-mode)
 when it is under pressure. New members then need two different Admins, a
 newly certified device needs an Admin of another account to approve it before
 its certificate counts, agents keep only allow-listed MCP servers, and changes
@@ -1083,7 +1090,7 @@ ingest: a vote counts toward a human gate only when the voter it names is the
 person who signed it, and an approval carried inside a proposal snapshot never
 counts.
 
-While dearth mode is on, every device holds, in every identity mode, the
+While Guarded mode is on, every device holds, in every identity mode, the
 events of a device still waiting for its second approval and any event no
 certified device vouches for. Held events aren't dropped: sync waits on
 them and judges them again, so they apply once the device is approved. The
@@ -1092,7 +1099,7 @@ reads the paths in the proposal's diff itself, not the list the author
 declared, and matches them case-insensitively; a human approval stops
 counting if the patch changes afterwards.
 
-Residual: outside dearth mode, the default identity mode still accepts events
+Residual: outside Guarded mode, the default identity mode still accepts events
 from a device with no certificate.
 
 ## Self-medication: a chat that shows infection locks itself down
@@ -1119,7 +1126,7 @@ it. So the changes that decide who can do what in a workspace also need a
   if you lose one.
 - **What asks for it:** adding or removing people and changing roles,
   approving joins, revoking a device, rotating keys, guard changes such as
-  dearth mode or clearing a lockdown, workflow definitions, changing an
+  Guarded mode or clearing a lockdown, workflow definitions, changing an
   agent's host or runtime, and votes on proposals a person has to decide.
 - **Any passkey works:** Touch ID and iCloud Keychain, Windows Hello, Google
   Password Manager, a phone over QR, a YubiKey. The desktop asks through
@@ -1130,6 +1137,15 @@ it. So the changes that decide who can do what in a workspace also need a
   the iPhone app asks directly.
 - **Agents never count as you.** An agent's output can't vote, approve or
   administer, whatever it says.
+
+### The recovery key {#recovery-key}
+
+The **recovery key** is 24 words that stand in for a lost passkey: with it,
+you confirm in the same sheet and register a new passkey. Without it, someone
+who loses every passkey can't make those changes again. Ligus shows it once,
+when you create your first workspace; see it again or make a new one in
+**Settings → Passkeys & keys**. See
+[Recovery key](../../operate/security/runbooks.md#recovery-key).
 
 Every device checks these assertions itself, offline. The full list of
 events, what exactly is signed and how it is verified are in

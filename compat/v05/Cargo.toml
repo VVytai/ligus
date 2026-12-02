@@ -1,0 +1,16 @@
+[package]
+name = "ligus-compat-v05"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Mixed-version tests against the released 0.5.0 core: rules-4 logs fold alike, rules 5 is read-only there."
+
+[workspace]
+
+[dependencies]
+
+[dev-dependencies]
+ligus-core = { path = "../../crates/ligus-core" }
+ligus-core-v05 = { package = "ligus-core", git = "https://github.com/langstroth-ai/ligus", tag = "v0.5.0" }
+serde_json = "1"
+uuid = { version = "1", features = ["v4", "serde"] }

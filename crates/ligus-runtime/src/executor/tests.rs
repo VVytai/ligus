@@ -1959,3 +1959,36 @@ fn a_scratch_repo_in_the_data_dir_runs_agents_with_the_usual_rules() {
     let (ok, _) = run_sh(&*e, &f, &format!("echo x > '{}'", repo.join("MAIN.md").display()), isolated());
     assert!(!ok || std::fs::read_to_string(repo.join("MAIN.md")).unwrap() == "main", "outside the worktree stays unwritable");
 }
+
+/// Claude Code's sign-in needs its token host: OAuth exchange and refresh
+/// go to platform.claude.com for Console and claude.ai accounts alike, so a
+/// turn whose token needed refreshing failed with nothing to show. Its
+/// telemetry stays blocked.
+#[test]
+fn claude_code_reaches_its_sign_in_hosts_but_not_telemetry() {
+    let hosts: Vec<String> = provider_endpoints(ModelProviderKind::ClaudeCode).into_iter().map(|h| h.host).collect();
+    for needed in ["api.anthropic.com", "platform.claude.com", "claude.ai"] {
+        assert!(hosts.iter().any(|h| h == needed), "{needed} missing: {hosts:?}");
+    }
+    for h in provider_endpoints(ModelProviderKind::ClaudeCode) {
+        assert_ne!(crate::egress::classify_refused(&h), crate::egress::RefusedKind::Telemetry, "{h}");
+        assert!(!h.host.contains("datadoghq") && !h.host.contains("sentry") && !h.host.contains("statsig"), "{h}");
+    }
+}
+
+/// Claude Code's feature-flag host isn't on its list of required hosts, so
+/// a Claude Code turn is refused it like Datadog and Sentry, and a refusal
+/// is quiet (known optional).
+#[test]
+fn claude_code_statsig_is_blocked_like_telemetry() {
+    let open = SandboxEnvelope::workspace_default();
+    let cc = Purpose::Agent(ModelProviderKind::ClaudeCode);
+    let allow = allow_of(&preset_plan(&open, cc, &HostPaths::default(), &[]));
+    assert!(allow.contains(&HostPort::new("platform.claude.com", 443)), "{allow:?}");
+    for blocked in ["statsig.anthropic.com", "http-intake.logs.us5.datadoghq.com", "o1.ingest.sentry.io"] {
+        let hp = HostPort::new(blocked, 443);
+        assert!(!allow.contains(&hp), "{blocked} must not be allowed: {allow:?}");
+        assert_eq!(crate::egress::classify_refused(&hp), crate::egress::RefusedKind::Telemetry, "{blocked}");
+    }
+    assert_eq!(crate::egress::refused_notice(&[HostPort::new("statsig.anthropic.com", 443)]), None, "a refused statsig posts no chat notice");
+}

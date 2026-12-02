@@ -24,7 +24,7 @@ pub enum Surface {
 pub enum OpsError {
     /// This surface can't do it (the engine names one that can).
     Unsupported,
-    /// The workspace's rules refused it (a role, lockdown).
+    /// The workspace's rules refused it (a role, Guarded mode).
     Refused(String),
     /// The network, the relay or the server didn't answer.
     Offline(String),
@@ -337,11 +337,11 @@ pub trait SetupOps {
     fn my_role(&self) -> Option<WorkspaceRole> {
         None
     }
-    /// The workspace is in lockdown (dearth mode).
+    /// Guarded mode (dearth, in code) is on for the workspace.
     fn lockdown(&self) -> bool {
         false
     }
-    /// MCP server ids lockdown still allows.
+    /// MCP server ids Guarded mode still allows.
     fn lockdown_mcp_allowed(&self) -> Vec<String> {
         Vec::new()
     }
@@ -392,6 +392,13 @@ pub trait SetupOps {
         } else {
             Err(OpsError::Unsupported)
         }
+    }
+    /// Add an agent that carries its own run spec (rules 4): `run` is
+    /// (harness, source, model), `host_id` where it runs (empty: its owner's
+    /// own devices). One record, one event, and no workspace runtime first.
+    fn add_agent_run(&mut self, name: &str, run: &(String, String, String), host_id: &str) -> OpsResult<Uuid> {
+        let _ = (name, run, host_id);
+        Err(OpsError::Unsupported)
     }
     /// Change an existing agent in one record (Change model…, Runs on…).
     fn change_agent(&mut self, agent_id: Uuid, edit: &AgentEdit) -> OpsResult<()> {

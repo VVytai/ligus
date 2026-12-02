@@ -2415,7 +2415,7 @@ export const listGuardSignals = (afterRow?: number, kind?: string, limit?: numbe
     limit: limit ?? null,
   });
 
-// ── Workspace guards: dearth mode ──
+// ── Workspace guards: Guarded mode (dearth, in code) ──
 export type { DearthStateDto } from "@/bindings/DearthStateDto";
 export type { PendingJoinDto } from "@/bindings/PendingJoinDto";
 export type { EntranceDto } from "@/bindings/EntranceDto";
@@ -2423,7 +2423,7 @@ export type { EntranceDto } from "@/bindings/EntranceDto";
 export const getDearthState = () =>
   invoke<import("@/bindings/DearthStateDto").DearthStateDto>("get_dearth_state");
 
-/// Switch dearth mode (Admin+). Lists are trimmed; empty entries dropped.
+/// Switch Guarded mode (Admin+). Lists are trimmed; empty entries dropped.
 export const setDearthMode = (
   enabled: boolean,
   reason: string,
@@ -2431,7 +2431,7 @@ export const setDearthMode = (
   allowedMcpServers: string[],
 ) => invoke<void>("set_dearth_mode", { workspaceId: shownWorkspace(), enabled, reason, broodPaths, allowedMcpServers });
 
-/// Approve a member or device waiting on dearth mode's second approval.
+/// Approve a member or device waiting on Guarded mode's second approval.
 export const approveJoin = (subject: string) => invoke<void>("approve_join", { workspaceId: shownWorkspace(), subject });
 
 // ── Sandbox (Phase C): effective policy and signed grants ──
@@ -2773,7 +2773,7 @@ export type SecurityStatusDto = {
 };
 /** What the "Confirm with passkey" sheet shows while a ceremony runs. `via`:
  * `browser` (the hand-off page is open), `native` (the system passkey dialog
- * is up), `dismissed` (the person closed the system dialog). */
+ * is up), `dismissed` (the system dialog closed, or couldn't open twice). */
 export type PresencePromptDto = {
   kind: string;
   summary: string;
@@ -2787,7 +2787,7 @@ export const passkeyRegister = (label: string) => invoke<void>("passkey_register
 export const recoveryKeyCreate = () => invoke<string>("recovery_key_create");
 export const passkeyRemove = (credentialId: string) => invoke<void>("passkey_remove", { workspaceId: shownWorkspace(), credentialId });
 export const workspaceRulesSet = (version: number) => invoke<void>("workspace_rules_set", { workspaceId: shownWorkspace(), version });
-// ── Workspace rules 4 (workspace model v3, 15.2; app/src/rules4_ui.rs) ─────
+// ── Workspace rules (rules 4: workspace model v3, 15.2; rules 5: 0.6; app/src/rules4_ui.rs) ─────
 
 export type DeviceBuildDto = { name: string; person: string; build: string | null };
 export type EndpointRuntimeDto = {
@@ -2800,8 +2800,10 @@ export type EndpointRuntimeDto = {
 export type PinOfferDto = { agentId: string; name: string; label: string; mine: boolean };
 export type Rules4StatusDto = {
   rules: number;
+  /** The newest rules this build enforces: what an upgrade switches to. */
+  latest: number;
   isOwner: boolean;
-  /** What switching to rules 4 changes, one plain line each. */
+  /** What switching to `latest` changes, one plain line each (empty: on it already). */
   changes: string[];
   /** The readiness list, one plain line each (empty: nothing to say). */
   readiness: string[];
@@ -2812,7 +2814,7 @@ export type Rules4StatusDto = {
   pins: PinOfferDto[];
 };
 export const workspaceRules4Status = () => invoke<Rules4StatusDto>("workspace_rules4_status", { workspaceId: shownWorkspace() });
-/** The Owner's switch to rules 4: one passkey, never back. `true` when it switched. */
+/** The Owner's switch to the newest rules: one passkey, never back. `true` when it switched. */
 export const workspaceRulesUpgrade = () => invoke<boolean>("workspace_rules_upgrade", { workspaceId: shownWorkspace() });
 /** Move a runtime's model server address to this computer (rules 4); returns how many agents moved. */
 export const runtimeEndpointMove = (runtimeId: string) => invoke<number>("runtime_endpoint_move", { workspaceId: shownWorkspace(), runtimeId });
@@ -2905,7 +2907,16 @@ export interface WorkspaceRepoDto {
   removed: boolean;
   /// This device: its own checkout path, and folders a scan found.
   /// `viaAlias`: the checkout matches only through an accepted synced alias.
-  here: { state: string; code: string; viaFork: boolean; viaAlias?: boolean; path: string | null; found: string[] };
+  here: {
+    state: string;
+    code: string;
+    viaFork: boolean;
+    viaAlias?: boolean;
+    path: string | null;
+    found: string[];
+    /// A fork checkout: the parent project, the fork, and the branch Sync my fork keeps current.
+    fork?: { upstream: string; fork: string; branch: string } | null;
+  };
   hosts: RepoHostCoverage[];
   /// Same claimed history as this other repo, different canonical.
   lookalikeOf?: string | null;
@@ -2998,6 +3009,20 @@ export const acceptRepoAlias = (alias: string, accept: boolean, target?: string)
 export const bindRepoCheckout = (repoId: string, path: string) => invoke<void>("bind_repo_checkout", { repoId, path });
 export const unbindRepoCheckout = (repoId: string, path: string) => invoke<void>("unbind_repo_checkout", { repoId, path });
 export const rescanRepos = (root?: string) => invoke<number>("rescan_repos", { root: root ?? null });
+/// What Sync my fork did: `upToDate`, `updated`, `wouldUpdate` (dry run) or `forkAhead`.
+export interface ForkSyncDto {
+  state: "upToDate" | "updated" | "wouldUpdate" | "forkAhead";
+  upstream: string;
+  fork: string;
+  branch: string;
+  before: string;
+  after: string;
+  behind: number;
+  dryRun: boolean;
+}
+/// Sync my fork: fast-forward the fork's default branch on the code host to
+/// upstream's, never forced (an error when it diverged).
+export const syncForkCheckout = (repoId: string, dryRun = false) => invoke<ForkSyncDto>("sync_fork_checkout", { repoId, dryRun });
 export const setRepoCoverageReporting = (on: boolean | null) => invoke<void>("set_repo_coverage_reporting", { workspaceId: shownWorkspace(), on });
 export const chatWorkspaceRepo = (sessionId: string) => invoke<ChatWorkspaceRepoDto | null>("chat_workspace_repo", { sessionId });
 export const setChatWorkspaceRepo = (sessionId: string, repoId: string | null, baseBranch = "") =>
@@ -3139,7 +3164,7 @@ export const setupFlows = () => invoke<SetupFlowDef[]>("setup_flows");
 export const setupStatus = () => invoke<SetupStatus[]>("setup_status");
 
 // ── Set up Ligus: the checklist every surface shows (`ligus.setup.v1`) ──────
-export type SetupRowId = "you" | "passkey" | "device" | "devices" | "phone" | "box" | "agents" | "workspace" | "cleanup";
+export type SetupRowId = "you" | "passkey" | "device" | "sandbox" | "devices" | "phone" | "box" | "agents" | "workspace" | "cleanup";
 /// done ✓, notSetUp ○ (grey: never chosen), attention • (amber). Never red.
 export type SetupRowState = "done" | "notSetUp" | "attention";
 export interface SetupRowAction {
@@ -3152,6 +3177,8 @@ export interface SetupRow {
   state: SetupRowState;
   detail: string;
   action?: SetupRowAction;
+  /// The fix the action shows, steps included (the sandbox row).
+  fix?: string;
 }
 export type LeftoverKind =
   | "memberLeft"

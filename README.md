@@ -115,6 +115,18 @@ that or `LIGUS_VERSION` to pin a release (`v0.5.0` or `0.5.0`). It checks the
 binary against the release's `ligus-<target>.sha256` and refuses to install
 on a missing or mismatched checksum.
 
+**Windows CLI** (x64), in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/langstroth-ai/ligus/main/install.ps1 | iex"
+```
+
+It installs `ligus.exe` to `%LOCALAPPDATA%\Programs\ligus\bin` and adds it
+to your user `PATH`, after checking the zip's `.sha256`. Setup, admin,
+gateways, secrets and devices commands work on Windows; agent turns that run
+local programs don't (no agent sandbox), so `ligus worker` and `ligus serve`
+run on a macOS or Linux box.
+
 More: [Install with Homebrew](https://docs.langstroth.ai/ligus/getting-started/homebrew/) ·
 [First launch](https://docs.langstroth.ai/ligus/getting-started/first-launch/).
 

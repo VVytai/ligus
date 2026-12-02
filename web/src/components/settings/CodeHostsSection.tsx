@@ -64,7 +64,7 @@ export function CodeHostsSection() {
             Connect a code host
           </Button>
         }
-        info="Code hosts are for repository work on this device: listing, cloning and opening pull or merge requests. Ligus doesn't use them to sign you in. Tokens stay on this device, in its secret store. They are never synced and never sent to your relay."
+        help="code-hosts.tokens" info="Code hosts are for repository work on this device: listing, cloning and opening pull or merge requests. Ligus doesn't use them to sign you in. Tokens stay on this device, in its secret store. They are never synced and never sent to your relay."
       >
         <p className="text-xs text-ink-soft">Tokens stay on this device and are never synced.</p>
         {list.isLoading && <p className="text-sm text-ink-soft">Loading…</p>}
@@ -92,7 +92,7 @@ export function CodeHostsSection() {
 
 /// The one line under the switch: what it does, and which login it uses.
 export const GITHUB_LOGIN_NOTE =
-  "Agents' gh and git push work as you on GitHub, in turns you start on this device. Ligus adds your login to their GitHub requests; agents never see the token. Off while a chat is locked down or in dearth mode.";
+  "Agents' gh and git push work as you on GitHub, in turns you start on this device. Ligus adds your login to their GitHub requests; agents never see the token. Off while a chat is locked down or in Guarded mode.";
 
 /// "Let agents use my GitHub login on this device": device-local, off by
 /// default.

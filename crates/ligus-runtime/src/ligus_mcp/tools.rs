@@ -186,7 +186,7 @@ mod tests {
         assert!(FOLDED.len() <= crate::agent_tools::MCP_RESERVED_SLOTS);
     }
 
-    const GOLDEN: &str = "9fd491344bda4b1de718b9f3415f8e62abd37ed49e7225fe7514e12b7e41cba9";
+    const GOLDEN: &str = "6907667f867fea14d987e6f894425824520348eb897bd4e1ff9c41193305f9b2";
 
     #[test]
     fn folded_calls_unfold_to_the_full_tools() {

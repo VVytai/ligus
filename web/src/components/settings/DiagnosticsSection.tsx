@@ -28,7 +28,7 @@ export function DiagnosticsSection() {
   return (
     <Section
       title="Diagnostics"
-      info="Recent internal log output: background errors from sync, agents, scheduling and workflows, plus panics. Set LIGUS_LOG=debug for more detail. Newest lines are at the bottom."
+      help="settings.diagnostics" info="Recent internal log output: background errors from sync, agents, scheduling and workflows, plus panics. Set LIGUS_LOG=debug for more detail. Newest lines are at the bottom."
       action={
         <span className="flex items-center gap-1.5">
           {dir.data && (

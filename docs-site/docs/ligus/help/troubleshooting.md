@@ -260,7 +260,7 @@ and [If adding the phone fails](../features/phone-app.md#add-phone-troubleshooti
    For `gh` and `git push` as the box's GitHub login, set
    `LIGUS_SANDBOX_GITHUB_LOGIN=1` ([details](../features/code-hosts.md#github-login)).
 7. **Is it syncing at all?** Look for `sync: … retrying` lines in the log.
-8. **Egress restricted?** In dearth mode or a locked chat, runtimes Ligus
+8. **Egress restricted?** In Guarded mode or a locked chat, runtimes Ligus
    can't confine (aider, pi, Hermes, Antigravity, Copilot) are refused, with
    a note in the chat.
 
@@ -316,7 +316,7 @@ never touched.
   `LIGUS_TURN_IDLE_TIMEOUT_SECS` of silence (300); any turn after
   `LIGUS_TURN_TIMEOUT_SECS` (3600).
 - **"refused while egress is restricted"**: the chat is locked down or the
-  workspace is in dearth mode. See [Workspace guards](../features/guards.md).
+  workspace is in Guarded mode. See [Workspace guards](../features/guards.md).
 
 ## Can't reach a local runtime (e.g. Ollama)
 

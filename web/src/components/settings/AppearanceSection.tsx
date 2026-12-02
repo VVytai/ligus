@@ -50,7 +50,7 @@ export function AppearanceSection({
         <label className="block text-sm text-ink-soft">Mode</label>
         <InfoTip
           label="Mode"
-          text="Auto follows your operating system's light/dark setting. Every theme has a light and a dark variant."
+          help="appearance.mode" text="Auto follows your operating system's light/dark setting. Every theme has a light and a dark variant."
         />
       </div>
       <div className="flex gap-2">
@@ -96,7 +96,7 @@ export function AppearanceSection({
         </label>
         <InfoTip
           label="Density"
-          text="How much room rows, cards and messages take. Separate from zoom (⌘+ and ⌘−)."
+          help="appearance.density" text="How much room rows, cards and messages take. Separate from zoom (⌘+ and ⌘−)."
         />
       </div>
       <div className="flex gap-2" role="radiogroup" aria-labelledby="density-label">
@@ -234,7 +234,7 @@ function CustomThemes({
         <Button onClick={() => void exportCurrent()}>Export current theme</Button>
         <InfoTip
           label="Custom themes"
-          text="A theme file (TOML or JSON) sets colours for light, dark or both; lt reads the same file. Imported themes stay on this device."
+          help="appearance.custom-themes" text="A theme file (TOML or JSON) sets colours for light, dark or both; lt reads the same file. Imported themes stay on this device."
         />
         <input
           ref={fileRef}
