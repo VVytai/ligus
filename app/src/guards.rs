@@ -1396,7 +1396,7 @@ pub(crate) fn set_sandbox_grants_sync(app: AppHandle, state: State<AppState>, wo
 // Dearth mode
 // ---------------------------------------------------------------------------
 
-/// Dearth mode for the active workspace, with pending joins and what it does
+/// Guarded mode (dearth, in code) for the active workspace, with pending joins and what it does
 /// to each entrance.
 #[tauri::command]
 pub(crate) async fn get_dearth_state(ligus_app: tauri::AppHandle) -> Result<ligus_proto::DearthStateDto, String> {
@@ -1481,10 +1481,14 @@ pub(crate) fn get_dearth_state_sync(state: State<AppState>) -> Result<ligus_prot
         default_brood_paths: ligus_core::guard::DEFAULT_BROOD_PATHS.iter().map(|s| s.to_string()).collect(),
         pending,
         entrances,
+        admin_count: members
+            .iter()
+            .filter(|m| m.actor.kind == ligus_core::ActorKind::Human && m.role.rank() >= ligus_core::WorkspaceRole::Admin.rank())
+            .count() as u32,
     })
 }
 
-/// Switch dearth mode on or off for the active workspace (Admin+).
+/// Switch Guarded mode (dearth, in code) on or off for the active workspace (Admin+).
 #[tauri::command(async)]
 pub(crate) async fn set_dearth_mode(ligus_app: tauri::AppHandle, workspace_id: String, enabled: bool, reason: String, brood_paths: Vec<String>, allowed_mcp_servers: Vec<String>) -> Result<(), String> {
     crate::off_main(ligus_app, move |ligus_app| set_dearth_mode_sync(ligus_app.clone(), tauri::Manager::state::<AppState>(ligus_app), workspace_id, enabled, reason, brood_paths, allowed_mcp_servers)).await

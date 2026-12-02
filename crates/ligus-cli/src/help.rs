@@ -1216,9 +1216,9 @@ pub const COMMANDS: &[Cmd] = &[
     Cmd {
         name: "workspace",
         group: G_AGENTS,
-        summary: "the workspace's rules: see them, or switch to rules 4",
+        summary: "the workspace's rules: see them, or switch to the newest (rules 5)",
         purpose: "Commands about the workspace as a whole. `ligus workspace rules` shows its rules version and, below \
-                  rules 4, what the switch changes and the readiness list.",
+                  the newest rules (5), what the switch changes and the readiness list.",
         synopsis: &["ligus workspace rules [upgrade] [--dry-run] [--json]"],
         flags: &[JSON],
         conn: true,
@@ -1229,17 +1229,19 @@ pub const COMMANDS: &[Cmd] = &[
     Cmd {
         name: "workspace rules",
         group: G_AGENTS,
-        summary: "show the rules version and readiness; upgrade an existing workspace to rules 4",
-        purpose: "Shows the workspace's rules version. Below rules 4 it lists what the switch changes and the readiness \
-                  list: devices whose signed beat reports a build below 0.5, by name and build (\"lt on zaz-mbp (Ana) is \
-                  on 0.4.1\": they go read-only on this workspace until they're updated), devices that haven't said \
-                  which build they run, agents whose placement wouldn't resolve, host records not signed by their own \
-                  device, members with no account, and model server addresses kept on the workspace (they keep \
-                  working; rules 4 refuses new or changed ones). The list informs: the Owner can switch anyway. \
-                  `upgrade` switches: the workspace's Owner only, with one passkey (handed off to your desktop or phone; \
-                  exit 4 with --no-wait, finish with ligus handoff wait, then run this again), and there is no going \
-                  back. --dry-run prints the readiness list and writes nothing. New workspaces start on rules 4. Share \
-                  with `ligus sync`.",
+        summary: "show the rules version and readiness; upgrade an existing workspace to the newest rules (5)",
+        purpose: "Shows the workspace's rules version. Below the newest rules (5) it lists what the switch changes and \
+                  the readiness list: devices whose signed beat reports a build that doesn't enforce rules 5 (before \
+                  0.6), by name and build (\"lt on zaz-mbp (Ana) is on 0.5.0\": they go read-only on this workspace \
+                  until they're updated), and devices that haven't said which build they run. Below rules 4 it also \
+                  lists agents whose placement wouldn't resolve, host records not signed by their own device, members \
+                  with no account, and model server addresses kept on the workspace (they keep working; rules 4 refuses \
+                  new or changed ones). Rules 5 adds one check: a reply as a chat's Ligus comes only from the devices \
+                  of the person who started the chat. The list informs: the Owner can switch anyway. `upgrade` \
+                  switches straight to the newest rules: the workspace's Owner only, with one passkey (handed off to \
+                  your desktop or phone; exit 4 with --no-wait, finish with ligus handoff wait, then run this again), \
+                  and there is no going back. --dry-run prints the readiness list and writes nothing. New workspaces \
+                  start on rules 5. Share with `ligus sync`.",
         synopsis: &["ligus workspace rules [--json]", "ligus workspace rules upgrade [--dry-run] [--no-wait | --timeout 10m] [--recovery-words-file PATH] [--json]"],
         flags: &[
             DRY_RUN,
@@ -2744,7 +2746,14 @@ pub const COMMANDS: &[Cmd] = &[
                   narrows it to those checks; a preflight flag (--require-confined, --expect-tier, --turn-test) \
                   narrows it to the sandbox and makes it exit non-zero, for init containers and CI. With --json it \
                   prints one ligus.checks.v1 document (ligus help checks). --sandbox adds what an agent turn may \
-                  read and write here (when the checks pass).",
+                  read and write here (when the checks pass). On Linux, when AppArmor's user-namespace restriction \
+                  (Ubuntu 24.04) keeps bubblewrap out, check sandbox.apparmor prints the fix ready to paste: an \
+                  AppArmor profile for the bwrap binary only (its real path) that grants userns, written to \
+                  /etc/apparmor.d/bwrap and loaded with sudo apparmor_parser -r (or just the load, when a bwrap \
+                  profile is there but not loaded); then restart Ligus. The bubblewrap tier gives each turn its own \
+                  network namespace, so \"May run local servers\" works; the Landlock tier refuses local servers. \
+                  Ligus only reads /proc/sys/kernel/apparmor_restrict_unprivileged_userns and /etc/apparmor.d: it \
+                  never changes AppArmor or runs sudo.",
         synopsis: &[
             "ligus doctor [--json]",
             "ligus doctor [--require-confined] [--expect-tier TIER] [--turn-test] [--json]",
@@ -3037,7 +3046,7 @@ pub const ENV: &[(&str, &[EnvVar])] = &[
             e("LIGUS_SANDBOX_WRITE_ALLOW", "unset", "extra paths agents may write (comma-separated)"),
             e("LIGUS_SANDBOX_EGRESS_ALLOW", "unset", "host[:port] agents may reach through the egress proxy"),
             e("LIGUS_SANDBOX_EGRESS_PRESETS", "unset", "github (read-only GitHub), package-registries (npm, crates.io, PyPI and GitHub), claude-connectors"),
-            e("LIGUS_SANDBOX_GITHUB_LOGIN", "unset (off)", "1: turns a workspace Owner starts use this box's GitHub login (Code hosts, else gh auth login) for gh and git push; the egress proxy adds the token on github.com, api.github.com and uploads.github.com, agents never see it; ignored under dearth mode or a lockdown"),
+            e("LIGUS_SANDBOX_GITHUB_LOGIN", "unset (off)", "1: turns a workspace Owner starts use this box's GitHub login (Code hosts, else gh auth login) for gh and git push; the egress proxy adds the token on github.com, api.github.com and uploads.github.com, agents never see it; ignored under Guarded mode or a lockdown"),
             e("LIGUS_SANDBOX_UNIX_SOCKETS", "unset", "Linux: allow lets agents create unix sockets"),
             e("LIGUS_CLI_HOME", "per-turn", "shared lets CLI agents write their real config dirs"),
         ],
@@ -3614,10 +3623,21 @@ Ubuntu: \"agent sandbox: landlock\" instead of bwrap, or bwrap fails to create a
 user namespace
   Ubuntu 24.04 restricts unprivileged user namespaces (AppArmor,
   kernel.apparmor_restrict_unprivileged_userns=1) and ships no profile for bwrap, so
-  Ligus falls back to the Landlock tier (Linux 6.7+). For bwrap install the profile:
-    sudo install -m 0644 deploy/linux/apparmor/ligus-bwrap /etc/apparmor.d/ligus-bwrap
-    sudo apparmor_parser -r /etc/apparmor.d/ligus-bwrap
-  verify: ligus doctor --expect-tier bwrap. No sandbox at all: install bubblewrap.
+  Ligus falls back to the Landlock tier (Linux 6.7+), which refuses local servers.
+  ligus doctor --sandbox prints the fix for this host (check sandbox.apparmor): an
+  AppArmor profile for the bwrap binary that grants userns, e.g. for /usr/bin/bwrap
+    sudo tee /etc/apparmor.d/bwrap >/dev/null <<'EOF'
+    abi <abi/4.0>,
+    include <tunables/global>
+    profile bwrap /usr/bin/bwrap flags=(unconfined) {
+      userns,
+      include if exists <local/bwrap>
+    }
+    EOF
+    sudo apparmor_parser -r /etc/apparmor.d/bwrap
+  then restart Ligus (desktop, serve or worker); verify: ligus doctor --expect-tier
+  bwrap. A stricter profile is in deploy/linux/apparmor/ligus-bwrap. No sandbox at
+  all: install bubblewrap.
 
 serve won't start: \"refusing to listen on 0.0.0.0\"
   Use a loopback, LAN or Tailscale address (or LIGUS_SERVE_ALLOW_ANY_BIND=1 behind

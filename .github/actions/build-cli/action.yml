@@ -69,6 +69,7 @@ runs:
         # (macOS runners may run bash 3.2: no bare empty-array expansion under -u)
         cargo build ${flags[@]+"${flags[@]}"} --locked -p ligus-cli --target "$TARGET"
         bin="target/$TARGET/$dir/ligus"
-        test -x "$bin"
+        case "$TARGET" in *-windows-*) bin="$bin.exe" ;; esac
+        test -f "$bin"
         file "$bin" || true
         echo "binary=$bin" >> "$GITHUB_OUTPUT"

@@ -1089,7 +1089,7 @@ mod tests {
             set_by: String::new(),
             set_at: ligus_core::Timestamp::now(),
         });
-        assert!(guard_block(&s, &p).unwrap().contains("dearth"));
+        assert!(guard_block(&s, &p).unwrap().contains("Guarded mode"));
         // A chat lockdown blocks any alternative, brood path or not.
         s.guards.dearth = None;
         s.guards.chat_id = Some(sid);

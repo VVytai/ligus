@@ -123,7 +123,7 @@ impl ChatService {
             return Err(refused("you aren't a member of this workspace"));
         }
         if config.guards.dearth_on().is_some() {
-            return Err(refused("the workspace is in lockdown: no device can be added until an Admin turns it off"));
+            return Err(refused("Guarded mode is on: no device can be added until an Admin turns it off"));
         }
         let head = timeline.current();
         if head.account_keys.get(&account_id).map(Vec::as_slice) != Some(&self.account_keypair.public_key_bytes()[..]) {
@@ -284,7 +284,7 @@ impl ChatService {
             return Err(refused("the grant wasn't issued by a device of that person in this workspace"));
         }
         if config.guards.dearth_on().is_some() {
-            return Err(refused("the workspace is in lockdown: no device can be added until an Admin turns it off"));
+            return Err(refused("Guarded mode is on: no device can be added until an Admin turns it off"));
         }
         // Rules 3: the desktop's certificate counts once this computer
         // accepts it (`accept_device_certificate`, right after the link is

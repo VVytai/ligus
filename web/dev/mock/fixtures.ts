@@ -456,7 +456,7 @@ export const hosts = [
 
 export const dearth = (enabled: boolean) => ({
   enabled,
-  reason: enabled ? "robbing season" : "",
+  reason: enabled ? "invite link leaked" : "",
   broodPaths: [".github/**", "Cargo.toml"],
   allowedMcpServers: ["fs"],
   setBy: "Zaz",
@@ -469,6 +469,7 @@ export const dearth = (enabled: boolean) => ({
     { name: "Devices", kind: "device", state: enabled ? "two approvals" : "open" },
     { name: "MCP network", kind: "mcp", state: enabled ? "allow-list" : "open" },
   ],
+  adminCount: 2,
 });
 
 export const lockdown = (active: boolean) => ({

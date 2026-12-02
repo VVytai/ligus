@@ -1,15 +1,18 @@
-//! Switching an existing workspace to rules 4 (workspace model v3, 15.2),
-//! and the notices that come with it (5.5, 11, M13).
+//! Switching an existing workspace to the newest rules (rules 4: workspace
+//! model v3, 15.2; rules 5: 0.6), and the notices that come with rules 4
+//! (5.5, 11, M13).
 //!
 //! - [`ChatService::rules4_report`]: the readiness list an Owner reads
-//!   before the switch, in plain words: devices on a build below 0.5 (they
-//!   go read-only there; from the build in their signed host beats),
+//!   before the switch, in plain words: devices on a build that doesn't
+//!   enforce the newest rules (they go read-only there; from the build in
+//!   their signed host beats),
 //!   devices that haven't said which build they run, agents whose placement
 //!   wouldn't resolve, host records not signed by their device, accountless
 //!   members, and model server addresses on the log. It informs; the Owner
 //!   can switch anyway.
-//! - [`ChatService::upgrade_workspace_rules`]: the switch itself, Owner
-//!   only, with one passkey; the rules version never goes back.
+//! - [`ChatService::upgrade_workspace_rules`]: the switch itself, to the
+//!   newest rules, Owner only, with one passkey; the rules version never
+//!   goes back.
 //! - [`ChatService::endpoint_runtimes`]: the workspace runtimes whose
 //!   server address every member can read, and the agents using them.
 //! - [`ChatService::old_agent_copies`]: agent records a chat's own log
@@ -33,9 +36,54 @@ pub const RULES4_CHANGES: &[&str] = &[
     "An agent runs only on a host that offers what it runs. Moving a shared agent is an Admin's.",
     "Model server addresses stay on the hosts that run them: the workspace refuses new ones.",
     "New members need an account; chats can't carry their own copy of an agent.",
-    "Devices on Ligus before 0.5 can still read this workspace, but can't change anything in it.",
-    "There is no going back to the older rules.",
 ];
+
+/// What switching to rules 5 changes.
+pub const RULES5_CHANGES: &[&str] = &[
+    "A chat's Ligus answers only from the devices of the person who started the chat: a reply as Ligus from anyone else's device is refused.",
+];
+
+/// The oldest Ligus build that enforces `rules` (`(major, minor)`): older
+/// ones go read-only on a workspace that sets it.
+pub fn min_build_for(rules: u32) -> (u64, u64) {
+    if rules >= ligus_core::authz::RULES_V5 {
+        (0, 6)
+    } else if rules >= ligus_core::authz::RULES_V4 {
+        (0, 5)
+    } else {
+        (0, 0)
+    }
+}
+
+/// Whether a device on `build` (its beat's version, "0.5.0") enforces
+/// `rules`. An unparsable build is taken as a newer one (it isn't refused
+/// on a guess).
+pub fn build_enforces(build: &str, rules: u32) -> bool {
+    let mut parts = build.trim().trim_start_matches('v').split(['.', '-', '+']).map(|p| p.parse::<u64>());
+    match (parts.next(), parts.next()) {
+        (Some(Ok(major)), Some(Ok(minor))) => (major, minor) >= min_build_for(rules),
+        _ => true,
+    }
+}
+
+/// What switching from rules `from` to the newest rules this build
+/// enforces changes, in the order surfaces show it (empty: nothing to
+/// switch to).
+pub fn rules_changes(from: u32) -> Vec<String> {
+    let latest = ligus_core::authz::RULES_SUPPORTED;
+    if from >= latest {
+        return Vec::new();
+    }
+    let (major, minor) = min_build_for(latest);
+    let mut out: Vec<String> = Vec::new();
+    if from < ligus_core::authz::RULES_V4 {
+        out.extend(RULES4_CHANGES.iter().map(|s| s.to_string()));
+    }
+    out.extend(RULES5_CHANGES.iter().map(|s| s.to_string()));
+    out.push(format!("Devices on Ligus before {major}.{minor} can still read this workspace, but can't change anything in it."));
+    out.push("There is no going back to the older rules.".into());
+    out
+}
 
 /// A device the switch leaves read-only, or one that hasn't said which
 /// build it runs.
@@ -61,14 +109,18 @@ pub struct EndpointRuntime {
     pub agents: Vec<(Uuid, String, bool, bool)>,
 }
 
-/// The readiness list for rules 4.
+/// The readiness list for switching to the newest rules (the name is the
+/// rules-4 switch's, where it started).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Rules4Report {
     /// The workspace's rules version now.
     pub rules: u32,
+    /// The newest rules this build enforces (what the switch goes to).
+    pub latest: u32,
     /// This device's person is the Owner (only they switch).
     pub is_owner: bool,
-    /// Devices whose beat reports a build below 0.5: read-only after the switch.
+    /// Devices whose beat reports a build that doesn't enforce the newest
+    /// rules: read-only after the switch.
     pub old_devices: Vec<DeviceBuild>,
     /// Devices with no build in a signed beat (older builds send none).
     pub unknown_devices: Vec<DeviceBuild>,
@@ -90,10 +142,19 @@ impl Rules4Report {
             let b = d.build.as_deref().unwrap_or("an older build");
             out.push(format!("{} ({}) is on {b}: it goes read-only here until it's updated", d.name, d.person));
         }
+        let (major, minor) = min_build_for(self.latest);
         match self.unknown_devices.len() {
             0 => {}
-            1 => out.push(format!("{} ({}) hasn't said which Ligus it runs: if it's before 0.5, it goes read-only", self.unknown_devices[0].name, self.unknown_devices[0].person)),
-            n => out.push(format!("{n} devices haven't said which Ligus they run: any before 0.5 go read-only")),
+            1 => out.push(format!(
+                "{} ({}) hasn't said which Ligus it runs: if it's before {major}.{minor}, it goes read-only",
+                self.unknown_devices[0].name, self.unknown_devices[0].person
+            )),
+            n => out.push(format!("{n} devices haven't said which Ligus they run: any before {major}.{minor} go read-only")),
+        }
+        // The rest is what rules 4 changes, so a workspace on it already
+        // has nothing more to hear.
+        if self.rules >= ligus_core::authz::RULES_V4 {
+            return out;
         }
         for (_, name) in &self.unresolved_agents {
             out.push(format!("@{name} is placed on a host that wouldn't count: choose where it runs again"));
@@ -123,11 +184,14 @@ fn device_name(label: &str, synced: Option<&str>, person: &str, device: Uuid) ->
 }
 
 impl ChatService {
-    /// The readiness list for switching `workspace_id` to rules 4, with the
-    /// builds this service's host beats report ([`ChatService::set_host_presence`]).
+    /// The readiness list for switching `workspace_id` to the newest rules,
+    /// with the builds this service's host beats report
+    /// ([`ChatService::set_host_presence`]).
     pub fn rules4_report(&self, workspace_id: Uuid) -> Result<Rules4Report> {
         let config_id = workspace_config_session_id(workspace_id);
-        let Some(cfg) = self.load_in(workspace_id, config_id)? else { return Ok(Rules4Report::default()) };
+        let Some(cfg) = self.load_in(workspace_id, config_id)? else {
+            return Ok(Rules4Report { latest: ligus_core::authz::RULES_SUPPORTED, ..Default::default() });
+        };
         let (_, timeline) = self.store.load_config(workspace_id, self.trusted_founder.as_deref(), self.local_workspace_id)?;
         let head = timeline.current();
         let core = self.rules4_readiness(workspace_id)?;
@@ -149,7 +213,7 @@ impl ChatService {
             let build = self.host_build(&id);
             let entry = DeviceBuild { device_id: *device, name, person: shown(&person), build: build.clone() };
             match build {
-                Some(b) if !super::agent_run::build_runs_full_specs(&b) => old_devices.push(entry),
+                Some(b) if !build_enforces(&b, ligus_core::authz::RULES_SUPPORTED) => old_devices.push(entry),
                 Some(_) => {}
                 None => unknown_devices.push(entry),
             }
@@ -161,6 +225,7 @@ impl ChatService {
         let member_name = |id: &str| cfg.members.iter().find(|m| m.id == id).map(|m| shown(&m.actor.display_name)).unwrap_or_else(|| id.to_string());
         Ok(Rules4Report {
             rules: cfg.authz.rules,
+            latest: ligus_core::authz::RULES_SUPPORTED,
             is_owner: !me.is_empty() && cfg.role_of(&me) == WorkspaceRole::Owner,
             old_devices,
             unknown_devices,
@@ -171,22 +236,23 @@ impl ChatService {
         })
     }
 
-    /// Switch `workspace_id` to rules 4 (15.2): the Owner, with one passkey
-    /// (the account needs a passkey and a recovery key first). The rules
-    /// version never goes back; a workspace already on rules 4 is left as
-    /// it is. Older builds go read-only there.
+    /// Switch `workspace_id` to the newest rules this build enforces
+    /// ([`ligus_core::authz::RULES_SUPPORTED`]; 15.2): the Owner, with one
+    /// passkey (the account needs a passkey and a recovery key first). The
+    /// rules version never goes back; a workspace already on the newest
+    /// rules is left as it is. Older builds go read-only there.
     pub fn upgrade_workspace_rules(&mut self, workspace_id: Uuid) -> Result<Option<SessionEventEnvelope>> {
         let Some(cfg) = self.workspace_config(workspace_id)? else {
             return Err(ChatError::NotFound("this workspace hasn't synced yet".into()));
         };
-        if cfg.session().authz.rules >= ligus_core::authz::RULES_V4 {
+        if cfg.session().authz.rules >= ligus_core::authz::RULES_SUPPORTED {
             return Ok(None);
         }
         let me = self.author.id.clone();
         if me.is_empty() || cfg.session().role_of(&me) != WorkspaceRole::Owner {
             return Err(ChatError::Unauthorized("only the workspace's Owner upgrades its rules".into()));
         }
-        self.set_workspace_rules(workspace_id, ligus_core::authz::RULES_V4).map(Some)
+        self.set_workspace_rules(workspace_id, ligus_core::authz::RULES_SUPPORTED).map(Some)
     }
 
     /// The workspace runtimes whose model server address is on the log
@@ -350,18 +416,57 @@ mod tests {
         assert!(lines.iter().any(|l| l.contains("hasn't said which Ligus it runs")), "{lines:?}");
         assert!(lines.iter().any(|l| l.starts_with("Ollama on the box keeps its server address")), "{lines:?}");
 
-        // The switch: one passkey, then rules 4; again is a no-op.
+        // The switch: one passkey, then the newest rules; again is a no-op.
         let asked = Arc::new(AtomicUsize::new(0));
         w.desk.set_presence_provider(Some(Arc::new(Counting(w.account, asked.clone()))));
         assert!(w.desk.upgrade_workspace_rules(ws).unwrap().is_some());
         assert_eq!(asked.load(Ordering::SeqCst), 1, "one passkey");
-        assert_eq!(w.desk.workspace_config(ws).unwrap().unwrap().session().authz.rules, ligus_core::authz::RULES_V4);
+        assert_eq!(w.desk.workspace_config(ws).unwrap().unwrap().session().authz.rules, ligus_core::authz::RULES_SUPPORTED, "straight to the newest rules");
         assert!(w.desk.upgrade_workspace_rules(ws).unwrap().is_none());
         // Never back.
         assert!(w.desk.set_workspace_rules(ws, ligus_core::authz::RULES_V3).is_err());
         // The endpoint runtime keeps working (G9 allows it unchanged).
         assert!(w.desk.list_workspace_runtimes(ws).unwrap().iter().any(|r| r.id == "ollama-box"));
         let _ = w.chat;
+    }
+
+    /// The rules-5 switch (0.6) from a rules-4 workspace: the readiness
+    /// list names a 0.5 device (it goes read-only), says nothing more about
+    /// rules 4, and the switch takes one passkey.
+    #[test]
+    fn a_rules4_workspace_with_a_0_5_device_switches_to_rules_5() {
+        let mut w = world(ligus_core::authz::RULES_V4);
+        let ws = w.ws;
+        let mut lt = w.open();
+        assert!(lt.confirm_device(ws).unwrap());
+        let lt_id = lt.device_id().to_string();
+        lt.register_host(ws, ligus_core::WorkspaceHost::new(lt_id.clone(), ligus_core::HostKind::Device, "lt on zaz-mbp")).unwrap();
+        let presence = crate::HostPresence::new();
+        presence.record_status(&lt_id, now_seq(), ligus_core::HostStatus { build: "0.5.0".into(), ..Default::default() });
+        w.desk.set_host_presence(presence);
+        let r = w.desk.rules4_report(ws).unwrap();
+        assert_eq!((r.rules, r.latest), (4, 5));
+        assert_eq!(r.lines(), vec!["lt on zaz-mbp (Mara) is on 0.5.0: it goes read-only here until it's updated".to_string()]);
+        let changes = super::rules_changes(r.rules);
+        assert!(changes.iter().any(|c| c.contains("person who started the chat")), "{changes:?}");
+        assert!(!changes.iter().any(|c| c.contains("model choice")), "rules 4's changes are in already: {changes:?}");
+        assert!(changes.iter().any(|c| c.contains("before 0.6")), "{changes:?}");
+        let asked = Arc::new(AtomicUsize::new(0));
+        w.desk.set_presence_provider(Some(Arc::new(Counting(w.account, asked.clone()))));
+        assert!(w.desk.upgrade_workspace_rules(ws).unwrap().is_some());
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "one passkey");
+        assert_eq!(w.desk.workspace_config(ws).unwrap().unwrap().session().authz.rules, ligus_core::authz::RULES_V5);
+        assert!(w.desk.upgrade_workspace_rules(ws).unwrap().is_none());
+        assert!(super::rules_changes(5).is_empty());
+        assert!(w.desk.set_workspace_rules(ws, ligus_core::authz::RULES_V4).is_err(), "never back");
+    }
+
+    #[test]
+    fn which_builds_enforce_which_rules() {
+        use super::build_enforces;
+        assert!(build_enforces("0.5.0", 4) && !build_enforces("0.4.1", 4));
+        assert!(build_enforces("0.6.0", 5) && build_enforces("v1.0", 5) && build_enforces("dev", 5));
+        assert!(!build_enforces("0.5.3", 5) && !build_enforces("0.4.1", 5));
     }
 
     /// Only the Owner switches.

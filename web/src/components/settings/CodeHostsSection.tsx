@@ -92,7 +92,7 @@ export function CodeHostsSection() {
 
 /// The one line under the switch: what it does, and which login it uses.
 export const GITHUB_LOGIN_NOTE =
-  "Agents' gh and git push work as you on GitHub, in turns you start on this device. Ligus adds your login to their GitHub requests; agents never see the token. Off while a chat is locked down or in dearth mode.";
+  "Agents' gh and git push work as you on GitHub, in turns you start on this device. Ligus adds your login to their GitHub requests; agents never see the token. Off while a chat is locked down or in Guarded mode.";
 
 /// "Let agents use my GitHub login on this device": device-local, off by
 /// default.
