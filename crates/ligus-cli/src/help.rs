@@ -228,7 +228,7 @@ pub const COMMANDS: &[Cmd] = &[
         exit: &[
             (3, "no usable relay URL"),
             (4, "a person must act: approve on the desktop, compare a fingerprint, confirm the approving desktop"),
-            (6, "refused: a box, a computer already someone else's, lockdown, revoked"),
+            (6, "refused: a box, a computer already someone else's, Guarded mode, revoked"),
             (7, "the relay is unreachable, or the desktop's approval hasn't synced yet (retry)"),
         ],
         see_also: &["ligus devices link", "ligus devices request", "ligus devices redeem", "ligus devices approve", "ligus devices list", "ligus devices revoke", "desktop: Settings > Profile > My devices > Add a computer"],
@@ -438,7 +438,7 @@ pub const COMMANDS: &[Cmd] = &[
         ],
         exit: &[
             (4, "no code given away from a terminal, or confirm the approving desktop (pass --approver-fingerprint or run at a terminal)"),
-            (6, "refused: already someone else's device, another workspace in this data dir, lockdown, revoked"),
+            (6, "refused: already someone else's device, another workspace in this data dir, Guarded mode, revoked"),
             (7, "the relay is unreachable, or the desktop's approval hasn't synced yet (retry within 30 minutes)"),
         ],
         see_also: &["ligus devices request", "ligus devices list", "ligus auth login"],
@@ -468,7 +468,7 @@ pub const COMMANDS: &[Cmd] = &[
         exit: &[
             (1, "declined on your desktop or phone (Not me), or cancelled here: nothing was written"),
             (4, "compare the fingerprint, or confirm with your passkey (no one did in time) or recovery key"),
-            (6, "refused: not yours to add, lockdown, already here"),
+            (6, "refused: not yours to add, Guarded mode, already here"),
             (7, "the relay is unreachable"),
         ],
         see_also: &["ligus devices request", "ligus recovery-key create", "desktop: Settings > Profile > My devices > Add a computer"],
@@ -630,7 +630,7 @@ pub const COMMANDS: &[Cmd] = &[
                   one write to <data dir>/mcp-servers.toml (owner-only; ligus worker and serve read it with \
                   LIGUS_MCP_CONFIG). A bearer token goes to this device's secret store only. Which agents may reach it \
                   is kept on this device (mcp-reach.json), never in a file a commit could change. Refused during \
-                  workspace lockdown unless the lockdown allows the server.",
+                  Guarded mode unless Guarded mode allows the server.",
         synopsis: &["ligus setup tool --id ID (--command \"PROG ARGS\" | --kind url --url URL [--token - | @FILE]) [--reach all|AGENT,...] [--json] [--dry-run]"],
         flags: &[
             f("--id ID", "required", "the server's id: lowercase letters, digits and -"),
@@ -647,7 +647,7 @@ pub const COMMANDS: &[Cmd] = &[
             "ligus setup tool --id notes --command \"npx -y @modelcontextprotocol/server-filesystem ~/notes\" --reach builder",
             "ligus setup tool --id linear --kind url --url https://mcp.linear.app/mcp --token @./linear-token",
         ],
-        exit: &[(2, "an invalid flag, a token-looking argument or URL"), (3, "no agent sandbox on this host"), (6, "your role, or the workspace lockdown"), (7, "the server didn't answer")],
+        exit: &[(2, "an invalid flag, a token-looking argument or URL"), (3, "no agent sandbox on this host"), (6, "your role, or Guarded mode"), (7, "the server didn't answer")],
         see_also: &["ligus setup", "ligus help env", "ligus doctor --sandbox"],
         ..D
     },
@@ -1801,7 +1801,7 @@ pub const COMMANDS: &[Cmd] = &[
             (2, "--code with a value: the code exists only once the request is opened (type it, or --code -)"),
             (4, "a person's step: no terminal and no --code -, no --recovery-words-file, or the request is contested (end it with --end)"),
             (5, "no live request with that rid"),
-            (6, "refused: another approver is checking it, not an Admin (box), a phone (use the desktop), lockdown"),
+            (6, "refused: another approver is checking it, not an Admin (box), a phone (use the desktop), Guarded mode"),
             (7, "the relay is unreachable, or the requesting device didn't answer"),
         ],
         see_also: &["ligus approvals list", "ligus admit issue", "ligus devices approve"],
@@ -3219,7 +3219,7 @@ file (@FILE), never from the command line, and are never printed.
 Exit codes: 0 done; 1 a write or a check failed; 2 a missing or invalid flag; 3 a
 tool, a sign-in or the agent sandbox is missing (the fix says how); 4 a person must
 act (a passkey approval, pairing, creating an invite): stop and ask; 6 your role or
-the workspace lockdown refuses it; 7 the relay or the server didn't answer.
+Guarded mode refuses it; 7 the relay or the server didn't answer.
 
 A workspace with stricter device rules holds some writes (a workspace runtime, a
 repository) for your passkey. The CLI has none, so it sends the change, drafted
@@ -3776,8 +3776,8 @@ One table for every Ligus tool: ligus, langstroth-relay and the deploy scripts
   4     a person must decide or act (a passkey, an admission,     stop and ask
         exposure, deleting owned data)
   5     not found (a workspace, chat, proposal, run)              check the id
-  6     refused by workspace rules (a role, lockdown, agent       ask an Admin; don't retry
-        access)
+  6     refused by workspace rules (a role, Guarded mode or a     ask an Admin; don't retry
+        chat lockdown, agent access)
   7     offline, the relay unreachable, or timed out              retry with backoff
   8+    command-specific, listed in that command's help
 

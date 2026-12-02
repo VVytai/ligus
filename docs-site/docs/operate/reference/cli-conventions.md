@@ -93,7 +93,7 @@ exit-codes` print it.
 | 3 | a precondition you can fix is missing (a tool, a file, a sign-in, the agent sandbox) | fix it and rerun |
 | 4 | **a person must decide or act** (a passkey, an admission, exposure, deleting owned data) | stop and ask |
 | 5 | not found (a workspace, chat, proposal, run) | check the id |
-| 6 | refused by workspace rules (a role, lockdown, agent access) | ask an Admin; don't retry |
+| 6 | refused by workspace rules (a role, Guarded mode or a chat lockdown, agent access) | ask an Admin; don't retry |
 | 7 | offline, the relay unreachable, or timed out | retry with backoff |
 | 8+ | command-specific, listed in that command's help | |
 
