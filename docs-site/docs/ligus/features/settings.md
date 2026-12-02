@@ -381,7 +381,7 @@ for the per-OS data directories.
 Not a Settings tab, but the counterpart to the **Relay issuer key**
 above: the right rail's **People** pane has **Add a remote agent…** in its
 **⋯** menu (shown once a relay is connected), and lists boxes and workers
-under **Workers & hosts**. A box on an older release shows one grey line
+under **Members → Boxes**. A box on an older release shows one grey line
 there, such as "0.4.1 → 0.5.0 available · how": **how** says to run
 `ligus-local upgrade` on the box. Enroll a remote agent by handle and
 Ligus **generates the exact command** — with the relay URL, room, a

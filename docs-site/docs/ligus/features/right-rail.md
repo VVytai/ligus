@@ -106,19 +106,33 @@ to its section in these docs, or click it to open that section.
   offline, a **Run on worker** button reassigns it to an online worker
   so the backlog drains without waiting for that laptop to wake. See
   [Headless agents](../../operate/concepts/headless-agents.md).
-- <span id="people"></span>**People**: members, online status, invites, cross-network
-  rendezvous status, nearby-on-LAN peers. A member's role picker,
+- <span id="people"></span>**People**: one **Members** list grouped by owner, invites,
+  cross-network rendezvous status, nearby-on-LAN peers. **You** is your
+  name and role as your profile shows it ("Mike · Owner"), with your
+  devices nested under it as small rows (the desktop, `lt` on a computer,
+  your phone): each has a status dot and, when agents run there, a short
+  "runs @ligus" hint (two names at most, then "+N"). **Boxes** lists each
+  `ligus serve` or worker box once ("home-server · online · offers rdna");
+  a box is also its own service member, and its role and member actions
+  are in its **⋯** menu. **Other people** has the same shape as You: each
+  person and role, with their devices nested under them. Rows carry no
+  "device" or "worker" tags; details are on hover and actions are in each
+  row's **⋯** menu (right-click or Shift+F10 also opens it). A member's role picker,
   **Remove**, **Remove & revoke** and **Allow new passkey** are disabled
   where the workspace would refuse them, with the reason on hover: an
   Admin can't remove or demote another Admin, only the founder cuts an
   Owner, nobody cuts the founder, a service member (a box) is never raised
   above Contributor and holds no passkey. The pane asks the same rule
-  function every device's fold uses. Under Members, one line says whether
-  the relay checks membership for this workspace, with the details behind
-  **?** and at most one action: **Claim ownership** only when this device's
-  relay token names an account, **Add a relay token** on a self-hosted relay
-  when it doesn't, and nothing on the community relay or a relay with
-  membership off. See
+  function every device's fold uses. In a team (other people are
+  members) on a relay that doesn't check membership, a **?** next to the
+  **Members** title says so and what Ligus checks regardless; a person on
+  their own sees nothing about it. The one action that can work from this
+  device is in the pane's **⋯** menu: **Claim this workspace on the
+  relay…** only when this device's relay token names an account, **Add a
+  relay token…** on a self-hosted relay when it doesn't, and nothing on
+  the community relay or a relay with membership off. When the relay
+  refuses this device (the workspace is claimed there and your token names
+  no member), one line under Members says so. See
   [Claiming a workspace](../../operate/ops/server-side-membership.md#claiming-a-workspace).
   On a membership-enforcing relay it also
   manages the server-side roster + issues join codes, and — for an admin with a

@@ -127,13 +127,14 @@ describe("the People pane follows the rank rules", () => {
     }
   });
 
-  it("tags a service member and keeps passkey re-grants off it", async () => {
+  it("lists a service member as a box, with its role in the menu and no passkey re-grant", async () => {
     rail("people");
-    expect(within((await screen.findByText("build-box")).closest("li") as HTMLElement).getByText("service")).toBeInTheDocument();
+    const boxes = await screen.findByTestId("member-group-boxes");
+    expect(within(boxes).getByText("build-box")).toBeInTheDocument();
+    expect(within(boxes).queryByText("service")).toBeNull();
     const menu = await openMenu("build-box");
-    const regrant = menu.getByRole("menuitem", { name: /Allow new passkey/ });
-    expect(regrant).toHaveAttribute("aria-disabled", "true");
-    expect(regrant).toHaveAttribute("data-tip", "a service member holds no passkey");
+    expect(menu.getByRole("menuitem", { name: "Member · Contributor" })).toHaveAttribute("aria-disabled", "true");
+    expect(menu.queryByRole("menuitem", { name: /Allow new passkey/ })).toBeNull();
     expect(menu.getByRole("menuitem", { name: "Change role to admin" })).toHaveAttribute("aria-disabled", "true");
     expect(menu.getByRole("menuitem", { name: "Change role to viewer" })).not.toHaveAttribute("aria-disabled");
     expect(menu.getByRole("menuitem", { name: /Remove & revoke/ })).not.toHaveAttribute("aria-disabled");

@@ -13,7 +13,7 @@ upgrades. For problems by symptom, see [Troubleshooting](../../ligus/help/troubl
 | `ligus serve` | `curl -s http://<listen>/v1/health` | `{"ok":true,"version":"0.5.0"}`; with the bearer token also `identity.mode` (`owner`, `member`; `pending` or `revoked` means it can't write) |
 | `ligus serve` relay link | `ligus remote status` (server's env) | `serve: connected for …` |
 | `ligus serve` sync | the dashboard's built-in Ligus section (relay and push status, turns) | |
-| `ligus worker` | with `--health-listen ADDR` (or `LIGUS_WORKER_HEALTH_LISTEN`): `curl -s http://ADDR/v1/ready`; otherwise its host shows **online** in `ligus hosts`, `ligus queue` or the desktop's **Workers & hosts** | `/v1/health` and `/v1/ready` answer 200 |
+| `ligus worker` | with `--health-listen ADDR` (or `LIGUS_WORKER_HEALTH_LISTEN`): `curl -s http://ADDR/v1/ready`; otherwise its host shows **online** in `ligus hosts`, `ligus queue` or the desktop's **People** > **Boxes** | `/v1/health` and `/v1/ready` answer 200 |
 | Desktop | the sync item in the status bar | **Live**, with the lock (encrypted) |
 
 A host counts as online while it beats on the relay's presence channel
@@ -135,7 +135,7 @@ A relay backup is a convenience, not your only copy.
 |---|---|---|
 | Desktop | updates itself (or `brew upgrade --cask --greedy ligus-app`) | **Settings → Updates & data** shows the version |
 | CLI | `brew upgrade ligus`, then restart services | `ligus --version` |
-| A `ligus serve` or `ligus worker` box | `deploy/local/ligus-local upgrade --role serve --data-dir DIR` upgrades the CLI the way it was installed, restarts the box the way it runs and runs `verify` ([Personal fleet](../deploy/personal-fleet.md#operating-it)) | the box's row in **People** > **Workers & hosts** no longer shows "… available" |
+| A `ligus serve` or `ligus worker` box | `deploy/local/ligus-local upgrade --role serve --data-dir DIR` upgrades the CLI the way it was installed, restarts the box the way it runs and runs `verify` ([Personal fleet](../deploy/personal-fleet.md#operating-it)) | the box's row in **People** > **Boxes** no longer shows "… available" |
 | Relay | replace binary/image, restart | `/v1/health` → `ok` |
 
 Devices on different releases sync with each other; the wire protocol is

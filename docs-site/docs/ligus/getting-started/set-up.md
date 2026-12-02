@@ -195,7 +195,7 @@ ligus setup box --code - < ./admission
 
 See [Admitting a box](../../operate/ops/admitting-a-box.md#setup-box-to),
 [Guided setup](../reference/cli.md#setup) and `ligus help box`. When a
-newer release is out, the box's row in **People → Workers & hosts** says
+newer release is out, the box's row in **People → Boxes** says
 so ("0.4.1 → 0.5.0 available · how"): run `ligus-local upgrade` on the
 box. Ligus never upgrades a box on its own.
 
