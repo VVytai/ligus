@@ -6,8 +6,29 @@ Full release notes are on the
 
 ## 0.6.0
 
+The everyday rough edges, smoothed. The phone's direct path on your network
+is encrypted, dearth mode is now Guarded mode, and Flow moved into the
+places you already look. Agents can open the links you send, use your
+GitHub login and ask for access on a card. You can revoke a device in every
+workspace at once. New workspaces start on rules 5. Update the box and every device first.
+
 ### Added
 
+- **Links you send are allowed for that turn.** When your own message
+  contains a link, the agent can open it: the turn's sandbox allows exactly
+  those hosts (and their `www.` twin) on port 443, Claude Code's web fetch
+  is approved for them, and the chat shows one quiet line such as *Allowed
+  amazon.com for this turn (you linked it)*. Only public addresses, only
+  your own message, never under Guarded mode or a lockdown. See [Links you
+  send](../concepts/security.md#linked-hosts).
+- **Let agents use my GitHub login on this device.** A switch in
+  **Settings → Code hosts** (on a box, `LIGUS_SANDBOX_GITHUB_LOGIN=1`), off
+  by default: `gh`, `git push` and GitHub API calls work in turns you start,
+  with your GitHub login, and the agent never sees the token. See [Let
+  agents use your GitHub login](../features/code-hosts.md#github-login).
+- **A `github` network preset** for reading GitHub without npm, crates.io
+  and PyPI. `package-registries` still includes GitHub. See [Egress
+  presets](../concepts/security.md#egress-presets).
 - **Agents ask for access on a card.** When the sandbox blocks a site an
   agent needs, it asks with `ligus_request_access`: one exact public host, a
   network preset or read-only GitHub, with a short reason. Ligus checks the
@@ -24,17 +45,243 @@ Full release notes are on the
   Revoke, and the grants your device applies for others. **Accept access
   grants from people using my agents** (off by default;
   `LIGUS_ACCESS_GRANTS=accept` on a box) decides whether a teammate's turn
-  on your machine can be granted anything.
-- **`ligus access list | revoke | drop`**, and `GET` and `DELETE
-  /v1/access-grants` on `ligus serve` for the phone.
+  on your machine can be granted anything. On the command line: `ligus
+  access list | revoke | drop`, and `GET` and `DELETE /v1/access-grants` on
+  `ligus serve` for the phone.
+- **Revoke a device everywhere.** In **Settings → Profile → My devices**,
+  **Revoke everywhere…** lists every workspace on this computer where the
+  device is yours and revokes it in each, one passkey per workspace ("in
+  “Beta” (2 of 3)"). Each workspace shows revoked, waiting for the relay
+  (Ligus keeps sending it; **Retry** sends it now) or not revoked
+  (**Retry**). A device revoked in some workspaces and still active in
+  others shows **Finish revoking**. A revoked device keeps what it already
+  read: rotate the workspace key to cut that. `ligus devices revoke` does
+  the same from a terminal, with your passkey (handed off to your desktop or
+  phone) or your recovery key; exit 7 means it's written but not on the
+  relay yet (`ligus sync`). See
+  [Revoke everywhere](../features/linked-devices.md#revoke-everywhere).
+- **Show my device names here.** In **Settings → Profile → Privacy**, per
+  workspace. Off, other members see "one of Mike's devices" and the name
+  stays on your devices. It's on while you're the workspace's only person
+  and off once anyone else is in it, unless you choose. Names used before
+  stay in older history. See
+  [Device names](../features/linked-devices.md#device-names).
+- **Sync my fork.** When you work through your own fork, Ligus now keeps
+  the fork's default branch on GitHub (or another code host) current with
+  the parent project, like GitHub's Sync fork: on the desktop (**Settings →
+  Repositories**, a fork checkout's menu), with `ligus repos sync-fork
+  <repo>`, and from the phone through your box
+  (`POST /v1/chats/:id/repo/sync-fork`, next to Pull latest). It only
+  fast-forwards: if your fork's branch has commits the parent doesn't, it
+  changes nothing and says so. It pushes only to your fork. A box can also
+  do it on a schedule you set (`ligus repos sync-fork <repo> --every 1d`, or
+  from the phone). See
+  [Keeping your fork current](../../operate/ops/serve-repos.md#keeping-your-fork-current).
+- **Reopens where you left off.** After a relaunch, each workspace opens
+  the chat you last had open there, in the mode you left it in (Chat, Diff
+  or Code), and Code brings back that chat's open files, active tab and
+  cursor. Files that have since gone are skipped quietly. See
+  [Settings → Notes](../features/settings.md#notes).
+- **The `ligus` CLI on Windows.** Releases now ship
+  `ligus-x86_64-pc-windows-msvc.zip` with its `.sha256`, and a PowerShell
+  one-liner installs it: `powershell -ExecutionPolicy Bypass -c "irm
+  https://raw.githubusercontent.com/langstroth-ai/ligus/main/install.ps1 |
+  iex"`. Setup, admin, gateways, secrets and devices commands work, so a
+  Windows desktop has a CLI next to it. Agent turns that run local programs
+  still don't run on Windows (no agent sandbox): `ligus worker` and `ligus
+  serve` refuse to start there and say to run them on a macOS or Linux box.
+  See [Install the CLI](../../operate/concepts/headless-agents.md#install-the-cli).
+- **The fix for Ubuntu's AppArmor user-namespace restriction, printed for
+  your host.** On Ubuntu 23.10+ and 24.04, AppArmor keeps bubblewrap from
+  creating namespaces and Ligus falls back to its Landlock tier. Ligus now
+  says when that is the cause, and `ligus doctor --sandbox` (check
+  `sandbox.apparmor`, also in `--json`) and **Settings → Set up → Sandbox**
+  show the fix: an AppArmor profile for the bwrap binary alone that grants
+  user namespaces, and the `sudo apparmor_parser -r` that loads it (or only
+  the load, when a bwrap profile is there but not loaded). Restart Ligus
+  after applying it. The bubblewrap tier gives each turn its own network
+  namespace, so **May run local servers** works there. Ligus only reads
+  the sysctl and `/etc/apparmor.d`; it never changes AppArmor or runs
+  `sudo`. See [AppArmor profile](../../operate/ops/linux-sandbox.md#apparmor-profile).
+
+### Changed
+
+- **Dearth mode is now Guarded mode.** Same switch, plainer name: Settings →
+  Guards shows a **Guarded mode · Off** card with one **Turn on** button and
+  the effects as a short list. In a workspace with one Admin it says first
+  that no one new can join while it's on, with **Add a second Admin**. The
+  banner reads **Guarded mode is on**, on the desktop and the phone, and
+  refusals that used to say the workspace was "in lockdown" now say Guarded
+  mode is on, so they no longer read like a
+  [chat lockdown](../features/guards.md#chat-lockdown). The CLI's help and
+  exit-code 6 text say Guarded mode or a chat lockdown too. Settings, events
+  and `LIGUS_*` names don't change. See
+  [Guarded mode](../features/guards.md#guarded-mode).
+- **Flow is spread into the places you already look.** The Flow pane and
+  its settings page are gone; an old link to either opens Review.
+  Hand-offs are one quiet line under the message ("→ @scout · test ·
+  2 files · tests passed · notes ▸"). The top of **Review** says when
+  changes back up, with a one-click **Ask reviewers**, and lists
+  **Unassigned work** (failing tests and Please review notes) to hand to an
+  agent from its **⋯**. Marks are now **Working on**, **Don't touch** and
+  **Please review** notes, shown as a dot on the file in the file tree and
+  editor tab, as a line in their chat, and under Review. Path zones are
+  **Review rules by path** in Settings → Workspace rules. The queue limit
+  and **Ask agents to finish open work first when the queue is full** are
+  in Settings → Review. The workspace home is in Settings → Folder & Git,
+  and Set up Ligus shows a row when this device's relay or base branch
+  differs from it. A full review queue no longer posts a note in the chat.
+  See [Review: what waits for you](../features/approvals.md),
+  [Working notes](../features/working-notes.md) and
+  [Where Flow went](../features/flow.md).
+- **Automatic assignment is an experiment, off by default.** Picking an
+  agent for a message that names nobody (once "routing", with its shadow
+  mode) is under **Settings → Experimental**, off for everyone, and records
+  nothing while off. When on, each reply it picked says so, and its
+  reports show there. See
+  [Experimental: automatic assignment](../features/experimental-assignment.md).
+- **Hand-off notes and working notes reach agents wherever they run**,
+  including workers and `ligus serve`, and worktree reuse is always on
+  there too (no setting).
+- **Agents read working notes, hand-offs and open questions** with the
+  `ligus_read_board` tool; its description now says so. Tool ids are
+  unchanged, but the frozen [Ligus MCP](../addons/ligus-mcp.md) schema for
+  this release has a new digest because that description changed.
+- **Setup won't place agy where it can't run.** Google Antigravity (`agy`)
+  runs only on a Linux host with the bubblewrap sandbox. Add an agent, Runs
+  on…, `ligus setup agent` and lt now dim a Mac or a Landlock-only Linux
+  host for an agy agent, with the reason, and refuse it with the fix: place
+  it on a Linux host with bubblewrap, or pick another harness. An agy agent
+  already placed on such a host shows one quiet line with **Move it…**, and
+  `ligus doctor --sandbox` on a Landlock-only host says how to get
+  bubblewrap. See [Where agy can run](../addons/byo-agents.md#where-agy-runs).
+- **People shows one members list, grouped by owner.** **You** has your
+  name and role as your profile shows it, with your devices nested under
+  it, each with a status dot and "runs @agent" when agents run there.
+  **Boxes** lists each box once ("home-server · online · offers rdna"),
+  with its role in its **⋯** menu, and **Other people** has each person
+  with their devices. The separate Workers & hosts list and the
+  "device", "worker" and "service" tags are gone, and the relay
+  membership note is a **?** by the title, shown only in a team on a
+  relay that doesn't check membership. See
+  [Right rail](../features/right-rail.md).
+- **Devices are named for what they are.** New computers are "Mac",
+  "Windows PC" or "Linux box", lt is "lt on Mac", the CLI "ligus on Mac", a
+  `ligus serve` box without `--label` "Linux box", and a phone "iPhone":
+  never the computer's host name or Sharing name. Name a computer on the
+  link screen, or rename any device later.
+- **The rules readiness list doesn't name other people's devices.**
+  Settings → Workspace rules says "2 of Ben's devices are on 0.4.1"; your
+  own devices and boxes keep their names.
+- **Every "?" links to its docs.** The explanation behind each "?" in the
+  desktop app now ends with **Learn more →**, which opens the matching
+  section of these docs; clicking the "?" opens it too. `lt` and the phone
+  app show the same links. See [Right Rail](../features/right-rail.md).
+- **Reply to an agent's question from the message box.** On a question
+  card, **Reply…** now moves you to the chat's message box with a small
+  "Replying to Ligus's question" chip; what you send there answers the
+  question, and ✕ on the chip cancels. See
+  [Agent questions](../features/agent-questions.md#the-card).
+- **No autocorrect or spell-check in text fields.** The desktop's text
+  fields no longer autocorrect, capitalize or underline words, and macOS's
+  smart quotes, smart dashes and text replacement are off in the app, so
+  code, paths, @mentions and model names stay exactly as you typed them.
+- **Web search works in Claude Code turns** whenever the chat's network
+  isn't restricted (it runs on Anthropic's side). Web fetch is approved for
+  exactly the hosts the turn's sandbox lets through; before, both were
+  offered but always refused.
+- **Agents ask for access instead of coaching you on secrets.** They're
+  told the real options (send the link, a network preset, the GitHub login
+  switch) and never to suggest copying a token or exporting one. The
+  "sandbox blocked" note names the `github` preset when GitHub was blocked,
+  and suggests sending the link otherwise. The security page now says what
+  "open" egress means: agents reach their model, the chat's MCP servers,
+  your presets and the links you send, not the whole internet.
+- **The CLI's built-in help matches 0.5 and later.** `ligus help setup`,
+  `help agents`, `help worker` and `help agents-guide` add an agent in one
+  step (`ligus setup agent --name … --source … --runs-on …`); `help box` and
+  `help worker` ask to join by code match (`ligus admit request --to`) and
+  keep the paste as the fallback; keys are kept with `ligus secrets set
+  NAME -`. A test now checks that every command's usage lines, flags and
+  examples agree. See [CLI reference](cli.md).
+- **The relay docs and the Kubernetes chart follow relay 0.5.** The
+  `ligus` chart's relay dependency, `ligus-k8s` and the Kubernetes check now
+  pin langstroth-relay 0.5.0. Self-hosting a relay covers approval
+  mailboxes and short link codes, attachment renewal and the relay's
+  built-in backups and `langstroth-relay restore`. See
+  [Self-hosting a relay](../../operate/networking/self-host.md#approval-mailboxes)
+  and [Kubernetes](../../operate/deploy/kubernetes.md).
+
+### Removed
+
+- **Take queued stages when idle.** Use **Run here this time** on a queued
+  turn instead.
+
+### Fixed
+
+- **An agent on your other device that doesn't pick a turn up now says so.**
+  When you message an agent placed on another of your devices and that
+  device is online but hasn't taken the turn after about half a minute, the
+  line under your message reads "@agy runs on lt on MacBook Air, which is
+  online but hasn't picked this up yet", with **Run here this time**.
+  Before, nothing showed.
+- **A sent message no longer comes back into the message box.** When a
+  turn failed after you'd sent its message, the desktop put the message back
+  in the box as if it had never been sent. Once a message is sent it stays
+  sent.
+- **A written answer to a question shows its words**, instead of "Mike
+  answered · 8:46 AM" with nothing after it.
+- **Set up Ligus's Upgrade for workspace rules opens Workspace rules**, not
+  Settings → Passkeys & keys.
+- **Claude Code turns no longer fail when its sign-in needs refreshing.**
+  The sandbox now lets Claude Code reach `platform.claude.com`, where its
+  sign-in token is refreshed; its telemetry hosts stay blocked.
+- **A failed turn always says why.** When a CLI agent exits with an error,
+  the reply shows the last lines it printed. If it printed nothing, the
+  reply says so and suggests checking its sign-in with Settings → Models →
+  Test. The "[error] subprocess error:" prefix is gone.
+- **Adding an agent asks for your passkey fewer times, and never in a
+  browser by surprise.** On a rules-4 workspace an agent placed on a host
+  carries its own source and model, so adding it takes one passkey instead
+  of two. Turning on **May run local servers** for agy is counted with the
+  others ("Confirm 2 of 2"). When the system passkey dialog can't open,
+  Ligus tries it again instead of opening your browser; if it still can't,
+  the sheet offers the browser, your recovery key or Cancel.
+- **Not me on a passkey hand-off no longer shows an error** when the
+  terminal had already closed the request.
+- **The passkey sheet for leaving a workspace** no longer says you'll be
+  listed as asked to leave; on rules 4 leaving removes you.
 
 ### Security
 
+- **A teammate's device can't answer as your chat's Ligus.** `@ligus` runs
+  on the devices of the person who started the chat, but before this a
+  teammate's device could post a reply as Ligus in your chat, which marked
+  your question answered. New workspaces start on **rules 5**, where every
+  device refuses such a reply. An Owner upgrades an existing workspace from
+  **Settings → Workspace rules** or with `ligus workspace rules upgrade`,
+  from rules 3 or 4 straight to 5. Devices on Ligus before 0.6 (`lt` and
+  `ligus serve` included) go read-only on a rules-5 workspace until they're
+  updated. See [Workspace rules](../features/workspace-rules.md#rules-5).
+- **The phone's LAN path is encrypted.** On your home network (or a
+  tailnet) the phone now reaches the box over the same end-to-end encrypted
+  Noise session it uses through the relay, keyed by the box key it saved
+  when you paired it, and sends no token in the clear. Both the box and the
+  phone must be on 0.6, and the phone must be paired with remote access. A
+  0.5 phone keeps working over the old plain path until it's updated; the
+  box logs once per phone which ones still use it.
 - Hosts allowed on an access card reach **public addresses only**, checked
-  when the card is posted and at every connection, unlike the hosts of a
-  chat's own MCP servers, which may be on your LAN.
-- A chat grant ends for good on a lockdown or Guarded mode, and answers
-  from older versions never count.
+  when the card is posted and at every connection. A chat grant ends for
+  good on a lockdown or Guarded mode, and answers from older versions never
+  count.
+- **Passkey names stay off workspace logs.** Names such as "MacBook Touch
+  ID" are no longer written to workspace logs.
+- **Claude Code turns no longer reach `statsig.anthropic.com`.** It is
+  blocked like Claude Code's other telemetry hosts, and a refusal doesn't
+  post a chat notice. See
+  [What a plain Claude Code turn tries to reach](../concepts/security.md#refused-optional).
+- **Dependencies:** curve25519-dalek 5.1.0 and snow 0.10.3
+  (RUSTSEC-2026-0620, RUSTSEC-2026-0626).
 
 ## 0.5.0
 
