@@ -17,6 +17,7 @@ vi.mock("@/components/Toast", () => ({ toast: { success: vi.fn(), error: vi.fn()
 
 const base: Rules4StatusDto = {
   rules: 3,
+  latest: 5,
   isOwner: true,
   changes: ["Each agent carries its own model choice.", "There is no going back to the older rules."],
   readiness: ["lt on zaz-mbp (Ana) is on 0.4.1: it goes read-only here until it's updated"],
@@ -47,6 +48,7 @@ describe("WorkspaceRulesSection", () => {
     await userEvent.click(screen.getByRole("button", { name: "What changes" }));
     expect(screen.getByTestId("rules4-changes").textContent).toContain("no going back");
     await userEvent.click(screen.getByRole("button", { name: "Upgrade workspace rules" }));
+    expect(vi.mocked(dialog.confirmDialog).mock.calls[0][0]).toContain("Upgrade this workspace to rules 5?");
     expect(vi.mocked(dialog.confirmDialog).mock.calls[0][0]).toContain("lt on zaz-mbp goes read-only here");
     await waitFor(() => expect(ipc.workspaceRulesUpgrade).toHaveBeenCalledTimes(1));
   });
@@ -60,14 +62,30 @@ describe("WorkspaceRulesSection", () => {
   it("offers no switch to someone who isn't the Owner", async () => {
     vi.mocked(ipc.workspaceRules4Status).mockResolvedValue({ ...base, isOwner: false });
     renderIt();
-    expect(await screen.findByTestId("rules4-not-owner")).toHaveTextContent("Its Owner can upgrade it.");
+    expect(await screen.findByTestId("rules4-not-owner")).toHaveTextContent("Its Owner can upgrade it to rules 5.");
     expect(screen.queryByRole("button", { name: "Upgrade workspace rules" })).toBeNull();
   });
 
-  it("on rules 4, pins an agent that still names a runtime through the agent flow", async () => {
+  it("on rules 4, offers the Owner rules 5 and still pins agents", async () => {
     vi.mocked(ipc.workspaceRules4Status).mockResolvedValue({
       ...base,
       rules: 4,
+      changes: ["A chat's Ligus answers only from the devices of the person who started the chat."],
+      readiness: [],
+      oldDevices: [],
+      pins: [{ agentId: "a1", name: "scout", label: "Pin @scout to Claude Code / opus", mine: true }],
+    });
+    renderIt();
+    expect(await screen.findByTestId("rules4-intro")).toHaveTextContent("Upgrading to rules 5");
+    expect(screen.getByRole("button", { name: "Upgrade workspace rules" })).toBeInTheDocument();
+    expect(screen.getByText("Pin @scout to Claude Code / opus")).toBeInTheDocument();
+  });
+
+  it("on the newest rules, pins an agent that still names a runtime through the agent flow", async () => {
+    vi.mocked(ipc.workspaceRules4Status).mockResolvedValue({
+      ...base,
+      rules: 5,
+      changes: [],
       readiness: [],
       pins: [{ agentId: "a1", name: "scout", label: "Pin @scout to Claude Code / opus", mine: true }],
     });

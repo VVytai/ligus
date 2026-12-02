@@ -204,6 +204,11 @@ const VIEWS = {
   "settings-tools": [settings("Tools & MCP"), "", { "settings-tools": settingsDialog }],
   "settings-sync": [settings("Team sync"), "", { "settings-sync": settingsDialog }],
   "settings-sandbox": [settings("Sandbox"), "", { "settings-sandbox": settingsDialog }],
+  // Guarded mode: the Guards card off and on, and the banner while it's on.
+  "settings-guards": [settings("Guards"), "", { "settings-guards": settingsDialog }],
+  "settings-guards-on": [settings("Guards"), "&dearth=1", { "settings-guards-on": settingsDialog }],
+  "settings-guards-one-admin": [settings("Guards"), "&admins=1", { "settings-guards-one-admin": settingsDialog }],
+  "guarded-banner": [async () => {}, "&dearth=1", { "guarded-banner": [0, 0, 1440, 160] }],
   workflows: [pane("Workflows"), "", { workflows: null }],
   // A "?" with its explanation and Learn more link: in a settings section
   // and on a rail pane's title.

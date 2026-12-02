@@ -111,7 +111,7 @@ setup` and lt, for the person behind the calling phone (never the box's own).
 | `GET /v1/agents` | | agents with runtime and host labels, and `ownerActorId` when the agent has an owner (who, besides the box's person, may grant its permission requests) |
 | `PUT /v1/agents/:id/host` | `{hostId}` (`""` = the owner's device) | moves an agent to another host: an Admin's act, so a box (a service member, at most Contributor) is refused; rebind from the desktop |
 | `GET /v1/hosts` | | hosts, with `isThis` and `online` |
-| `GET /v1/guards` | | dearth mode, pending members, locked chats (`lockedChats: [{chatId, chatTitle, signals: [{signal, detail, raisedAt, messageId?, raiseEventId}]}]`; a lockdown clear names each signal by its `raiseEventId`), coordinator lease. Read-only |
+| `GET /v1/guards` | | Guarded mode (`dearth`), pending members, locked chats (`lockedChats: [{chatId, chatTitle, signals: [{signal, detail, raisedAt, messageId?, raiseEventId}]}]`; a lockdown clear names each signal by its `raiseEventId`), coordinator lease. Read-only |
 
 A message object carries `id`, `chatId`, `author`, `role`, `body`,
 `createdAt` and `streaming`; `agentId` on a named agent's reply; `actorId`
@@ -293,7 +293,7 @@ the box doesn't know is refused before anything is drafted (400 or 422).
 | `kind` | Fields | Event signed | Log | Presence |
 |---|---|---|---|---|
 | `post` | `chatId`, `text` (not blank, at most 16 000 characters) | `messageAppended`, a user message | the chat | never |
-| `vote` | `chatId`, `proposalId`, `diffDigest` (64 lowercase hex), `approved` | `proposalVoteCast`, bound to `diffDigest` | the chat | when the proposal is a workflow proposal or human-gated (a lockdown, dearth-mode brood paths) |
+| `vote` | `chatId`, `proposalId`, `diffDigest` (64 lowercase hex), `approved` | `proposalVoteCast`, bound to `diffDigest` | the chat | when the proposal is a workflow proposal or human-gated (a lockdown, Guarded mode's protected paths) |
 | `answer` | `chatId`, `askId`, `answer` (not blank, unless `text` or `decline`), `optionIndex?`, and for a 0.4 decision card `askDigest` (64 lowercase hex, computed by the phone from `signed`, below), `text?` (free text, at most 1000 characters, where the card allows it), `decline?` (Not now) | `flowRecorded` / `humanAnswered` | the chat | when the card is a grant whose effect needs the person's passkey (`card.effect.presenceRequired`) |
 | `clearLockdown` | `chatId`, `raises` (the `raiseEventId` of each lockdown to lift, as `GET /v1/guards` lists them; at least one, at most 16, each once) | `chatLockdownCleared`, naming those raises | the workspace config log | always |
 | `requestApply` | `chatId`, `proposalId`, `diffDigest`, `hostDeviceId`, `expectedBaseCommit?` (40/64 hex), `repoId?` | `proposalApplyRequested` ("Apply on ‹host›") | the chat | when the proposal is human-gated |

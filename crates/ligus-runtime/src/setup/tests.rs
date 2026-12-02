@@ -743,6 +743,8 @@ fn lockdown_wins_over_a_new_tool() {
     let o = run_(FlowId::Tool, &mut f, &[("id", "files"), ("command", "server")]);
     assert_eq!(o.exit, exit::REFUSED);
     assert!(f.writes.is_empty());
+    // It names Guarded mode, never a "lockdown" (that's a chat's).
+    assert!(o.report.checks.iter().any(|c| c.detail.contains("Guarded mode is on") && !c.detail.contains("lockdown")), "{:?}", ids(&o));
     let mut f = Fake { lockdown: true, lockdown_allowed: vec!["files".into()], ..Fake::default() };
     assert_eq!(run_(FlowId::Tool, &mut f, &[("id", "files"), ("command", "server")]).exit, 0);
 }

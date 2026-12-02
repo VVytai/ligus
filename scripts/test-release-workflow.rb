@@ -69,7 +69,11 @@ def triggers(workflow)
 end
 
 def matrix_targets(workflow, job)
-  workflow.fetch("jobs").fetch(job).dig("strategy", "matrix", "include").to_h { |e| [e["target"], e["runner"]] }
+  include = workflow.fetch("jobs").fetch(job).dig("strategy", "matrix", "include")
+  # ci.yml's cli-targets list is an expression (MERGE_QUEUE_SKIP_MACOS drops
+  # macOS from merge-queue runs); its last fromJSON(...) is the full list.
+  include = JSON.parse(include.scan(/fromJSON\('(.*?)'\)/).last.first) if include.is_a?(String)
+  include.to_h { |e| [e["target"], e["runner"]] }
 end
 
 def tauri_step
@@ -588,10 +592,12 @@ class CliChecksums < Minitest::Test
 
   def test_release_cli_attaches_a_checksum_per_binary
     step = steps(RELEASE_CLI, "build").find { |s| s["run"].to_s.include?("gh release upload") }
-    assert_includes step["run"], '"ligus-$TARGET" "ligus-$TARGET.sha256"'
-    assert_equal "${{ matrix.target }}", step.dig("env", "TARGET")
+    assert_includes step["run"], '"$ASSET" "$ASSET.sha256"'
+    assert_equal "${{ steps.stage.outputs.asset }}", step.dig("env", "ASSET")
     stage = steps(RELEASE_CLI, "build").find { |s| s["name"] == "Stage asset" }["run"]
     assert_match(/sha256/, stage)
+    assert_includes stage, 'asset="ligus-$TARGET"'
+    assert_includes stage, 'echo "asset=$asset" >> "$GITHUB_OUTPUT"'
   end
 
   # Run install.sh against a fake curl that serves files from a directory.
@@ -825,9 +831,23 @@ class CiCoversReleaseTargets < Minitest::Test
 
   def test_ci_builds_every_release_target_on_the_same_runner
     release = matrix_targets(RELEASE_CLI, "build")
-    assert_equal 4, release.size
+    assert_equal 5, release.size
     assert_equal release, matrix_targets(CI, "cli-targets")
     assert_equal "ubuntu-24.04-arm", release["aarch64-unknown-linux-musl"]
+    assert_equal "windows-latest", release["x86_64-pc-windows-msvc"]
+  end
+
+  def test_windows_ships_a_zip_with_its_checksum
+    stage = steps(RELEASE_CLI, "build").find { |s| s["name"] == "Stage asset" }["run"]
+    assert_includes stage, 'asset="ligus-$TARGET.zip"'
+    assert_includes stage, "stage/ligus.exe"
+    assert_includes stage, '"$asset.sha256"'
+    upload = run_text(RELEASE_CLI, "build")
+    assert_includes upload, '--clobber "$ASSET" "$ASSET.sha256"'
+    assert_equal "bash", RELEASE_CLI.dig("jobs", "build", "defaults", "run", "shell")
+    ps1 = File.read(File.join(ROOT, "install.ps1"))
+    assert_includes ps1, "$Asset = \"ligus-$Target.zip\""
+    assert_includes ps1, "Get-FileHash -Algorithm SHA256"
   end
 
   def test_both_build_through_the_shared_action
@@ -872,15 +892,16 @@ class CiCoversReleaseTargets < Minitest::Test
     script = File.read(File.join(ROOT, "scripts/check-release-assets.py"))
     listed = script[/CLI_TARGETS = \((.*?)\)/m, 1].scan(/"([^"]+)"/).flatten
     assert_equal release, listed.sort
+    # Homebrew covers macOS and Linux; Windows installs with install.ps1.
     formula = run_text(RELEASE, "formula")[/for t in ([^;]+);/, 1].split
-    assert_equal release, formula.sort
+    assert_equal release.reject { |t| t.include?("-windows-") }, formula.sort
   end
 end
 
 # scripts/check-release-assets.py on fixture drafts.
 class CheckReleaseAssets < Minitest::Test
   SCRIPT = File.join(ROOT, "scripts/check-release-assets.py")
-  TARGETS = %w[aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-musl aarch64-unknown-linux-musl].freeze
+  TARGETS = %w[aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-musl aarch64-unknown-linux-musl x86_64-pc-windows-msvc].freeze
   HASH = "a" * 64
 
   def draft
@@ -888,9 +909,10 @@ class CheckReleaseAssets < Minitest::Test
               { "name" => "latest.json", "state" => "uploaded" }]
     sums = {}
     TARGETS.each do |t|
-      assets << { "name" => "ligus-#{t}", "state" => "uploaded", "digest" => "sha256:#{HASH}" }
-      assets << { "name" => "ligus-#{t}.sha256", "state" => "uploaded" }
-      sums["ligus-#{t}.sha256"] = "#{HASH}  ligus-#{t}\n"
+      name = t.include?("-windows-") ? "ligus-#{t}.zip" : "ligus-#{t}"
+      assets << { "name" => name, "state" => "uploaded", "digest" => "sha256:#{HASH}" }
+      assets << { "name" => "#{name}.sha256", "state" => "uploaded" }
+      sums["#{name}.sha256"] = "#{HASH}  #{name}\n"
     end
     [assets, sums]
   end
@@ -902,6 +924,14 @@ class CheckReleaseAssets < Minitest::Test
       out, _err, status = Open3.capture3("python3", "-I", SCRIPT, "--from-dir", dir, "--tag", "v0.1.0")
       [status.success?, out]
     end
+  end
+
+  def test_missing_windows_zip_fails
+    assets, sums = draft
+    assets.reject! { |a| a["name"] == "ligus-x86_64-pc-windows-msvc.zip" }
+    ok, out = check(assets, sums)
+    refute ok
+    assert_includes out, "ligus-x86_64-pc-windows-msvc.zip: missing"
   end
 
   def test_complete_draft_passes

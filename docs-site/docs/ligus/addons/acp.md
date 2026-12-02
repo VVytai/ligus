@@ -40,7 +40,7 @@ npm install -g @agentclientprotocol/claude-agent-acp@0.107.0
     goes over ACP only when you've set an Anthropic API key for it in Ligus.
     With your Pro or Max login it keeps using `claude -p`, which runs Claude
     Code itself. Ligus also keeps the headless adapter for Claude when a chat
-    is in dearth mode or locked down, because the adapter can't yet be held to
+    is in Guarded mode or locked down, because the adapter can't yet be held to
     the same restricted settings (user settings only, hooks off, only the
     allowed MCP servers).
 
@@ -97,7 +97,7 @@ Ligus answers from your permission tier for CLI agents (Settings, Agents):
 - When the message's author is below this host's tool floor (H1), edits and
   commands are **denied** outright. A person can't widen the gate from a
   permission prompt.
-- Network fetches are denied in dearth mode and in a lockdown.
+- Network fetches are denied in Guarded mode and in a lockdown.
 
 The agent's `fs/write_text_file` requests are written by Ligus only inside
 the turn's worktree, never into `.git`, the protected dirs,

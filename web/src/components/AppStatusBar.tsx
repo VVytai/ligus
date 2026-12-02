@@ -3,7 +3,7 @@ import { StatusBar, StatusBarItem } from "@/components/kit";
 import { GrowthSuggestions } from "@/components/guards/GrowthSuggestions";
 import { UpdateStatusItem } from "@/components/UpdateBanner";
 import { useErrorLog } from "@/components/Toast";
-import { IconAlertTriangle, IconLock, IconStateNeedsYou, IconStateQueued, IconStateWorking } from "@/lib/icons";
+import { IconAlertTriangle, IconLock, IconShield, IconStateNeedsYou, IconStateQueued, IconStateWorking } from "@/lib/icons";
 import { listQueuedWork, syncStatus } from "@/lib/ipc";
 import { deriveSyncPill } from "@/lib/syncState";
 import { needsYouLabel } from "@/lib/needsYou";
@@ -84,8 +84,8 @@ export function AppStatusBar({
             </StatusBarItem>
           )}
           {dearthAside && (
-            <StatusBarItem icon={<IconLock size={11} />} tone="warn" onClick={() => onOpenSettings("guards")} describe="The workspace is in dearth mode">
-              Dearth mode
+            <StatusBarItem icon={<IconShield size={11} />} onClick={() => onOpenSettings("guards")} describe="Guarded mode is on for this workspace">
+              Guarded mode
             </StatusBarItem>
           )}
           <GrowthSuggestions onOpen={(kind) => onOpenSettings(kind === "agent" ? "models" : "team-sync")} />

@@ -146,13 +146,13 @@ pub(crate) fn run(ctx: &mut Ctx, ops: &mut dyn SetupOps, inputs: &Inputs, secret
         }
     }
 
-    // Lockdown (dearth mode) wins: only servers it allows.
+    // Guarded mode (dearth, in code) wins: only servers it allows.
     if ops.lockdown() && !ops.lockdown_mcp_allowed().contains(&spec.id) {
         return ctx.fail(
             "lockdown",
-            "lockdown",
-            "the workspace is in lockdown, and this server isn't one it allows",
-            "an Admin lifts the lockdown, or adds the server to its allowed list",
+            "Guarded mode",
+            "Guarded mode is on, and this server isn't one it allows",
+            "an Admin turns Guarded mode off, or adds the server to its allowed list",
             exit::REFUSED,
         );
     }
