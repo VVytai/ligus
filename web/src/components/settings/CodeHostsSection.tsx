@@ -10,14 +10,16 @@ import {
   forgesRepos,
   forgesSetToken,
   forgesTest,
+  getGithubLoginForAgents,
   openExternal,
   pickWorkspaceFolder,
+  setGithubLoginForAgents,
   setWorkspaceRoot,
   type ForgeConnection,
   type ForgeDeviceStart,
 } from "@/lib/ipc";
 import { confirmDialog } from "@/components/Dialog";
-import { Button, EmptyHint, FormDisclosure, ListRow, RowList, Section, fieldStyle } from "@/components/ui";
+import { Button, EmptyHint, FormDisclosure, ListRow, RowList, Section, Switch, fieldStyle } from "@/components/ui";
 import { Sheet } from "@/components/kit/Sheet";
 import { useRowMenu } from "@/components/RowMenu";
 import { toast, errMsg } from "@/components/Toast";
@@ -82,8 +84,45 @@ export function CodeHostsSection() {
           }}
         />
       )}
+      <GithubLoginForAgents />
       {(list.data ?? []).length > 0 && <RepoPicker connections={list.data ?? []} />}
     </div>
+  );
+}
+
+/// The one line under the switch: what it does, and which login it uses.
+export const GITHUB_LOGIN_NOTE =
+  "Agents' gh and git push work as you on GitHub, in turns you start on this device. Ligus adds your login to their GitHub requests; agents never see the token. Off while a chat is locked down or in Guarded mode.";
+
+/// "Let agents use my GitHub login on this device": device-local, off by
+/// default.
+function GithubLoginForAgents() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["github-login-for-agents"], queryFn: getGithubLoginForAgents });
+  const [busy, setBusy] = useState(false);
+  const d = q.data;
+  const set = async (on: boolean) => {
+    setBusy(true);
+    try {
+      await setGithubLoginForAgents(on);
+      await qc.invalidateQueries({ queryKey: ["github-login-for-agents"] });
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Section title="Agents and GitHub">
+      <div className="flex items-start gap-3 text-[13px]">
+        <div className="min-w-0 flex-1">
+          <div className="font-medium">Let agents use my GitHub login on this device</div>
+          <p className="mt-0.5 text-xs leading-[1.5] text-ink-soft">{GITHUB_LOGIN_NOTE}</p>
+          {d && <p className="mt-0.5 text-[11px] leading-[1.5] text-ink-faint">{d.detail}</p>}
+        </div>
+        <Switch on={!!d?.enabled} onChange={(on) => void set(on)} disabled={busy || !d} label="Let agents use my GitHub login on this device" />
+      </div>
+    </Section>
   );
 }
 

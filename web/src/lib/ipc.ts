@@ -2437,6 +2437,12 @@ export const getWorkspaceCliUserConfig = () => invoke<boolean>("get_workspace_cl
 /// CLI setup on this device. Off by default.
 export const setWorkspaceCliUserConfig = (enabled: boolean) => invoke<void>("set_workspace_cli_user_config", { workspaceId: shownWorkspace(), enabled });
 
+/// "Let agents use my GitHub login on this device" (Settings → Code hosts)
+/// and which login it would use; never the token.
+export type GithubLoginForAgents = { enabled: boolean; source: string | null; detail: string };
+export const getGithubLoginForAgents = () => invoke<GithubLoginForAgents>("get_github_login_for_agents");
+export const setGithubLoginForAgents = (enabled: boolean) => invoke<void>("set_github_login_for_agents", { enabled });
+
 /// Turn presets on for the active workspace on this device (`[]` = off).
 export const setWorkspaceEgressPresets = (presets: string[]) =>
   invoke<void>("set_workspace_egress_presets", { workspaceId: shownWorkspace(), presets });

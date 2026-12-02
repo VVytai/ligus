@@ -330,6 +330,8 @@ mod tests {
             ligus_mcp_socket: None,
             gateway: None,
             local_servers: false,
+            linked: Vec::new(),
+            github_login: false,
         }
     }
 

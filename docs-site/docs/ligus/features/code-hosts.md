@@ -60,10 +60,55 @@ Ligus, not in the agent's sandbox, so the token never reaches the agent.
   (`LIGUS_MCP_MAX_FORGE_CALLS`), on top of the usual tool budget.
 - There is no write tool: no forks, no pull requests, no comments, no
   pushes. Pushes and change requests happen only when a person asks, from
-  the desktop or the phone.
+  the desktop or the phone. The exception is your own opt-in: with [your
+  GitHub login](#github-login) on, an agent's own `gh` and `git push` work
+  as you.
 
 Community MCP servers (for example GitHub's own server with `--read-only`)
 still work as your own MCP configuration.
+
+## Let agents use your GitHub login {#github-login}
+
+**Settings → Code hosts → Let agents use my GitHub login on this device**
+is off by default. On a `ligus serve` or `ligus worker` box the same switch
+is `LIGUS_SANDBOX_GITHUB_LOGIN=1`.
+
+With it on, `gh`, `git push`, cloning a private repository and GitHub API
+calls work inside agent turns on this device. The agent never sees the
+token: the turn's egress proxy adds it to requests to exactly `github.com`,
+`api.github.com` and `uploads.github.com`, the way it adds a model
+gateway's credentials.
+
+- **Which login:** this device's GitHub connection in Settings → Code
+  hosts, or else the GitHub CLI's (`gh auth login` on this device). The
+  switch shows which one it uses. With no login, requests go out without
+  one.
+- **Whose turns:** on your own computer, only turns you started; a
+  teammate's message never acts as you on GitHub. On a box, only turns a
+  workspace Owner started.
+- **Never** while a chat is locked down or Guarded mode is on,
+  and never for a proposal's pre-flight test or an MCP server.
+
+How it works: for those three hosts the proxy answers the TLS connection
+itself, with a certificate from an authority made for that turn only. The
+authority is limited to `github.com` names, and its private key never leaves
+Ligus's memory. Each request then goes to GitHub over a verified connection,
+with your token added and the client's own credentials removed. The turn's
+tools trust that authority through `SSL_CERT_FILE`, `GIT_SSL_CAINFO`,
+`CURL_CA_BUNDLE`, `REQUESTS_CA_BUNDLE` and `NODE_EXTRA_CA_CERTS`. On macOS,
+`gh` reaches GitHub through a socket the proxy serves, named in a `gh`
+config Ligus writes for the turn. The proxy never follows a redirect: a
+redirect to another host goes out without the token.
+
+What it means: an agent can do on GitHub whatever your token allows (push,
+create or delete repositories, open pull requests), including when content
+it read tries to steer it. Turn it on only on devices, and for work, where
+you want that. Turning it off applies from the next turn.
+
+Agents are told never to ask you to copy a token or `export GH_TOKEN`: this
+switch is how you give them GitHub. To let agents only *read* public
+GitHub, with no login, use the `github` network preset ([Egress
+presets](../concepts/security.md#egress-presets)).
 
 ## Self-hosted code hosts
 

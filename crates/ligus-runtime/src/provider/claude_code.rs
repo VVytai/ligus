@@ -232,7 +232,11 @@ pub const TURN_TOOLS: &[&str] = &["Task", "Agent", "Bash", "Read", "Edit", "Writ
 
 /// Web tools, offered only while the turn's egress is open. `WebSearch` is
 /// a server-side tool (Anthropic runs the search), so the turn's egress
-/// proxy never sees it; it follows the egress policy here instead.
+/// proxy never sees it; it follows the egress policy here instead, and is
+/// pre-approved whenever it is offered. `WebFetch` fetches from this
+/// machine through the proxy, so it is pre-approved only for the hosts the
+/// sandbox lets through ([`Confine::web_fetch_domains`]); any other domain
+/// is refused in `-p` mode before the proxy would refuse it.
 pub const WEB_TOOLS: &[&str] = &["WebFetch", "WebSearch"];
 
 /// Tools that schedule or run work outside the turn, or reach other
@@ -269,7 +273,7 @@ pub const CONFINE_ENV: &[(&str, &str)] = &[
 ];
 
 /// What a turn's confinement depends on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Confine {
     /// The turn's egress is open.
     pub egress_open: bool,
@@ -285,6 +289,11 @@ pub struct Confine {
     /// The turn may use a shell (Phase C: the Owner's, or granted to the
     /// agent). Without it Bash is off the tool list and denied.
     pub shell: bool,
+    /// Hosts `WebFetch` is pre-approved for: exactly the web hosts the
+    /// turn's egress allow-list has (links the person sent, network presets,
+    /// the device's own `LIGUS_SANDBOX_EGRESS_ALLOW` hosts on 443, GitHub
+    /// with the device's GitHub login). Open egress only.
+    pub web_fetch_domains: Vec<String>,
 }
 
 impl Confine {
@@ -302,8 +311,40 @@ impl Confine {
                 p.egress_presets.contains(&c) || crate::executor::host_paths().egress_presets.contains(&c)
             },
             shell: p.shell_allowed,
+            web_fetch_domains: if open { web_fetch_domains(&p) } else { Vec::new() },
         }
     }
+}
+
+/// The web hosts a turn under `p` may fetch from (see
+/// [`Confine::web_fetch_domains`]): the same widenings the sandbox plan
+/// applies to a Claude Code agent child.
+fn web_fetch_domains(p: &crate::executor::TurnPolicy) -> Vec<String> {
+    use crate::egress::EgressPreset;
+    if !p.envelope.egress.is_open() || p.envelope.is_tightened() {
+        return Vec::new();
+    }
+    let host = crate::executor::host_paths();
+    let mut v: Vec<String> = Vec::new();
+    let presets = p.egress_presets.iter().chain(host.egress_presets.iter()).copied();
+    for preset in presets.filter(|x| x.only_for().is_none_or(|k| k == ligus_core::ModelProviderKind::ClaudeCode)) {
+        if preset == EgressPreset::ClaudeConnectors {
+            continue;
+        }
+        v.extend(preset.host_names().iter().map(|h| h.to_string()));
+    }
+    v.extend(host.extra_egress.iter().filter(|h| h.port == 443 && !h.is_loopback()).map(|h| h.host.clone()));
+    v.extend(crate::egress::linked_allow(&p.linked_hosts).into_iter().map(|h| h.host));
+    if p.github_login {
+        v.extend(crate::github_login::TOKEN_HOSTS.iter().map(|h| h.to_string()));
+        v.extend(EgressPreset::Github.host_names().iter().map(|h| h.to_string()));
+    }
+    // Only plain host names: a permission rule never carries a pattern or
+    // another rule's syntax.
+    v.retain(|h| !h.is_empty() && h.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-'));
+    v.sort();
+    v.dedup();
+    v
 }
 
 /// MCP server ids named in `--mcp-config` values that are inline JSON (the
@@ -351,7 +392,8 @@ fn inline_mcp_servers(args: &[String]) -> Vec<String> {
 /// - `--allowedTools mcp__<id>`: pre-approves Ligus's own server (its tools
 ///   are authorized by Ligus per call) and, when the author gate allows
 ///   writes, the chat's allow-listed servers. Without it every MCP call is
-///   refused in `-p` mode.
+///   refused in `-p` mode. Under open egress also `WebSearch`, and
+///   `WebFetch(domain:<host>)` for [`Confine::web_fetch_domains`].
 pub fn confine(args: &[String], c: Confine) -> (Vec<String>, Vec<(String, String)>) {
     let mut out = args.to_vec();
     let user = c.user_config && c.egress_open;
@@ -401,6 +443,11 @@ pub fn confine(args: &[String], c: Confine) -> (Vec<String>, Vec<(String, String
     }
     out.push("--allowedTools".into());
     out.extend(approve.iter().map(|id| format!("mcp__{id}")));
+    if c.egress_open {
+        // Server-side search needs no egress from the sandbox.
+        out.push("WebSearch".into());
+        out.extend(c.web_fetch_domains.iter().map(|d| format!("WebFetch(domain:{d})")));
+    }
     (out, env)
 }
 
@@ -699,15 +746,15 @@ mod tests {
     #[test]
     fn connectors_preset_lifts_strict_mcp_only_when_open() {
         let strict = vec!["--strict-mcp-config".to_string(), "--mcp-config".into(), r#"{"mcpServers":{}}"#.into()];
-        let c = Confine { egress_open: true, user_config: false, writes_allowed: true, connectors: false, shell: true };
-        let (a, env) = confine(&strict, c);
+        let c = Confine { egress_open: true, user_config: false, writes_allowed: true, connectors: false, shell: true, ..Default::default() };
+        let (a, env) = confine(&strict, c.clone());
         assert_eq!(a.iter().filter(|x| *x == "--strict-mcp-config").count(), 1);
         assert!(env.contains(&("ENABLE_CLAUDEAI_MCP_SERVERS".to_string(), "false".to_string())));
-        let (a, env) = confine(&strict, Confine { connectors: true, ..c });
+        let (a, env) = confine(&strict, Confine { connectors: true, ..c.clone() });
         assert!(!a.contains(&"--strict-mcp-config".to_string()));
         assert!(!env.iter().any(|(k, _)| k == "ENABLE_CLAUDEAI_MCP_SERVERS"));
         assert!(values_after(&a, "--disallowedTools").contains(&"RemoteTrigger".to_string()));
-        let (a, _) = confine(&strict, Confine { connectors: true, egress_open: false, ..c });
+        let (a, _) = confine(&strict, Confine { connectors: true, egress_open: false, ..c.clone() });
         assert!(a.contains(&"--strict-mcp-config".to_string()));
     }
 
@@ -732,16 +779,49 @@ mod tests {
     /// Phase C: without the shell (a turn the Owner didn't start, no grant)
     /// Bash is off the tool list and denied, under open egress too.
     #[test]
+    fn web_tools_are_pre_approved_only_for_the_sandbox_hosts() {
+        let c = Confine { egress_open: true, shell: true, web_fetch_domains: vec!["amazon.com".into(), "www.amazon.com".into()], ..Default::default() };
+        let (a, _) = confine(&[], c.clone());
+        let allowed = values_after(&a, "--allowedTools");
+        assert!(allowed.contains(&"WebSearch".to_string()), "{a:?}");
+        assert!(allowed.contains(&"WebFetch(domain:amazon.com)".to_string()) && allowed.contains(&"WebFetch(domain:www.amazon.com)".to_string()));
+        assert!(!allowed.iter().any(|t| t == "WebFetch"), "never every domain: {allowed:?}");
+        // Restricted egress: no web tools at all.
+        let (a, _) = confine(&[], Confine { egress_open: false, ..c });
+        let allowed = values_after(&a, "--allowedTools");
+        assert!(!allowed.iter().any(|t| t.starts_with("Web")), "{allowed:?}");
+        assert!(values_after(&a, "--disallowedTools").contains(&"WebFetch".to_string()));
+    }
+
+    /// The domains follow the turn's links, presets and GitHub login, and
+    /// nothing under a tightened envelope.
+    #[test]
+    fn web_fetch_domains_follow_the_turn() {
+        use crate::executor::TurnPolicy;
+        let mut p = TurnPolicy::baseline(crate::executor::HostKind::Desktop);
+        p.linked_hosts = vec!["amazon.com".into()];
+        p.egress_presets = vec![crate::egress::EgressPreset::Github, crate::egress::EgressPreset::ClaudeConnectors];
+        let d = web_fetch_domains(&p);
+        assert!(d.contains(&"amazon.com".to_string()) && d.contains(&"www.amazon.com".to_string()) && d.contains(&"raw.githubusercontent.com".to_string()));
+        assert!(!d.iter().any(|h| h.contains("mcp-proxy")), "{d:?}");
+        assert!(!d.contains(&"uploads.github.com".to_string()));
+        p.github_login = true;
+        assert!(web_fetch_domains(&p).contains(&"uploads.github.com".to_string()));
+        p.envelope = p.envelope.clone().tighten(ligus_core::sandbox::TightenedBy::Lockdown, ligus_core::sandbox::EgressPolicy::Closed, true);
+        assert!(web_fetch_domains(&p).is_empty());
+    }
+
+    #[test]
     fn no_shell_takes_bash_away() {
-        let c = Confine { egress_open: true, user_config: false, writes_allowed: true, connectors: false, shell: true };
-        let (a, _) = confine(&[], c);
+        let c = Confine { egress_open: true, user_config: false, writes_allowed: true, connectors: false, shell: true, ..Default::default() };
+        let (a, _) = confine(&[], c.clone());
         assert!(values_after(&a, "--tools").iter().any(|t| t.split(',').any(|x| x == "Bash")), "{a:?}");
         assert!(!values_after(&a, "--disallowedTools").contains(&"Bash".to_string()));
-        let (a, _) = confine(&[], Confine { shell: false, ..c });
+        let (a, _) = confine(&[], Confine { shell: false, ..c.clone() });
         assert!(!values_after(&a, "--tools").iter().any(|t| t.split(',').any(|x| x == "Bash")), "{a:?}");
         assert!(values_after(&a, "--disallowedTools").contains(&"Bash".to_string()), "{a:?}");
         // Restricted egress already took it; it's denied once.
-        let (a, _) = confine(&[], Confine { shell: false, egress_open: false, ..c });
+        let (a, _) = confine(&[], Confine { shell: false, egress_open: false, ..c.clone() });
         assert_eq!(values_after(&a, "--disallowedTools").iter().filter(|t| *t == "Bash").count(), 1);
     }
 
@@ -765,8 +845,8 @@ mod tests {
         // A read-only author gate (its worktree is read-only, so checked on
         // the constructed args): only Ligus's own server, whose tools Ligus
         // authorizes per call.
-        let (argv, _) = confine(&strict, Confine { egress_open: true, user_config: false, writes_allowed: false, connectors: false, shell: true });
-        let allowed = values_after(&argv, "--allowedTools");
+        let (argv, _) = confine(&strict, Confine { egress_open: true, user_config: false, writes_allowed: false, connectors: false, shell: true, ..Default::default() });
+        let allowed: Vec<String> = values_after(&argv, "--allowedTools").into_iter().filter(|t| t.starts_with("mcp__")).collect();
         assert_eq!(allowed, vec!["mcp__ligus".to_string()], "{argv:?}");
     }
 
