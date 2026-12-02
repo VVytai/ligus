@@ -56,11 +56,16 @@ Every device verifies and folds by the same rules whatever its environment:
 ### A network attacker {#network}
 
 Between devices and the relay: TLS (you must put TLS in front of the relay).
-Between phone and box on the direct path: **plain HTTP with a bearer token**;
-it's only safe on loopback, a trusted LAN, or a VPN like Tailscale. The bind
-guard refuses public addresses for that reason. Prefer the relay tunnel or a
-tailnet address over a LAN bind: on a LAN, anyone on the network can watch
-the token go by. See [Securing the box](../ops/serve-box.md#securing-the-box).
+Between phone and box on the direct path: from 0.6, a phone paired with
+remote access runs the relay tunnel's Noise session straight to the box
+(`/v1/tunnel/local`), keyed by the box key it pinned at pairing, so a LAN
+sniffer sees only ciphertext and no token. A 0.5 app, or a pairing without
+remote access, still uses **plain HTTP with a bearer token**; that is only
+safe on loopback, a trusted LAN, or a VPN like Tailscale. The bind guard
+refuses public addresses for that reason. A 0.6 phone that has never reached
+a box over the encrypted direct path treats a `404` there as an older box,
+so an active attacker on the LAN could push it to the plain path until the
+first encrypted session succeeds; after that it never falls back. See [Securing the box](../ops/serve-box.md#securing-the-box).
 
 ### A malicious or compromised member {#member}
 
@@ -832,10 +837,14 @@ it.
     API isn't in the open-source build, so per-person relay tokens need signed
     tokens (short-lived ones from [langstroth-auth](../deploy/ligus-auth.md), for
     example) or a restart to change an allowlist.
-18. **The direct phone path is plain HTTP.** Use the relay tunnel or a
-    tailnet, or a LAN you trust. Invite codes, code-host tokens and device
-    sign-in codes are refused on it (tunnel, or the operator token on
-    loopback, only), but chat content and the bearer token still cross it.
+18. **The old direct phone path is plain HTTP.** From 0.6 the phone encrypts
+    the direct path (the tunnel's Noise session on `/v1/tunnel/local`) once
+    both it and the box are updated and it is paired with remote access. A
+    0.5 app, or a pairing without remote access, still sends chat content
+    and its bearer token in plain HTTP: update the app, or use the relay
+    tunnel, a tailnet or a LAN you trust. Invite codes, code-host tokens and
+    device sign-in codes are refused on the plain path (tunnel, encrypted
+    direct path, or the operator token on loopback, only).
 19. **One `serve.token` for every direct-path client.** Revoking one direct
     phone means rotating it for all. Tunnel phones are revoked one by one.
 20. **Revoking a device doesn't rotate the key.** A revoked device's new

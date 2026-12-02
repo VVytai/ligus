@@ -58,6 +58,11 @@ impl From<Router> for Routers {
 pub enum Mode {
     Session { pid: String },
     Enroll { eid: String },
+    /// The direct path (§9.1): the phone dialled `/v1/tunnel/local` on the
+    /// box's own listener. Session handshake only (no enrollment), and no
+    /// relay `open` to check the pid against: the pid is the one whose
+    /// record holds the static (S1).
+    Direct,
 }
 
 /// Knobs the tests shorten.
@@ -206,7 +211,7 @@ where
         let keys = &host.keys;
         let mut buf = vec![0u8; noise::MAX_MSG];
         match &mode {
-            Mode::Session { pid } => {
+            Mode::Session { .. } | Mode::Direct => {
                 let mut hs = noise::responder(keys.static_priv(), keys.host_id(), None)?;
                 let n = hs.read_message(&msg1, &mut buf).map_err(|e| anyhow!("session msg1 rejected: {e}"))?;
                 let hello: SessionHello = serde_json::from_slice(&buf[..n]).context("session msg1 payload")?;
@@ -216,9 +221,12 @@ where
                 let rs: [u8; 32] = hs.get_remote_static().and_then(|s| s.try_into().ok()).ok_or_else(|| anyhow!("no remote static"))?;
                 // S1: the static must belong to an active phone.
                 let rec = host.registry.active_by_static(&rs).ok_or_else(|| anyhow!("unknown or revoked phone static {}", b64u(rs)))?;
-                // S2: and match the pid the relay admitted.
-                if rec.pid != *pid {
-                    bail!("relay opened pid {pid} but the Noise static belongs to {}: relay or credential inconsistent", rec.pid);
+                // S2: and match the pid the relay admitted. On the direct
+                // path there is no relay: the static names the phone.
+                if let Mode::Session { pid } = &mode {
+                    if rec.pid != *pid {
+                        bail!("relay opened pid {pid} but the Noise static belongs to {}: relay or credential inconsistent", rec.pid);
+                    }
                 }
                 let n = hs.write_message(br#"{"v":1}"#, &mut buf)?;
                 tx.send(Message::Binary(buf[..n].to_vec().into())).await?;

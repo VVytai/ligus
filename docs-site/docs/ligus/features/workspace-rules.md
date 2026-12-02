@@ -22,7 +22,7 @@ goes straight to rules 5, from rules 3 or 4.
 The full list of checks is in the
 [threat model](../../operate/security/threat-model.md#rules-5).
 
-## What rules 4 changes
+## What rules 4 changes {#what-rules-4-changes}
 
 Upgrading from rules 3 also brings everything rules 4 adds:
 

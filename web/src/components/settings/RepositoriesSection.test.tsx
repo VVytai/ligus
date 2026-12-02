@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { RepositoriesSection, RepoSuggestionNotice, coverageLabel } from "./RepositoriesSection";
+import { RepositoriesSection, RepoSuggestionNotice, coverageLabel, forkSyncMessage } from "./RepositoriesSection";
 import { ChatRepoChip, PinnedHostWarning, pinnedWarning, repoWarning } from "@/components/ChatRepoChip";
 import * as ipc from "@/lib/ipc";
 
@@ -35,6 +35,7 @@ vi.mock("@/lib/ipc", () => ({
   addWorkspaceRepo: vi.fn(async () => ({ id: "r2", canonical: "github.com/a/b", name: "b" })),
   bindRepoCheckout: vi.fn(async () => undefined),
   unbindRepoCheckout: vi.fn(async () => undefined),
+  syncForkCheckout: vi.fn(async () => ({ state: "updated", upstream: "kubeflow/pipelines", fork: "me/pipelines", branch: "master", before: "a", after: "b", behind: 3, dryRun: false })),
   removeWorkspaceRepo: vi.fn(async () => undefined),
   setRepoAliases: vi.fn(async () => []),
   setHostAlias: vi.fn(async () => undefined),
@@ -118,6 +119,40 @@ describe("RepositoriesSection", () => {
     expect(screen.getByRole("menuitem", { name: "Aliases…" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Rename" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Remove" })).toBeTruthy();
+  });
+
+  it("offers Sync my fork only on a fork checkout, and says what it did", async () => {
+    const fork = data();
+    fork.repos[0].here = {
+      state: "present",
+      code: "",
+      viaFork: true,
+      path: "/Users/me/src/pipelines",
+      found: [],
+      fork: { upstream: "kubeflow/pipelines", fork: "me/pipelines", branch: "master" },
+    };
+    vi.mocked(ipc.listWorkspaceRepos).mockResolvedValue(fork);
+    wrap(<RepositoriesSection />);
+    expect(await screen.findByText(/fork of kubeflow\/pipelines/)).toBeTruthy();
+    await userEvent.click(await screen.findByRole("button", { name: "Actions for WeFit" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Sync my fork" }));
+    expect(ipc.syncForkCheckout).toHaveBeenCalledWith("r1");
+  });
+
+  it("has no Sync my fork for a checkout that isn't a fork", async () => {
+    const plain = data();
+    plain.repos[0].here = { state: "present", code: "", viaFork: false, path: "/Users/me/src/wefit", found: [] };
+    vi.mocked(ipc.listWorkspaceRepos).mockResolvedValue(plain);
+    wrap(<RepositoriesSection />);
+    await userEvent.click(await screen.findByRole("button", { name: "Actions for WeFit" }));
+    expect(screen.queryByRole("menuitem", { name: "Sync my fork" })).toBeNull();
+  });
+
+  it("words each Sync my fork result", () => {
+    const r = { upstream: "org/p", fork: "me/p", branch: "main", before: "a", after: "b", behind: 1, dryRun: false };
+    expect(forkSyncMessage({ ...r, state: "updated" })).toBe("me/p main is now up to date with org/p (1 commit)");
+    expect(forkSyncMessage({ ...r, state: "upToDate" })).toBe("me/p main is already up to date with org/p");
+    expect(forkSyncMessage({ ...r, state: "forkAhead" })).toContain("nothing to sync");
   });
 
   it("hides admin actions from members", async () => {

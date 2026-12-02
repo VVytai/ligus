@@ -72,6 +72,7 @@ export function WorkspaceRulesSection() {
   ) : (
     <Section
       title="Upgrade workspace rules"
+      help="rules.workspace-rules"
       info={`Rules decide what every device accepts here. This workspace is on rules ${st.rules}; upgrading moves it to rules ${st.latest}, which new workspaces start on.`}
     >
       <p className="text-xs text-ink-soft" data-testid="rules4-intro">
@@ -119,7 +120,7 @@ export function WorkspaceRulesSection() {
       {st.rules >= 4 && st.pins.length > 0 && (
         <Section
           title="Pin agents to what they run"
-          info="These agents still name a runtime. Pinning one makes it carry its own model choice, so changing its model later needs no passkey. Each pin asks for your passkey once."
+          help="rules.pin" info="These agents still name a runtime. Pinning one makes it carry its own model choice, so changing its model later needs no passkey. Each pin asks for your passkey once."
         >
           <ul className="ligus-rowlist text-sm" data-testid="rules4-pins">
             {st.pins.map((p) => (

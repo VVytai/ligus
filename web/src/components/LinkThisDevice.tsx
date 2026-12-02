@@ -427,7 +427,7 @@ export function LinkThisDevice({ onBack, onLinked }: { onBack: () => void; onLin
             {quiet("Use a request code instead", () => void usePaste())}
             <InfoTip
               label="request codes"
-              text="When your other device can't get the request (a relay without approval mailboxes), copy this computer's request code to it instead, then paste the code it gives back."
+              help="devices.request-code" text="When your other device can't get the request (a relay without approval mailboxes), copy this computer's request code to it instead, then paste the code it gives back."
             />
           </div>
         </>
@@ -440,7 +440,7 @@ export function LinkThisDevice({ onBack, onLinked }: { onBack: () => void; onLin
         <div className="text-sm font-medium">Link this computer</div>
         <InfoTip
           label="linking this computer"
-          text="This computer becomes one more of your devices: you, with your name and your workspaces. Starting fresh here instead would make a second you in your workspaces."
+          help="devices.link" text="This computer becomes one more of your devices: you, with your name and your workspaces. Starting fresh here instead would make a second you in your workspaces."
         />
       </div>
       {body}

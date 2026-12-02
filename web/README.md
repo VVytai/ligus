@@ -114,9 +114,15 @@ with the primitives in `src/components/ui.tsx`:
   beside the title (`RailFrame`'s `about`, which also links the docs page).
   No subtitles.
 - **Explanations go behind a "?".** A section that needs one gets
-  `<Section info="…">` (an `InfoTip`); a control gets an `InfoTip` beside it.
-  The text stays reachable by hover, keyboard focus and screen reader (the
-  button is `aria-describedby` a visually hidden copy).
+  `<Section info="…" help="…">` (an `InfoTip`); a control gets an `InfoTip`
+  beside it. The text stays reachable by hover, keyboard focus and screen
+  reader (the button is `aria-describedby` a visually hidden copy).
+- **Every "?" links its docs section.** `help` is a help id from
+  `src/lib/helpLinks.json` (typed: an id not in the map fails `tsc`); the
+  tooltip ends with **Learn more →** and clicking the "?" opens that section.
+  A new "?" gets a new id there, pointing at a docs anchor that exists (see
+  docs-site/README.md, "Help links"). `LearnMore` is the same link for a line
+  that is on screen.
 - **No always-shown info boxes.** An explanatory box becomes nothing (if the
   UI already says it), a one-line muted `Hint`, or a `OnceHint` the viewer
   dismisses once (remembered per device in `lib/hints.ts`; blocked storage

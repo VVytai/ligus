@@ -28,7 +28,7 @@ that a link names.
 by a 0.1 pre-release still shows, as **self-asserted** (a claim, never
 verified), and neither forge is offered for a new link.
 
-## Link an account
+## Link an account {#link-an-account}
 
 Settings → **Profile** → **Linked accounts** → **Link an account**:
 

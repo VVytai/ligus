@@ -94,7 +94,7 @@ export function HomeView({
         <div className="flex items-center justify-between gap-2 text-sm">
           <span className="flex items-center gap-1.5">
             This device coordinates
-            <InfoTip label="coordinating" text="The coordinator runs workflows and serves the phone." />
+            <InfoTip label="coordinating" help="flow.home" text="The coordinator runs workflows and serves the phone." />
           </span>
           <Switch on={coordinator} onChange={setCoordinator} label="This device coordinates" />
         </div>

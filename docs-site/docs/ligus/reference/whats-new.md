@@ -4,23 +4,6 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
-## 0.6.0
-
-### Security
-
-- **A teammate's device can't answer as your chat's Ligus.** `@ligus` runs
-  on the devices of the person who started the chat, but before this a
-  teammate's device could post a reply as Ligus in your chat. That marked
-  your question answered, so your own devices never answered it. New
-  workspaces start on **rules 5**, where every device refuses such a reply;
-  your question stays open and your device answers it. Named agents and
-  **Run here this time** work as before. An Owner upgrades an existing
-  workspace from **Settings → Workspace rules** or with `ligus workspace
-  rules upgrade`, from rules 3 or 4 straight to 5. Devices on Ligus before
-  0.6 (`lt` and `ligus serve` included) go read-only on a rules-5
-  workspace until they're updated. See
-  [Workspace rules](../features/workspace-rules.md#rules-5).
-
 ## 0.5.0
 
 One person on all your devices: link a device with a short code, and one

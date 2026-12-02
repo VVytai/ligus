@@ -2705,7 +2705,7 @@ export type SecurityStatusDto = {
 };
 /** What the "Confirm with passkey" sheet shows while a ceremony runs. `via`:
  * `browser` (the hand-off page is open), `native` (the system passkey dialog
- * is up), `dismissed` (the person closed the system dialog). */
+ * is up), `dismissed` (the system dialog closed, or couldn't open twice). */
 export type PresencePromptDto = {
   kind: string;
   summary: string;
@@ -2839,7 +2839,16 @@ export interface WorkspaceRepoDto {
   removed: boolean;
   /// This device: its own checkout path, and folders a scan found.
   /// `viaAlias`: the checkout matches only through an accepted synced alias.
-  here: { state: string; code: string; viaFork: boolean; viaAlias?: boolean; path: string | null; found: string[] };
+  here: {
+    state: string;
+    code: string;
+    viaFork: boolean;
+    viaAlias?: boolean;
+    path: string | null;
+    found: string[];
+    /// A fork checkout: the parent project, the fork, and the branch Sync my fork keeps current.
+    fork?: { upstream: string; fork: string; branch: string } | null;
+  };
   hosts: RepoHostCoverage[];
   /// Same claimed history as this other repo, different canonical.
   lookalikeOf?: string | null;
@@ -2932,6 +2941,20 @@ export const acceptRepoAlias = (alias: string, accept: boolean, target?: string)
 export const bindRepoCheckout = (repoId: string, path: string) => invoke<void>("bind_repo_checkout", { repoId, path });
 export const unbindRepoCheckout = (repoId: string, path: string) => invoke<void>("unbind_repo_checkout", { repoId, path });
 export const rescanRepos = (root?: string) => invoke<number>("rescan_repos", { root: root ?? null });
+/// What Sync my fork did: `upToDate`, `updated`, `wouldUpdate` (dry run) or `forkAhead`.
+export interface ForkSyncDto {
+  state: "upToDate" | "updated" | "wouldUpdate" | "forkAhead";
+  upstream: string;
+  fork: string;
+  branch: string;
+  before: string;
+  after: string;
+  behind: number;
+  dryRun: boolean;
+}
+/// Sync my fork: fast-forward the fork's default branch on the code host to
+/// upstream's, never forced (an error when it diverged).
+export const syncForkCheckout = (repoId: string, dryRun = false) => invoke<ForkSyncDto>("sync_fork_checkout", { repoId, dryRun });
 export const setRepoCoverageReporting = (on: boolean | null) => invoke<void>("set_repo_coverage_reporting", { workspaceId: shownWorkspace(), on });
 export const chatWorkspaceRepo = (sessionId: string) => invoke<ChatWorkspaceRepoDto | null>("chat_workspace_repo", { sessionId });
 export const setChatWorkspaceRepo = (sessionId: string, repoId: string | null, baseBranch = "") =>

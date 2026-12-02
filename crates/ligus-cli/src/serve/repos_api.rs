@@ -18,6 +18,8 @@
 //! - `GET|PUT /v1/chats/:id/repo {repo}`
 //! - `POST /v1/chats/:id/repo/pull`
 //! - `POST /v1/chats/:id/pr {title, body?, draft?}`
+//! - `GET /v1/chats/:id/repo/sync-fork`, `POST /v1/chats/:id/repo/sync-fork {dryRun?}`,
+//!   `PUT /v1/chats/:id/repo/sync-fork/schedule {everyHours}`: Sync my fork
 //!
 //! Forks: a checkout whose `origin` is the owner's fork and whose `upstream`
 //! remote is the parent project (see [`repos::fork_layout`]) bases chat
@@ -1654,6 +1656,170 @@ struct Pushed {
     /// The branch name on the remote the PR's head was pushed as.
     pushed: String,
     fork: bool,
+}
+
+// ── Sync my fork ───────────────────────────────────────────────────────────
+
+/// The fork's default branch on the code host fast-forwarded to upstream's
+/// (`ligus_runtime::repos::fork_sync`): never forced, refused when diverged.
+fn fork_sync_json(r: &ligus_runtime::repos::fork_sync::ForkSync, dry_run: bool) -> Value {
+    json!({
+        "state": r.state.as_str(),
+        "upstream": r.remotes.upstream,
+        "fork": r.remotes.fork,
+        "branch": r.remotes.branch,
+        "before": r.before,
+        "after": r.after,
+        "behind": r.behind,
+        "dryRun": dry_run,
+    })
+}
+
+fn schedule_json(data_dir: &FsPath, dir: &FsPath) -> Value {
+    match ligus_runtime::repos::fork_sync::Schedules::load(data_dir).get(dir) {
+        Some(c) => json!({ "everyHours": c.every_hours, "lastRun": (c.last_run > 0).then_some(c.last_run), "lastResult": c.last_result }),
+        None => json!({ "everyHours": 0, "lastRun": null, "lastResult": "" }),
+    }
+}
+
+/// The git credential arguments of the connection a checkout's origin is on.
+fn origin_auth(s: &Shared, dir: &FsPath) -> Vec<String> {
+    let origin = repos::git_out(dir, &["config", "--get", "remote.origin.url"]).unwrap_or_default();
+    s.repos.forge_of_remote(&s.cfg.data_dir, &origin).map(|(h, _)| h.forge.git_auth_args()).unwrap_or_default()
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct SyncForkReq {
+    #[serde(default)]
+    dry_run: bool,
+}
+
+/// `POST /v1/chats/:id/repo/sync-fork {dryRun?}`: Sync my fork for the
+/// chat's checkout. 409 when it isn't a fork, a branch is missing, the fork
+/// diverged (the message says so) or origin would push to the parent project;
+/// 502 when fetching failed.
+pub async fn sync_fork(State(s): S, peer: Option<axum::Extension<super::tunnel::TunnelPeer>>, Path(id): Path<String>, body: Bytes) -> ApiResult<Json<Value>> {
+    use ligus_runtime::repos::fork_sync::{self as fs, SyncError};
+    // Pushes to the owner's fork with their forge credentials.
+    owner_gate(&s, peer.as_deref())?;
+    let chat = load_chat(&s, &id)?;
+    ensure_can_write(&s, Some(&chat))?;
+    let req: SyncForkReq = if body.iter().all(u8::is_ascii_whitespace) {
+        SyncForkReq::default()
+    } else {
+        serde_json::from_slice(&body).map_err(|e| ApiError::bad_request(format!("bad request body: {e}")))?
+    };
+    let (dir, name) = bound_dir(&s, chat.id)?;
+    let _busy = claim(&s.repos, &name)?;
+    let auth = origin_auth(&s, &dir);
+    let d = dir.clone();
+    let dry = req.dry_run;
+    let res = blocking(move || fs::sync_fork(&d, &auth, dry)).await?;
+    match res {
+        Ok(r) => {
+            let mut v = fork_sync_json(&r, dry);
+            v["schedule"] = schedule_json(&s.cfg.data_dir, &dir);
+            Ok(Json(v))
+        }
+        Err(e) => {
+            let code = match e {
+                SyncError::Fetch(_) => StatusCode::BAD_GATEWAY,
+                _ => StatusCode::CONFLICT,
+            };
+            Err(err(code, e.to_string()))
+        }
+    }
+}
+
+/// `GET /v1/chats/:id/repo/sync-fork`: whether the chat's checkout is a
+/// fork (and of what) and its schedule. No network.
+pub async fn get_sync_fork(State(s): S, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    let chat = load_chat(&s, &id)?;
+    let (dir, _) = bound_dir(&s, chat.id)?;
+    let d = dir.clone();
+    let remotes = blocking(move || ligus_runtime::repos::fork_sync::fork_remotes(&d)).await?;
+    let fork = remotes.map(|r| json!({ "upstream": r.upstream, "fork": r.fork, "branch": r.branch }));
+    Ok(Json(json!({ "fork": fork, "schedule": schedule_json(&s.cfg.data_dir, &dir) })))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduleReq {
+    /// 0 turns it off; at most 720 (30 days).
+    every_hours: u32,
+}
+
+/// `PUT /v1/chats/:id/repo/sync-fork/schedule {everyHours}`: run Sync my
+/// fork for the chat's checkout on this box every so many hours (0: off).
+pub async fn put_sync_fork_schedule(
+    State(s): S,
+    peer: Option<axum::Extension<super::tunnel::TunnelPeer>>,
+    Path(id): Path<String>,
+    Json(req): Json<ScheduleReq>,
+) -> ApiResult<Json<Value>> {
+    owner_gate(&s, peer.as_deref())?;
+    let chat = load_chat(&s, &id)?;
+    ensure_can_write(&s, Some(&chat))?;
+    let (dir, _) = bound_dir(&s, chat.id)?;
+    let d = dir.clone();
+    if blocking(move || ligus_runtime::repos::fork_sync::fork_remotes(&d)).await?.is_none() {
+        return Err(err(StatusCode::CONFLICT, "this chat's checkout isn't a fork: it has no upstream remote for a parent project"));
+    }
+    {
+        let _g = s.repos.bindings.lock().unwrap_or_else(|e| e.into_inner());
+        let mut all = ligus_runtime::repos::fork_sync::Schedules::load(&s.cfg.data_dir);
+        all.set(&dir, req.every_hours).map_err(ApiError::bad_request)?;
+        all.save(&s.cfg.data_dir).map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    }
+    Ok(Json(json!({ "schedule": schedule_json(&s.cfg.data_dir, &dir) })))
+}
+
+/// The person-set schedules: every few minutes, run Sync my fork for each
+/// checkout whose interval has passed, and record what it did.
+pub async fn fork_sync_loop(shared: Arc<Shared>, mut stop: tokio::sync::watch::Receiver<bool>) {
+    let every = Duration::from_secs(crate::env_opt("LIGUS_FORK_SYNC_TICK_SECS").and_then(|v| v.trim().parse().ok()).unwrap_or(600).max(5));
+    let mut wait = Duration::from_secs(120).min(every);
+    loop {
+        tokio::select! {
+            _ = tokio::time::sleep(wait) => {}
+            _ = stop.wait_for(|s| *s) => return,
+        }
+        wait = every;
+        if !shared.repos.online() {
+            continue;
+        }
+        let sh = shared.clone();
+        let _ = tokio::task::spawn_blocking(move || fork_sync_once(&sh, ligus_runtime::repos::scratch::now())).await;
+    }
+}
+
+/// One pass of the schedules at `now` (the loop's body; tests call it).
+pub fn fork_sync_once(s: &Shared, now: i64) -> usize {
+    use ligus_runtime::repos::fork_sync::{self as fs, Schedules};
+    let due = Schedules::load(&s.cfg.data_dir).due(now);
+    let mut ran = 0;
+    for path in due {
+        let dir = PathBuf::from(&path);
+        let res = if ligus_runtime::git_worktree::is_git_repo(&dir) {
+            let Ok(_busy) = claim(&s.repos, &path) else { continue };
+            fs::sync_fork(&dir, &origin_auth(s, &dir), false)
+        } else {
+            Err(fs::SyncError::NotAFork)
+        };
+        match &res {
+            Ok(r) => eprintln!("fork sync: {} {} {}", r.remotes.fork, r.remotes.branch, r.state.as_str()),
+            Err(e) => eprintln!("fork sync: {path}: {e}"),
+        }
+        let _g = s.repos.bindings.lock().unwrap_or_else(|e| e.into_inner());
+        let mut all = Schedules::load(&s.cfg.data_dir);
+        all.record(&path, now, &res);
+        if let Err(e) = all.save(&s.cfg.data_dir) {
+            eprintln!("fork sync: couldn't save {}: {e}", fs::SCHEDULE_FILE);
+        }
+        ran += 1;
+    }
+    ran
 }
 
 #[cfg(test)]

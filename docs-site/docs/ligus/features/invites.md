@@ -14,7 +14,7 @@ already share a workspace with.
 ![People pane, Invite someone: create a single-use invite link](../images/desktop-invite-light.png#only-light){ width="480" loading=lazy }
 ![People pane, Invite someone: create a single-use invite link](../images/desktop-invite-dark.png#only-dark){ width="480" loading=lazy }
 
-## Create / join a team (the ＋ button)
+## Create / join a team (the ＋ button) {#create-join-a-team-the-button}
 
 The common path is the **workspace rail's ＋ button**, which opens
 the **Add workspace** modal with two tabs:
@@ -63,7 +63,16 @@ Relay URL** was empty has none, so Ligus copies no invite for it and offers a
 link to Team sync instead. Set the Relay URL there (it applies to the
 workspace you're syncing), then copy a new invite.
 
-## Check who sent an invite
+### Relay invite codes {#relay-invite-codes}
+
+On a relay with membership on and a claimed workspace, the People pane's
+invite also offers **Options: a relay invite code**: a code that puts
+someone on the relay's roster at a set role. It is revocable, can expire
+and can cap its uses, and it shows once. It doesn't replace the invite
+above. See
+[Relay invite codes](../../operate/ops/server-side-membership.md#relay-invite-codes).
+
+## Check who sent an invite {#check-who-sent-an-invite}
 
 Every invite carries its founder's **safety code** (the fingerprint of the
 founder's account key, see [Identity & devices](../concepts/identity.md#safety-code)).

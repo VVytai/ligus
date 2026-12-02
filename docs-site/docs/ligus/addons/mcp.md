@@ -76,7 +76,7 @@ An `http` server uses `url` (or `endpoint`) instead of `command`:
 { "name": "remote", "url": "https://mcp.example/sse" }
 ```
 
-### Install is inert — enabling launches it
+### Install is inert — enabling launches it {#install-is-inert-enabling-launches-it}
 
 !!! warning "Installing never runs anything"
     A freshly installed server is **disabled**. Ligus does not touch its

@@ -641,6 +641,7 @@ prints a `ligus.gateways.v1` document: `file`, `fileSource` (`env` or
 | `ligus repos accept <alias> [--revoke]` | uses a synced alias for identity on this host (device-local) |
 | `ligus repos chat <chat-id> <repo\|none> [--branch B]` | sets a chat's repository |
 | `ligus repos coverage on\|off\|default` | whether this host tells members which repositories it has checked out |
+| `ligus repos sync-fork <repo> [--dry-run] [--every 1d\|off]` | Sync my fork: fast-forwards your fork's default branch on the code host to upstream's, never forced; `--every` sets a schedule `ligus serve` runs |
 | `ligus repos takeover <path>` | manages a checkout whose managing host is gone |
 | `ligus dashboard check [--file PATH]` | validates `dashboard.toml` and evaluates it once |
 | `ligus dashboard default` | prints the generated default dashboard as TOML |

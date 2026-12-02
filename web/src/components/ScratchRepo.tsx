@@ -299,7 +299,7 @@ export function ScratchReposPart({ canAdmin }: { canAdmin: boolean }) {
   return (
     <Section
       title="Scratch repositories"
-      info={`Throwaway repositories a chat works in, made on this device. Unkept ones are removed after the cleanup days without activity, with a notice ${st.noticeDays} days before.`}
+      help="repos.scratch" info={`Throwaway repositories a chat works in, made on this device. Unkept ones are removed after the cleanup days without activity, with a notice ${st.noticeDays} days before.`}
       action={
         canAdmin ? (
           <Button

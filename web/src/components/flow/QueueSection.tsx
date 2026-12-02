@@ -69,7 +69,7 @@ export function QueueView({ report: r }: { report: QueueReport }) {
           </tbody>
         </table>
       </Section>
-      <Section title="Responses" info="Asking reviewers and offering stages to an idle host are opt-in (Settings → Flow).">
+      <Section title="Responses" help="flow.review-queue" info="Asking reviewers and offering stages to an idle host are opt-in (Settings → Flow).">
         <Muted>Stop-upstream note: {r.stopUpstream === "ab" ? "on in half the chats (A/B)" : r.stopUpstream}.</Muted>
         {r.recruits.length === 0 ? (
           <EmptyHint text="No backpressure responses this week." />

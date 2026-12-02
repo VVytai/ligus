@@ -70,7 +70,7 @@ export function SchedulesSection() {
   return (
     <Section
       title="Schedules"
-      info="Run an agent on a recurring schedule: each fire opens a new chat, posts the prompt, and the agent answers. Times are UTC."
+      help="schedules" info="Run an agent on a recurring schedule: each fire opens a new chat, posts the prompt, and the agent answers. Times are UTC."
       tag={<MetaTag>UTC</MetaTag>}
       action={
         <Button size="sm" onClick={() => setAdding(true)}>

@@ -9,7 +9,7 @@ people with the same name.
 
 Ligus is short for *ligustica*, the Italian honeybee.
 
-## How it works
+## How it works {#how-it-works}
 
 Type a short code on the new computer: that is the usual way. Pasting the
 approval address, or a request code, is there for older relays and older
@@ -443,7 +443,7 @@ a one-line warning and **Retry now**.
 ![My devices: two devices, one revocation still cleaning up, and the Revoked group open (demo data)](../images/desktop-settings-devices-light.png#only-light){ width="720" loading=lazy }
 ![My devices: two devices, one revocation still cleaning up, and the Revoked group open (demo data)](../images/desktop-settings-devices-dark.png#only-dark){ width="720" loading=lazy }
 
-## Troubleshooting
+## Troubleshooting {#troubleshooting}
 
 | What you see | Why | What to do |
 |---|---|---|

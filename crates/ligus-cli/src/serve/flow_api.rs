@@ -148,7 +148,7 @@ pub fn marks(chats: &[ChatSession], config: &FlowState, now: i64) -> Vec<Value> 
             let mut v = json!({
                 "id": m.id,
                 "kind": kind_str(&m.kind),
-                "kindLabel": m.kind.as_str(),
+                "kindLabel": m.kind.label(),
                 "path": m.path,
                 "taskId": m.task_id,
                 "note": m.note,
@@ -156,7 +156,7 @@ pub fn marks(chats: &[ChatSession], config: &FlowState, now: i64) -> Vec<Value> 
                 "byAgent": !m.agent.is_empty(),
                 "atMs": m.at_ms,
                 "expiresMs": m.expires_ms,
-                "describe": m.describe(),
+                "describe": m.describe_plain(),
             });
             if let Some((a, b)) = m.lines {
                 v["lines"] = json!([a, b]);
