@@ -96,7 +96,7 @@ fn action(i: &Ids, kind: &str) -> PhoneAction {
     match kind {
         "post" => PhoneAction::Post { chat_id: i.chat, text: "Ship it after lunch.".into() },
         "vote" => PhoneAction::Vote { chat_id: i.chat, proposal_id: i.proposal, diff_digest: DIGEST.into(), approved: true },
-        "answer" => PhoneAction::Answer { chat_id: i.chat, ask_id: u(7), answer: "yes".into(), option_index: Some(0), ask_digest: String::new(), text: String::new(), decline: false },
+        "answer" => PhoneAction::Answer { chat_id: i.chat, ask_id: u(7), answer: "yes".into(), option_index: Some(0), ask_digest: String::new(), text: String::new(), decline: false, grant_v: None },
         "clearLockdown" => PhoneAction::ClearLockdown { chat_id: i.chat, raises: vec![u(0x20), u(0x21)] },
         "requestApply" => PhoneAction::RequestApply {
             chat_id: i.chat,
@@ -130,7 +130,7 @@ fn payload(i: &Ids, a: &PhoneAction) -> SessionEvent {
                 diff_digest: Some(diff_digest.clone()),
             },
         },
-        PhoneAction::Answer { ask_id, answer, option_index, ask_digest, text, decline, .. } => SessionEvent::FlowRecorded {
+        PhoneAction::Answer { ask_id, answer, option_index, ask_digest, text, decline, grant_v, .. } => SessionEvent::FlowRecorded {
             record: FlowRecord::HumanAnswered(HumanAnswered {
                 ask_id: *ask_id,
                 answer: answer.clone(),
@@ -140,6 +140,8 @@ fn payload(i: &Ids, a: &PhoneAction) -> SessionEvent {
                 text: text.clone(),
                 ask_digest: ask_digest.clone(),
                 decline: *decline,
+                grant_v: *grant_v,
+                revokes: false,
             }),
         },
         PhoneAction::ClearLockdown { chat_id, raises } => SessionEvent::ChatLockdownCleared { chat_id: *chat_id, raises: raises.clone() },
@@ -432,6 +434,20 @@ fn propose_memory_vectors_are_present() {
     }
 }
 
+/// The access-card answer lines (0.6) are in the frozen file, so a phone
+/// checks the box can neither add, drop nor repurpose `grantV`.
+#[test]
+fn access_answer_vectors_are_present() {
+    let labels: Vec<String> = GOLDEN
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap()["label"].as_str().unwrap().to_string())
+        .collect();
+    for want in ["answer/access-chat", "refuse/answer-access-grantv-added", "refuse/answer-access-grantv-dropped", "refuse/answer-access-made-revoke"] {
+        assert!(labels.iter().any(|l| l == want), "missing {want}");
+    }
+}
+
 /// The v2 answer lines (agent questions, `docs/design/agent-questions.md`
 /// 6.3): the answer names the ask's digest, and may carry free text or say
 /// Not now. Run with `LIGUS_GOLDEN_OUT=<path> --ignored phone_answer_v2_goldens`,
@@ -456,6 +472,7 @@ fn phone_answer_v2_goldens() {
         ask_digest: digest.into(),
         text: text.into(),
         decline,
+        grant_v: None,
     };
     for (n, (label, asked, tweak)) in [
         ("answer/v2", answer("Postgres", Some(0), "keep the dev db", false), 0u8),
@@ -481,6 +498,77 @@ fn phone_answer_v2_goldens() {
             }
         }
         let env = draft(&i, &asked, 60 + n as u128, ev);
+        let preimage = envelope_preimage(&env);
+        let expect = match check_phone_action_preimage(&preimage, None, i.ws, i.phone, i.account, &asked) {
+            Ok(_) => "ok".to_string(),
+            Err(why) => why.to_string(),
+        };
+        assert_eq!(expect == "ok", tweak == 0, "{label}: {expect}");
+        let mut line = serde_json::json!({
+            "label": label,
+            "workspaceId": i.ws,
+            "phoneDeviceId": i.phone,
+            "accountId": i.account,
+            "action": asked,
+            "preimage": b64url(&preimage),
+            "publicKey": pk,
+            "expect": expect,
+        });
+        if expect == "ok" {
+            line["signature"] = serde_json::json!(b64url(&sign_p256(&key, &preimage)));
+        }
+        out.push_str(&serde_json::to_string(&line).unwrap());
+        out.push('\n');
+    }
+    std::fs::write(path, out).unwrap();
+}
+
+/// The access-card answer lines (agent access requests, 0.6): the phone
+/// that drew an access card asks for `grantV`; the box may neither add it
+/// (an answer the phone didn't make a grant) nor drop it (one that would
+/// count for nothing), nor turn the answer into a revoke. Run with
+/// `LIGUS_GOLDEN_OUT=<path> --ignored phone_answer_access_goldens`, then
+/// append the lines (the earlier lines stay frozen).
+#[test]
+#[ignore]
+fn phone_answer_access_goldens() {
+    let Ok(path) = std::env::var("LIGUS_GOLDEN_OUT") else { return };
+    let i = ids();
+    let key = p256::ecdsa::SigningKey::from_slice(&[0x11; 32]).unwrap();
+    let pk = hex(&ligus_core::crypto::p256_public_key(&key));
+    let digest = "5a1d6e3f0a2b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5";
+    let mut out = String::new();
+    let answer = |answer: &str, option: Option<u32>, grant_v: Option<u8>| PhoneAction::Answer {
+        chat_id: i.chat,
+        ask_id: u(0x21),
+        answer: answer.into(),
+        option_index: option,
+        ask_digest: digest.into(),
+        text: String::new(),
+        decline: false,
+        grant_v,
+    };
+    // (label, the phone's answer, tweak): 0 as drafted; 1 the box adds
+    // grantV; 2 the box drops it; 3 the box makes it a revoke.
+    for (n, (label, asked, tweak)) in [
+        ("answer/access-chat", answer("Allow for this chat", Some(1), Some(1)), 0u8),
+        ("refuse/answer-access-grantv-added", answer("Allow for this turn", Some(0), None), 1),
+        ("refuse/answer-access-grantv-dropped", answer("Allow for this chat", Some(1), Some(1)), 2),
+        ("refuse/answer-access-made-revoke", answer("Allow for this chat", Some(1), Some(1)), 3),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut ev = payload(&i, &asked);
+        if let SessionEvent::FlowRecorded { record: FlowRecord::HumanAnswered(a) } = &mut ev {
+            match tweak {
+                1 => a.grant_v = Some(1),
+                2 => a.grant_v = None,
+                3 => a.revokes = true,
+                _ => {}
+            }
+        }
+        let env = draft(&i, &asked, 90 + n as u128, ev);
         let preimage = envelope_preimage(&env);
         let expect = match check_phone_action_preimage(&preimage, None, i.ws, i.phone, i.account, &asked) {
             Ok(_) => "ok".to_string(),

@@ -47,6 +47,7 @@ const FOLD_ENV_DENYLIST: &[(&str, &str, &str)] = &[
     ("name", "LIGUS_SANDBOX_WRITE_ALLOW", "extra sandbox write paths for a turn"),
     ("name", "LIGUS_SANDBOX_READ_ALLOW", "extra sandbox read paths for a turn"),
     ("\"LIGUS_SANDBOX_GITHUB_LOGIN\"", "LIGUS_SANDBOX_GITHUB_LOGIN", "whether this box lends its GitHub login to an Owner's turns (device-local host policy, never the fold)"),
+    ("ACCESS_GRANTS_ENV", "LIGUS_ACCESS_GRANTS", "whether this box applies access-card grants from people other than its own person (device-local host policy; which answers count is the fold's, without it)"),
     ("\"LIGUS_ACP_INIT_TIMEOUT_SECS\"", "LIGUS_ACP_INIT_TIMEOUT_SECS", "how long an ACP agent may take to answer initialize"),
     ("\"LIGUS_ACP_ASK_TIMEOUT_SECS\"", "LIGUS_ACP_ASK_TIMEOUT_SECS", "how long an ACP permission escalation waits for a person"),
     ("\"LIGUS_CLI_HOME\"", "LIGUS_CLI_HOME", "whether CLI agents get a per-turn home (C-9)"),

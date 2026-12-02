@@ -332,6 +332,7 @@ mod tests {
             local_servers: false,
             linked: Vec::new(),
             github_login: false,
+            granted: false,
         }
     }
 

@@ -45,6 +45,7 @@ mod app_cmd;
 mod approvals_cmd;
 #[cfg(test)]
 mod approvals_cmd_tests;
+mod access_cmd;
 mod asks_cmd;
 mod auth;
 mod checks;
@@ -3337,6 +3338,7 @@ fn run() -> Result<()> {
                 json: has("--json"),
             },
         ),
+        "access" => access_cmd::run(&cfg, &positional, &access_cmd::Flags { chat: flag_val("--chat"), json: has("--json") }),
         "task-state" => memory_cmd::task_state(&cfg, positional.first().map(|s| s.as_str()), has("--json")),
         "facts" => {
             if positional.first().map(|s| s.as_str()) != Some("export") || !has("--jsonl") {

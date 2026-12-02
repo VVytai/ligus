@@ -13,7 +13,10 @@ use serde_json::{json, Value};
 /// joined the set (decision cards: who may answer, quorum, yes/no, free
 /// text); folded `ligus_ask` gained `to` (`person`, `room`); and
 /// `ligus_ask_human`'s description points at them. Nothing was renamed.
-pub const TOOLS: [(&str, &str); 30] = [
+/// Release note (0.6): `ligus_request_access` (an agent asks for one
+/// narrow grant on an access card) and `ligus_permission` (Claude Code's
+/// permission prompt, answered from the turn's grants) joined the set.
+pub const TOOLS: [(&str, &str); 32] = [
     ("ligus_propose_diff", include_str!("schema/ligus_propose_diff.json")),
     ("ligus_propose_decision", include_str!("schema/ligus_propose_decision.json")),
     ("ligus_propose_command", include_str!("schema/ligus_propose_command.json")),
@@ -50,6 +53,11 @@ pub const TOOLS: [(&str, &str); 30] = [
     // Issue #118: an agent's file offer, filed as a proposal a person
     // approves before anything is shared.
     ("ligus_offer_file", include_str!("schema/ligus_offer_file.json")),
+    // Agent access requests (0.6): ask the turn's person for one narrow
+    // grant; and the permission prompt Claude Code asks Ligus (answered
+    // from the turn's grants, inert when an agent calls it).
+    ("ligus_request_access", include_str!("schema/ligus_request_access.json")),
+    ("ligus_permission", include_str!("schema/ligus_permission.json")),
 ];
 
 /// The same capabilities folded into four tools, for in-process tool loops
@@ -173,12 +181,12 @@ mod tests {
         }
         let digest: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
         assert_eq!(digest, GOLDEN, "a frozen Ligus tool schema changed");
-        assert_eq!(TOOLS.len(), 30);
+        assert_eq!(TOOLS.len(), 32);
         assert_eq!(FOLDED.len(), 4, "the folded set fits the reserved MCP slots");
         assert!(FOLDED.len() <= crate::agent_tools::MCP_RESERVED_SLOTS);
     }
 
-    const GOLDEN: &str = "7a86e79a5db7f6edb29fe61c4eda69469b128f407ca94973433d3218992648d1";
+    const GOLDEN: &str = "6907667f867fea14d987e6f894425824520348eb897bd4e1ff9c41193305f9b2";
 
     #[test]
     fn folded_calls_unfold_to_the_full_tools() {

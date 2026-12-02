@@ -7,6 +7,10 @@ use super::*;
 use ligus_core::sandbox::TightenedBy;
 
 fn plan(purpose: Purpose, envelope: &SandboxEnvelope, linked: &[String], github: bool, presets: &[EgressPreset]) -> EnforcementPlan {
+    plan_granted(purpose, envelope, linked, github, presets, false)
+}
+
+fn plan_granted(purpose: Purpose, envelope: &SandboxEnvelope, linked: &[String], github: bool, presets: &[EgressPreset], granted: bool) -> EnforcementPlan {
     EnvelopeEnforcer::plan(&PlanInputs {
         host: HostKind::Desktop,
         envelope,
@@ -35,6 +39,7 @@ fn plan(purpose: Purpose, envelope: &SandboxEnvelope, linked: &[String], github:
         user_config: false,
         linked_hosts: linked,
         github_login: github,
+        granted,
     })
 }
 
@@ -112,4 +117,25 @@ fn github_preset_is_split_out_of_package_registries() {
     let pr = EgressPreset::PackageRegistries.host_names();
     assert!(gh.iter().all(|h| pr.contains(h)), "package-registries keeps GitHub");
     assert_eq!(EgressPreset::parse("github"), Some(EgressPreset::Github));
+}
+
+/// Access-card grants (live, public-only) reach the turn's agent and its
+/// commands, through a proxy even when nothing else widens a command, and
+/// never a pre-flight test, an MCP server or a tightened envelope.
+#[test]
+fn access_card_grants_reach_the_agent_and_its_commands_only() {
+    let open = SandboxEnvelope::workspace_default();
+    for purpose in [AGENT, Purpose::Tool] {
+        let p = plan_granted(purpose, &open, &[], false, &[], true);
+        assert!(p.granted && matches!(p.egress, EgressPlan::Proxy { .. }), "{purpose:?}");
+    }
+    assert!(!plan_granted(Purpose::Tool, &open, &[], false, &[], false).granted);
+    assert!(matches!(plan_granted(Purpose::Tool, &open, &[], false, &[], false).egress, EgressPlan::Closed), "no grants: a command keeps no network");
+    for purpose in [Purpose::Preflight, Purpose::McpServer] {
+        assert!(!plan_granted(purpose, &open, &[], false, &[], true).granted, "{purpose:?}");
+    }
+    let locked = SandboxEnvelope::workspace_default().tighten(TightenedBy::Lockdown, ligus_core::sandbox::EgressPolicy::Closed, false);
+    assert!(!plan_granted(AGENT, &locked, &[], false, &[], true).granted, "a lockdown wins");
+    let open_but_tightened = SandboxEnvelope::workspace_default().tighten(TightenedBy::Lockdown, ligus_core::sandbox::EgressPolicy::Open, false);
+    assert!(!plan_granted(AGENT, &open_but_tightened, &[], false, &[], true).granted, "tightened: no grants");
 }

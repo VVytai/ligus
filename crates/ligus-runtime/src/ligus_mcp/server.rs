@@ -109,6 +109,8 @@ impl Budgets {
 
 #[path = "decision.rs"]
 pub mod decision;
+#[path = "access.rs"]
+pub mod access;
 
 /// What the server needs from its host.
 pub trait LigusHost: Send + Sync {
@@ -149,6 +151,9 @@ pub struct TurnSpec {
     pub budgets: Budgets,
     /// The credential's lifetime (the turn's hard timeout).
     pub ttl: Duration,
+    /// What the turn may be granted on an access card, and its live grants
+    /// (`None`: `ligus_request_access` refuses, `not_grantable_here`).
+    pub access: Option<super::access::TurnAccess>,
 }
 
 /// Per-turn counters.
@@ -188,6 +193,10 @@ pub(crate) struct TurnState {
     /// The counters of the cascade this turn belongs to.
     cascade: Arc<Mutex<CascadeCounters>>,
     report: Mutex<Option<SelfReport>>,
+    /// An access request is open (at most one per turn).
+    pub(crate) access_open: AtomicBool,
+    /// The access grants this turn applies, by card.
+    pub(crate) access_applied: Mutex<super::access::Applied>,
 }
 
 /// The outcome of one call, for the audit record.
@@ -239,6 +248,8 @@ pub struct LigusMcp {
     /// Cascade counters by root (the human message a cascade descends
     /// from), most recent last; bounded.
     cascades: Mutex<std::collections::VecDeque<(Uuid, Arc<Mutex<CascadeCounters>>)>>,
+    /// Access cards posted per person (their times), for the hourly cap.
+    pub(crate) access_rate: Mutex<HashMap<String, std::collections::VecDeque<i64>>>,
 }
 
 /// How many cascades' counters a host keeps (oldest dropped first).
@@ -296,7 +307,7 @@ fn agent_cred_id(agent: Option<Uuid>) -> Uuid {
 
 impl LigusMcp {
     pub fn new(host: Arc<dyn LigusHost>) -> Arc<Self> {
-        Arc::new(Self { key: cred::host_key(), turns: Mutex::new(HashMap::new()), host, cascades: Mutex::new(Default::default()) })
+        Arc::new(Self { key: cred::host_key(), turns: Mutex::new(HashMap::new()), host, cascades: Mutex::new(Default::default()), access_rate: Mutex::new(HashMap::new()) })
     }
 
     /// Register a turn and mint its credential.
@@ -315,8 +326,18 @@ impl LigusMcp {
             revoked: AtomicBool::new(false),
             spend,
             report: Mutex::new(None),
+            access_open: AtomicBool::new(false),
+            access_applied: Mutex::new(Default::default()),
         });
         self.turns.lock().unwrap_or_else(|e| e.into_inner()).insert(binding.turn_id, state.clone());
+        // The chat grants the turn started with: taken back at once if
+        // revoked while it runs.
+        if let Some(a) = state.spec.access.clone() {
+            let ctx = Self::ctx(&state);
+            for (id, hosts) in a.seeded {
+                self.watch_grant(&state, &ctx, id, hosts);
+            }
+        }
         TurnHandle { mcp: self.clone(), state, cred: credential, socket: Mutex::new(None), finished: AtomicBool::new(false) }
     }
 
@@ -366,6 +387,11 @@ impl LigusMcp {
     /// Call `tool` with `args` under `credential`. Every call is audited.
     pub async fn call(&self, credential: &str, tool: &str, args: &Value) -> Result<ToolResult, AuthError> {
         let st = self.authorize(credential)?;
+        // Claude Code's own permission prompt, not the model's call: it
+        // draws on no budget (a long turn's prompts can't exhaust them).
+        if tool == "ligus_permission" {
+            return Ok(self.permission(&st, args));
+        }
         let started = Instant::now();
         // Every call counts toward maxToolCalls, unknown tools included: past
         // it, nothing runs and only the first refusal is audited, so a turn
@@ -422,6 +448,11 @@ impl LigusMcp {
         });
     }
 
+    /// This host's device id.
+    pub(crate) fn device_id(&self) -> Uuid {
+        self.svc(|svc| svc.device_id())
+    }
+
     /// Run `f` with the service; returns its result.
     fn svc<R>(&self, mut f: impl FnMut(&mut ChatService) -> R) -> R {
         let mut out = None;
@@ -472,7 +503,7 @@ impl LigusMcp {
             "ligus_propose_diff" | "ligus_propose_decision" | "ligus_propose_command" | "ligus_propose_workflow" | "ligus_open_alternatives"
             | "ligus_offer_file" => Some(0),
             "ligus_handoff" => Some(1),
-            "ligus_ask_human" | "ligus_ask_person" | "ligus_ask_room" => Some(2),
+            "ligus_ask_human" | "ligus_ask_person" | "ligus_ask_room" | "ligus_request_access" => Some(2),
             _ => None,
         };
         if let Some(k) = kind {
@@ -482,7 +513,7 @@ impl LigusMcp {
                 _ => (&mut c.asks, b.max_asks, "maxAsks", &mut cc.asks, cb.max_asks, "cascadeAsks"),
             };
             // A card past the asks budget posts nothing (section 4.1).
-            let card = matches!(tool, "ligus_ask_person" | "ligus_ask_room");
+            let card = matches!(tool, "ligus_ask_person" | "ligus_ask_room" | "ligus_request_access");
             let over = |name: &str| if card { ToolResult::err(Outcome::Budget, json!({"error": "ask_budget", "budget": name})) } else { exhausted(name) };
             if *n >= max {
                 return Err(over(name));
@@ -541,6 +572,11 @@ impl LigusMcp {
             // Unknown, or an attempt at something the server never offers
             // (apply, vote, admin): refused and audited as denied.
             return (ToolResult::err(Outcome::Denied, json!({"error": "unknown_tool", "message": format!("Ligus has no tool {tool:?}; agents can only propose, never apply or vote.")})), None);
+        }
+        // Claude Code's permission prompt (asked by the CLI itself, not the
+        // model): answered from the turn's grants, charged to no budget.
+        if tool == "ligus_permission" {
+            return (self.permission(st, args), None);
         }
         if let Err(r) = Self::charge(st, tool) {
             return (r, None);
@@ -845,6 +881,7 @@ impl LigusMcp {
             "ligus_ask_human" => Box::pin(self.ask_human(st, &ctx, args)).await,
             "ligus_ask_person" => Box::pin(self.ask_card(st, &ctx, args, true)).await,
             "ligus_ask_room" => Box::pin(self.ask_card(st, &ctx, args, false)).await,
+            "ligus_request_access" => Box::pin(self.request_access(st, &ctx, args)).await,
             "ligus_report" => {
                 let status = s("status");
                 if !matches!(status.as_str(), "done" | "blocked" | "needsReview") {

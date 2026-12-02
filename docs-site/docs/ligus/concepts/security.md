@@ -636,6 +636,136 @@ It stays narrow:
 Open-ended browsing stays off: for that, switch on a preset or set
 `LIGUS_SANDBOX_EGRESS_ALLOW`.
 
+### Agents asking for access {#access-requests}
+
+When the sandbox blocks something an agent needs, the agent can ask for it
+with the `ligus_request_access` tool: one narrow grant, with a reason of at
+most 140 characters. Ligus on the machine that runs the turn checks the
+request, and only then shows the person who started the turn an **access
+card**. The agent can't grant itself anything: it has no way to write a
+grant, and every check below runs in Ligus, not in the agent.
+
+**What an agent can ask for**, and what happens:
+
+| Request | Result |
+|---|---|
+| `{"host": "docs.rs"}`: an exact public host | A card. Allowed, the host is reachable on port 443 through the turn's egress proxy, **public addresses only** |
+| `{"preset": "github"}` or `{"preset": "package-registries"}` | A card listing every host of the [preset](#egress-presets). Allowed, those hosts are reachable, public addresses only |
+| `{"github": "read"}` | The same as the `github` preset |
+| `{"web": "search"}`, `{"web": "fetch"}` | Already allowed for Claude Code whenever the chat's network is open (web fetch works for every host the turn may reach, so ask for the host); refused for runtimes without those tools |
+| `{"github": "login-read"}` | Already allowed when [your GitHub login](../features/code-hosts.md#github-login) is on for the turn; otherwise refused, pointing at that switch or at `{"github": "read"}`. A login is never lent to someone else's turn |
+| `{"mcp": "<server id>"}` | Already allowed when the chat may reach that server; otherwise refused (servers are allowed in Settings) |
+| `{"shell": true}` | Already allowed in a turn the workspace Owner started; otherwise refused: [the shell is the Owner's](#owner-only-shell) |
+| `{"path": "~/datasets", "mode": "read"}` | Refused: paths outside the repository are an Admin's [signed sandbox grant](#home-default-deny), with a passkey, not a card |
+| `{"preset": "claude-connectors"}` | Refused: it changes how Claude Code starts, so it stays a switch in Settings → Guards → Network presets |
+
+**Never requestable**, whatever the reason given (checked by Ligus before
+it posts, and again by every reader that draws a card, so a forged card
+shows as a plain question):
+
+- IP addresses, wildcards (`*.example.com`), ports other than 443,
+  single-label names, `localhost` and private suffixes (`.local`,
+  `.internal`, `.lan`, `.home.arpa`, `.ts.net` and similar), and any name
+  that resolves to this machine, your LAN, a tailnet (`100.64.0.0/10`),
+  unique-local IPv6, link-local or a cloud metadata address. The name is
+  resolved before the card is posted and again at every connection.
+- Telemetry and error-reporting hosts, and `mcp-proxy.anthropic.com` on its
+  own (only the `claude-connectors` preset reaches it).
+- Sites anyone can post to and read from: paste and file-drop sites, GitHub
+  gists, tunnels (ngrok, Cloudflare quick tunnels, localtunnel and similar),
+  webhook catchers and interaction loggers, URL shorteners and dynamic DNS.
+  You can still send such a link yourself ([links you send](#linked-hosts)).
+- Host names that mix scripts in one label (a Cyrillic `а` in `аmazon.com`).
+  A name in one other script is shown in its `xn--` form.
+- Turning the sandbox off, changing guards, workspace-wide presets, roles,
+  keys or secrets: there is no such request.
+
+**Refused before any card**, with a plain sentence the agent passes on:
+
+| Answer | When |
+|---|---|
+| `not_requestable` | the request names something on the never list |
+| `forbidden_now` | the chat is locked down, the workspace is in Guarded mode, or the chat's network is restricted |
+| `not_grantable_here` | the turn runs on someone else's machine that doesn't accept grants (below), or the request is one the table above refuses |
+| `no_approver` | no person started the turn (an automatic pickup, an agent-only chain) |
+| `already_allowed` | the turn can already reach it |
+| `declined_recently` | the person said Not now to the same thing in this chat in the last 24 hours |
+| `too_many_open` | the turn already has a request open, the chat has too many open questions, or the person already had 5 access cards in the last hour from this machine |
+
+A request counts as a question against the turn's and the cascade's
+[question budgets](../addons/ligus-mcp.md#budgets) (3 and 6 by default);
+one refused before a card was posted gives the question back.
+
+**The card** goes to the person at the root of the turn (whoever sent the
+message the turn answers, through any agent hand-offs; for a workflow
+stage, whoever started the run), and only to them. It reads, in Ligus's
+words from the request itself: *@coder needs access*, the machine that will
+apply it, then each grant (*Reach docs.rs*, with the registrable domain in
+bold so `www.amazon.com.evil.net` reads as **evil.net**), any risk line
+(*@coder found this address; you didn't link it*; a preset's full host
+list), and only then the agent's reason, quoted and attributed (*@coder
+says: "…"*), never as a link. The buttons are Ligus's: **Allow for this
+turn**, **Allow for this chat**, **Not now**.
+
+- **Desktop:** Allow is a 2-second hold, or your passkey for a host the agent
+  found itself (one you didn't link earlier in the chat). The Inbox shows
+  one row, *@coder needs access*, that opens the card in its chat.
+- **Phone:** Face ID every time, then the passkey where the card needs it.
+- **CLI:** never. `ligus asks answer` refuses access cards (exit 4), so an
+  agent running as you can't allow itself anything.
+
+**Scopes.**
+
+- **This turn:** until the turn ends.
+- **This chat:** later turns of **the same agent, on the same machine, that
+  you alone are behind** (a turn a teammate's message starts never uses
+  your grant), for 7 days at most on that machine's clock. It ends for good
+  when you revoke it, the machine's person drops it, the chat is archived,
+  you leave the workspace or drop below Contributor, the device you allowed
+  it from is revoked, or the chat is locked down or the workspace goes into
+  Guarded mode (clearing the lockdown doesn't bring it back).
+- There is no workspace scope on a card. Workspace-wide access stays in
+  Settings ([presets](#egress-presets), an Admin's signed sandbox grants);
+  an Admin's or Owner's card has a small *Allow for the whole workspace…*
+  link that opens Settings → Guards.
+
+**Where it applies.** Your answer is signed by your device; the machine
+that runs the turn applies it, from its own copy of the chat, and keeps no
+other record of it. A machine applies grants only from its own person
+(your desktop for your turns), unless its person switches on **Accept
+access grants from people using my agents** (Settings → Guards, this
+device only). A `ligus serve` or `ligus worker` box that is its own member
+has no person of its own: it applies grants only with
+`LIGUS_ACCESS_GRANTS=accept`. Either way, never the shell, a path or a
+credential. If the answer couldn't take effect there, no card is posted.
+
+**It works at once.** The turn keeps running while it waits. An allowed host
+joins the turn's proxy allow-list and the next connection to it goes
+through, in the same process. Claude Code's web fetch on it works too:
+Ligus answers Claude Code's permission prompts for the turn
+(`--permission-prompt-tool`) and allows only a fetch of a host the turn may
+reach; every other prompt is denied, as before. A revoke (or a drop) takes
+the host away within a second: the next connection is refused and open
+ones to it close.
+
+**Mixed versions.** Ligus 0.5 shows an access card as a plain question
+whose fallback text asks you to update. An answer from 0.5 never counts
+(it lacks the field 0.6 writes once it has drawn the card), and the agent's
+chat says *An answer from an older Ligus wasn't counted*.
+
+**Seeing and revoking what you gave.** The settled card stays in the chat
+as one line everyone sees, *Ana allowed @coder to reach docs.rs for this
+chat*, with **Revoke** for you. **Settings → Guards → Access you've given
+agents** lists your grants (with Revoke) and, apart, the grants this device
+applies for other people (with *Stop on this device*). On a box, the phone
+lists them through `GET /v1/access-grants` and stops one there with
+`DELETE /v1/access-grants/{id}`; the CLI has
+[`ligus access`](../reference/cli.md#access).
+
+What stays true: an allowed public host is a way out for anything the turn
+can read. Grants are narrow, public-only and short-lived to keep that small,
+not to remove it.
+
 ### What a Claude Code turn can and can't do inside Ligus {#claude-code-turn}
 
 Ligus runs Claude Code with your Claude login, but not with your personal
@@ -655,7 +785,7 @@ never sees. So every Claude Code turn Ligus starts (desktop, `ligus serve`,
 | Ligus's own tools (`mcp__ligus__*`) | **Yes**, pre-approved | `--allowedTools mcp__ligus`. Ligus authorizes each call itself. |
 | The chat's MCP servers (Settings → MCP, filtered by the envelope) | **Yes**; pre-approved when the author may write | `--strict-mcp-config` with only those servers, `--allowedTools mcp__<id>` |
 | Web search (`WebSearch`) | **Yes**, pre-approved, while the chat's egress is open | Web search runs on Anthropic's side, so the egress proxy never sees it; Ligus follows the chat's egress policy instead and removes it when egress is restricted. |
-| Web fetch (`WebFetch`) | For exactly the hosts the turn's sandbox lets through, while the chat's egress is open: [links you sent](#linked-hosts), your network presets' hosts, your `LIGUS_SANDBOX_EGRESS_ALLOW` hosts on port 443, and GitHub with [your GitHub login](../features/code-hosts.md#github-login) | `--allowedTools WebFetch(domain:<host>)` for each. Claude Code refuses any other domain in a Ligus turn (it runs without a person to ask), and the egress proxy would block it anyway. |
+| Web fetch (`WebFetch`) | For exactly the hosts the turn's sandbox lets through, while the chat's egress is open: [links you sent](#linked-hosts), your network presets' hosts, your `LIGUS_SANDBOX_EGRESS_ALLOW` hosts on port 443, and GitHub with [your GitHub login](../features/code-hosts.md#github-login) | `--allowedTools WebFetch(domain:<host>)` for each. Any other domain prompts, and Ligus answers the prompt (`--permission-prompt-tool`): allowed only for a host an [access card](#access-requests) granted while the turn runs, refused otherwise. The egress proxy would block it anyway. |
 | Cloud routines and remote triggers (`RemoteTrigger`) | **No** | `--disallowedTools`, denied again in the turn home's settings |
 | Scheduled tasks and wake-ups (`CronCreate`, `CronList`, `CronDelete`, `ScheduleWakeup`) | **No** | `--disallowedTools`, `CLAUDE_CODE_DISABLE_CRON=1` |
 | Background tasks and monitors (`Monitor`, `TaskStop`, background shells) | **No** | `--disallowedTools`, `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` |

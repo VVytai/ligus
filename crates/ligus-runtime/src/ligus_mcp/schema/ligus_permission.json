@@ -1,0 +1,23 @@
+{
+  "description": "Used by Ligus itself to answer Claude Code's permission prompts from the access people gave this turn. Calling it yourself does nothing: to ask for access, use ligus_request_access.",
+  "inputSchema": {
+    "additionalProperties": true,
+    "properties": {
+      "input": {
+        "type": "object"
+      },
+      "tool_name": {
+        "type": "string"
+      },
+      "tool_use_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "tool_name",
+      "input"
+    ],
+    "type": "object"
+  },
+  "name": "ligus_permission"
+}

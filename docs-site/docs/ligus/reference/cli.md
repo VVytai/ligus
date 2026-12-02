@@ -327,6 +327,22 @@ Deny) needs your passkey, which the CLI can't ask for: answer it in the
 desktop app or on your phone (exit 4). Prompts from `ligus hook permission`
 are never answered from the CLI (exit 6). Other exits: 5 for an unknown
 card, 6 for one that isn't yours, 1 for one already settled or expired.
+An [access card](../concepts/security.md#access-requests) is listed here
+but answered only in the desktop app or on your phone (exit 4).
+
+### Access given to agents {#access}
+
+| Command | What it does |
+|---|---|
+| `ligus access list [--chat ID] [--json]` (or `ligus access`) | the [access-card](../concepts/security.md#access-requests) grants you gave and the ones this device applies: agent, chat, what it may reach, turn or chat, who allowed it, when it lapses, and whether it is still in force (or why not) |
+| `ligus access revoke <grant-id> [--json]` | takes back a grant you allowed, everywhere: a signed answer every host acts on at once (only the person who allowed it) |
+| `ligus access drop <grant-id> [--json]` | stops applying a grant on this device (it runs the agent); writes nothing, and the grant never applies here again |
+
+`revoke` and `drop` ask for your yes on `/dev/tty` and exit 4 without one.
+Other exits: 5 for an unknown grant, 6 for one you didn't allow (`revoke`)
+or that this device doesn't apply (`drop`). Allowing access is never done
+from the CLI. A `ligus serve` or `ligus worker` applies grants from people
+other than its own person only with `LIGUS_ACCESS_GRANTS=accept`.
 
 ### Claude Code's permission prompts {#hook}
 

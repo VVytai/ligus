@@ -60,6 +60,10 @@ fn line(v: &AskView) -> String {
     let state = if v.live { if v.eligible { "you can answer" } else { "waiting" } } else if v.answer.is_some() { "answered" } else { "closed" };
     let opts = v.options.iter().enumerate().map(|(i, o)| format!("{i} {o}")).collect::<Vec<_>>().join("  ");
     let effect = match &v.effect {
+        Some(e) if v.kind == "access" => {
+            let items = e.access.as_ref().map(|a| a.items.iter().map(|i| i.line.clone()).collect::<Vec<_>>().join("; ")).unwrap_or_default();
+            format!("\n    access: {items}, on {}\n    {} says: \"{}\"", if e.host_label.is_empty() { "its host" } else { e.host_label.as_str() }, v.agent_name, e.title)
+        }
         Some(e) if v.kind != "question" => format!("\n    grant: {} on this host: {}", e.tool, e.detail.lines().next().unwrap_or("")),
         _ => "\n    no new permission".into(),
     };
@@ -125,6 +129,10 @@ pub fn run(cfg: &Config, positional: &[&String], f: &Flags) -> Result<()> {
             if !v.eligible {
                 r.add(Check::fail("asks.eligible", "Yours to answer", "this question isn't put to you").fix("ask the person it names"));
                 return finish(r, EXIT_REFUSED, f.json, None);
+            }
+            if v.kind == "access" {
+                r.add(Check::fail("asks.access", "An access card", "allowing an agent access is answered in the Ligus app (a 2-second hold, or your passkey) or on your phone (Face ID), never from this CLI, which an agent running as you could reach").fix("answer it in the Ligus desktop app or on your phone"));
+                return finish(r, EXIT_HUMAN, f.json, None);
             }
             if st.grant().is_some() {
                 r.add(Check::fail("asks.grant", "A grant", "allowing or denying a tool call needs your passkey, which this CLI can't ask for").fix("answer it in the Ligus desktop app or on your phone"));

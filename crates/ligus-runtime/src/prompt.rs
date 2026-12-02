@@ -328,7 +328,7 @@ pub fn with_ligus_tools(system: &str, folded: bool, extra_blocks: &[&str]) -> St
 /// What an agent is told about its network and credentials: what it can
 /// reach, how a person gives it more, and that it never handles a secret.
 pub fn access_guidance() -> &'static str {
-    "Network access and credentials: your network goes through Ligus's sandbox. You can reach your model, the chat's MCP servers, the hosts of the chat's network presets, and the hosts of links the person sent in the message that started this turn (this turn only). Web search works when this chat's network isn't restricted. When you need more, say exactly which host or access you need and why, then ask the person to do one of these: send the link in their message; switch on a network preset for this chat in Settings → Guards → Network presets (for example github, to read GitHub); or turn on Let agents use my GitHub login in Settings → Code hosts, so gh and git push work as them without you ever seeing a token. Never suggest copying, printing or exporting a token, password or API key (no gh auth token, no export GH_TOKEN=..., no pasting a key into the chat, a file or an environment variable), and never try to read one from this machine."
+    "Network access and credentials: your network goes through Ligus's sandbox. You can reach your model, the chat's MCP servers, the hosts of the chat's network presets, and the hosts of links the person sent in the message that started this turn (this turn only). Web search works when this chat's network isn't restricted. When something is blocked and you need it, and you have the ligus_request_access tool, call it once with exactly the host or access you need and a short reason: the person who started this turn gets an access card, and what they allow works right away. If they say no, or Ligus refuses the request, carry on without it. Without that tool, say exactly which host or access you need and why, then ask the person to do one of these: send the link in their message; switch on a network preset for this chat in Settings → Guards → Network presets (for example github, to read GitHub); or turn on Let agents use my GitHub login in Settings → Code hosts, so gh and git push work as them without you ever seeing a token. Never suggest copying, printing or exporting a token, password or API key (no gh auth token, no export GH_TOKEN=..., no pasting a key into the chat, a file or an environment variable), never suggest turning the sandbox off, and never try to read a secret from this machine."
 }
 
 /// System prompt for the primary runtime: it coordinates and may act directly.
@@ -405,6 +405,22 @@ mod tests {
         let g = access_guidance();
         assert!(g.contains("Never suggest copying") && g.contains("export GH_TOKEN"));
         assert!(g.contains("Network presets") && g.contains("Let agents use my GitHub login") && g.contains("links the person sent"));
+        assert!(g.contains("ligus_request_access") && g.contains("access card"), "the card is how an agent asks");
+    }
+
+    /// The guidance never coaches a secret out or the sandbox off:
+    /// every sentence that names a token, a key, an export or the sandbox
+    /// being off is a prohibition.
+    #[test]
+    fn access_guidance_never_suggests_secrets_or_the_sandbox_off() {
+        let g = access_guidance();
+        for sentence in g.split(". ") {
+            let l = sentence.to_ascii_lowercase();
+            let risky = ["token", "api key", "password", "export", "secret", "sandbox off", "turning the sandbox", "ligus_sandbox"].iter().any(|w| l.contains(w));
+            let prohibition = l.trim_start().starts_with("never") || l.contains("without you ever seeing a token");
+            assert!(!risky || prohibition, "{sentence:?} names a secret or the sandbox without forbidding it");
+        }
+        assert!(!g.to_ascii_lowercase().contains("ligus_sandbox=off"));
     }
 
     #[test]

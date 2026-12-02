@@ -85,6 +85,7 @@ pub fn syncable(env: &SessionEventEnvelope) -> Result<()> {
 mod agent_usage;
 mod blob_renewals;
 mod held;
+mod access_drops;
 mod hidden_proposals;
 pub(crate) mod local_tables;
 #[cfg(test)]
@@ -906,6 +907,7 @@ impl EventStore {
         local_tables::init(conn)?;
         held::init(conn)?;
         hidden_proposals::init(conn)?;
+        access_drops::init(conn)?;
         agent_usage::init(conn)?;
         blob_renewals::init(conn)?;
         // B1: the key epoch each relay body arrived sealed under (device-local,

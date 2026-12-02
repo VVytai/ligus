@@ -217,6 +217,7 @@ pub(crate) fn plan_for(home: &Path, host: &HostPaths, purpose: Purpose, grants: 
         user_config: false,
         linked_hosts: &[],
         github_login: false,
+        granted: false,
     })
 }
 

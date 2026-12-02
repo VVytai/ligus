@@ -212,8 +212,10 @@ export function needsYouItems(s: NeedsYouSources): NeedsYouItem[] {
       // its chat (nothing is answered from the Inbox).
       for (const q of a.asks) {
         const row = { askId: q.askId, chatId: a.sessionId, chatTitle: titleOf(a.sessionId) };
-        if (q.eligible) out.push({ key: `ask:${q.askId}`, kind: "ask", title: `${q.agentName} asks you`, count: 1, ...row });
-        else waitingOnOthers.push({ key: `waiting:${q.askId}`, kind: "waiting", title: `${q.agentName} asks ${q.audience}`, ...row });
+        // An access card reads "@coder needs access", in Ligus's words.
+        const access = q.kind === "access";
+        if (q.eligible) out.push({ key: `ask:${q.askId}`, kind: "ask", title: access ? `${q.agentName} needs access` : `${q.agentName} asks you`, count: 1, ...row });
+        else waitingOnOthers.push({ key: `waiting:${q.askId}`, kind: "waiting", title: access ? `${q.agentName} needs access from ${q.audience}` : `${q.agentName} asks ${q.audience}`, ...row });
       }
     } else if (a.openAsks > 0) {
       out.push({

@@ -66,6 +66,11 @@ pub enum PhoneAction {
         text: String,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         decline: bool,
+        /// `1` when the phone drew an access card from the signed ask
+        /// (0.6): the answer then carries `grantV`. A phone that doesn't
+        /// send it (an older one) answers an access card for nothing.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        grant_v: Option<u8>,
     },
     /// Clear the lockdowns of a chat the phone shows (`chatLockdownCleared`,
     /// on the workspace config log; always with the person's passkey
@@ -423,7 +428,7 @@ pub fn check_phone_action_preimage(
             }
         }
         (
-            PhoneAction::Answer { ask_id, answer, option_index, ask_digest, text, decline, .. },
+            PhoneAction::Answer { ask_id, answer, option_index, ask_digest, text, decline, grant_v, .. },
             SessionEvent::FlowRecorded { record: crate::flow::FlowRecord::HumanAnswered(a) },
         ) => {
             if a.ask_id != *ask_id
@@ -433,6 +438,8 @@ pub fn check_phone_action_preimage(
                 || a.ask_digest != *ask_digest
                 || a.text != *text
                 || a.decline != *decline
+                || a.grant_v != *grant_v
+                || a.revokes
             {
                 return Err(mismatch);
             }

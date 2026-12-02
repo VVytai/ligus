@@ -35,6 +35,8 @@ pub struct Begin<'a> {
     pub worktree: Option<PathBuf>,
     /// The turn's hard timeout (the credential lives 5 minutes longer).
     pub timeout: Duration,
+    /// What the turn may be granted on an access card (`None`: nothing).
+    pub access: Option<crate::ligus_mcp::TurnAccess>,
 }
 
 impl TurnIface {
@@ -59,6 +61,7 @@ pub fn begin(server: Option<&Arc<LigusMcp>>, b: Begin<'_>) -> TurnIface {
         worktree: b.worktree,
         budgets: Budgets::from_env(),
         ttl: b.timeout + Duration::from_secs(300),
+        access: b.access,
     });
     let cli = b.runtime.provider.is_cli_agent();
     let socket = if cli {

@@ -137,7 +137,10 @@ policy, the same way everywhere:
 
 - tools: Ligus's built-in file tools for a runtime that runs the tool loop
   (on a local or private endpoint), the enabled MCP tools, and the Ligus
-  tools (propose, hand off, ask, read);
+  tools (propose, hand off, ask, read). A CLI agent whose sandbox blocks a
+  site it needs can [ask for access](security.md#access-requests): the
+  person who started the turn gets an access card, and what they allow
+  works at once;
 - edits: a CLI agent that writes runs in a per-turn git worktree cut up
   front; a model with the built-in tools gets one on its first write. The
   checkout itself is never edited, and the turn's diff comes back as a
