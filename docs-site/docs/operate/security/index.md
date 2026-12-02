@@ -378,6 +378,13 @@ recorded here, each with the date and the page section it affects. The full
 list with status is in
 [Reviewer findings](threat-model.md#reviewer-findings).
 
+**0.6.0.**
+
+- [Workspace rules 5](threat-model.md#rules-5): new workspaces start on it.
+  A reply as a chat's Ligus counts only from the devices of the person who
+  started the chat. Before it, a teammate's device could post one that
+  marked that person's `@ligus` question answered.
+
 **2026-11-28: 0.5.0.**
 
 - [Workspace rules 4](threat-model.md#rules-4): new workspaces start on it.

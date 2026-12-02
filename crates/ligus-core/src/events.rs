@@ -2386,6 +2386,9 @@ fn fold_pass(
             if checked && !trusted {
                 if let SessionEvent::MessageAppended { message } = payload {
                     session.authz.message_authors.entry(message.id).or_insert_with(|| author.to_string());
+                    if let Some(r) = at {
+                        session.authz.message_rules.entry(message.id).or_insert(r.rules);
+                    }
                 }
             }
             // The turns a person wrote themselves (see
