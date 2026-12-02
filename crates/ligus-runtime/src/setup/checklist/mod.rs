@@ -88,6 +88,11 @@ pub struct Facts {
     /// doesn't).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<SandboxItem>,
+    /// Where this device's relay or base branch differs from the workspace's
+    /// published home ([`home_mismatches`]); empty when they agree, or
+    /// nothing was published.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub home: Vec<String>,
 }
 
 /// This device's agent sandbox, when a stronger tier is one fix away.
@@ -273,6 +278,8 @@ pub enum RowId {
     Box,
     Agents,
     Workspace,
+    /// Only while this device differs from the workspace's home.
+    Home,
     Cleanup,
 }
 
@@ -296,7 +303,7 @@ pub enum RowState {
 pub struct Action {
     /// `profile`, `passkey`, `recovery`, `deviceName`, `sandboxFix`,
     /// `addComputer`, `devices`, `addPhone`, `push`, `addBox`, `upgradeBox`,
-    /// `addAgent`, `agents`, `upgradeRules`, `cleanup`.
+    /// `addAgent`, `agents`, `upgradeRules`, `home`, `cleanup`.
     pub id: String,
     pub label: String,
 }
@@ -588,6 +595,18 @@ pub fn checklist(facts: &Facts) -> Checklist {
         Row { id: RowId::Workspace, title: "Workspace".into(), state: RowState::Done, detail: format!("{ws} · rules {}", facts.rules), action: None, fix: None }
     });
 
+    // Workspace home: only when this device differs from it.
+    if !facts.home.is_empty() {
+        rows.push(Row {
+            id: RowId::Home,
+            title: "Workspace home".into(),
+            state: RowState::Attention,
+            detail: format!("This device {}", facts.home.join(" · ")),
+            action: action("home", "Review"),
+            fix: None,
+        });
+    }
+
     // Clean up.
     let cleanup = cleanup_items(facts);
     rows.push(if cleanup.is_empty() {
@@ -654,6 +673,30 @@ pub fn cleanup_items(facts: &Facts) -> Vec<CleanupItem> {
         })
         .collect();
     out.sort_by(|a, b| a.kind.cmp(&b.kind).then_with(|| a.label.cmp(&b.label)).then_with(|| a.id.cmp(&b.id)));
+    out
+}
+
+/// Where this device differs from the workspace's published home (its
+/// beacon), as short phrases after "This device": "syncs through a
+/// different relay than home", "starts chats from dev; home uses main".
+/// `relay` and `base` are this device's; an empty `base` (no checkout here)
+/// isn't compared.
+pub fn home_mismatches(beacon: &ligus_core::flow::HomeBeacon, relay: &str, base: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let home_relay = beacon.relay_url.trim().trim_end_matches('/');
+    let relay = relay.trim().trim_end_matches('/');
+    if home_relay != relay {
+        out.push(if relay.is_empty() {
+            "has no relay; home syncs through one".to_string()
+        } else if home_relay.is_empty() {
+            "syncs through a relay; home has none".to_string()
+        } else {
+            "syncs through a different relay than home".to_string()
+        });
+    }
+    if !beacon.base_branch.is_empty() && !base.is_empty() && beacon.base_branch != base {
+        out.push(format!("starts chats from {base}; home uses {}", beacon.base_branch));
+    }
     out
 }
 

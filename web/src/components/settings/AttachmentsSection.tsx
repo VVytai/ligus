@@ -78,7 +78,7 @@ export function AttachmentsSection() {
     <>
       <Section
         title="File attachments"
-        info="Shared files are end-to-end encrypted, so the relay can't scan them: every check happens on members' devices. Nothing opens automatically; risky files need a second confirmation and are marked as downloaded."
+        help="attachments.sharing" info="Shared files are end-to-end encrypted, so the relay can't scan them: every check happens on members' devices. Nothing opens automatically; risky files need a second confirmation and are marked as downloaded."
       >
         <p className="mb-3 text-sm text-ink-soft">{edit ? "Changes need your passkey." : "Only an Admin can change these."}</p>
         {!r.relay && <p className="mb-2 text-sm">This workspace has no relay, so files can't be shared yet.</p>}
@@ -162,7 +162,7 @@ export function AttachmentsSection() {
             </Button>
           ) : undefined
         }
-        info="Files with these SHA-256 hashes are refused when shared and when downloaded, wherever they were shared."
+        help="attachments.blocked" info="Files with these SHA-256 hashes are refused when shared and when downloaded, wherever they were shared."
       >
         {r.blocked.length === 0 && <p className="mb-2 px-1 text-xs text-ink-soft">No blocked files</p>}
         <RowList label="Blocked files" className="mb-2">

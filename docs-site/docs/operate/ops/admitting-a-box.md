@@ -127,7 +127,7 @@ appears in the box's output and in `--json` (a `match-code` check). It is good
 for one attempt and for 5 minutes after the Admin opens the request. A
 request waits in the mailbox for 15 minutes.
 
-### When the codes don't match
+### When the codes don't match {#when-the-codes-dont-match}
 
 Whichever side says so (**Don't match** on the desktop, `N` at the box), the
 request ends. Nothing is granted and nothing is written to any log. The box

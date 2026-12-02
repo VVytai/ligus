@@ -2,9 +2,9 @@
 //! time where work is handed on** — at the human review gate, at a workflow
 //! stage waiting for its host, at an agent hand-off — not how busy either
 //! side is. When the gate is the bottleneck the response is two-sided:
-//! recruit more capacity downstream (ask more eligible reviewers, offer a
-//! queued stage to an idle host; both opt-in) **and** tell upstream agents to
-//! stop opening new work until the queue drains (the stop-upstream note).
+//! recruit more capacity downstream (ask more eligible reviewers, opt-in)
+//! **and** tell upstream agents to stop opening new work until the queue
+//! drains (the stop-upstream note).
 
 use serde::{Deserialize, Serialize};
 
@@ -151,7 +151,7 @@ pub fn bottleneck_alert(gate: &GateQueue, edges: &[EdgeStats], policy: &TrembleP
         .max_by_key(|e| e.median_wait_ms)?;
     Some(match worst.edge.as_str() {
         "stage" => format!(
-            "Workflow stages are queuing on their hosts: median wait {} over {} stage(s). Bring another host online or let an idle host take queued stages.",
+            "Workflow stages are queuing on their hosts: median wait {} over {} stage(s). Bring the host online, or use Run here this time on a waiting stage.",
             human(worst.median_wait_ms),
             worst.samples
         ),

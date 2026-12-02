@@ -306,7 +306,7 @@ impl ChatService {
 
     /// The people behind `trigger`, mapped through `links`, deduplicated,
     /// nearest (the requester) first.
-    fn people_behind(&self, workspace_id: Uuid, session_id: Uuid, trigger: Uuid, links: &DeviceLinks) -> Result<Option<Vec<String>>> {
+    pub fn people_behind(&self, workspace_id: Uuid, session_id: Uuid, trigger: Uuid, links: &DeviceLinks) -> Result<Option<Vec<String>>> {
         Ok(self.trigger_people_in(workspace_id, session_id, trigger)?.map(|p| {
             let mut out: Vec<String> = Vec::new();
             for who in p {

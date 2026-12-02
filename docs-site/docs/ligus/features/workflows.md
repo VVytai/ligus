@@ -16,7 +16,7 @@ hand-built editor: you describe the pipeline you want in the chat, an
 agent drafts the definition, and it arrives in the **Review** pane as a
 proposal. Approving it adds the workflow to the chat's **Workflows** pane.
 
-## Getting a workflow
+## Getting a workflow {#getting-a-workflow}
 
 Ask any agent in the chat, for example *"build me a workflow that triages
 new issues, drafts fixes, and holds them for my approval"*. The agent
@@ -189,7 +189,7 @@ interrupted (say, by an app restart); finished stages keep their outputs.
 Gate approvals also reach your phone as a push notification when a
 `ligus serve` host is set up ([Ligus on your phone](phone-app.md)).
 
-### Which device drives a run
+### Which device drives a run {#which-device-drives-a-run}
 
 Exactly one device drives a run at a time, and it holds the run's
 **coordinator lease** to do so. Starting a run claims the lease; while the

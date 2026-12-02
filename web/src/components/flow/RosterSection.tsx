@@ -44,7 +44,7 @@ export function RosterView({
       </div>
       <Section
         title="Agents"
-        info="New agents start on probation (reviews, docs, tests) and graduate after 5 judged proposals with at least 60% approved. When the review queue is long, the strongest proposer is pulled back to review until it drains."
+        help="flow.careers" info="New agents start on probation (reviews, docs, tests) and graduate after 5 judged proposals with at least 60% approved. When the review queue is long, the strongest proposer is pulled back to review until it drains."
       >
         {report.agents.length === 0 ? (
           <EmptyHint text="No named agents yet." />

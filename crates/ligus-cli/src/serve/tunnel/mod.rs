@@ -35,6 +35,7 @@ pub mod cli;
 pub mod control;
 pub mod cred;
 pub mod device_bind;
+pub mod direct;
 pub mod frame;
 pub mod keys;
 pub mod noise;

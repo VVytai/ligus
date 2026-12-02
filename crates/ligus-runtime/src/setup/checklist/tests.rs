@@ -129,6 +129,33 @@ fn rules_upgrade_is_for_owners_only() {
     assert_eq!(checklist(&facts).row(RowId::Workspace).unwrap().detail, "Team · rules 4");
 }
 
+/// The Workspace home row shows only while this device differs from the
+/// published home, and says how in plain words.
+#[test]
+fn the_home_row_shows_only_when_this_device_differs() {
+    let beacon = ligus_core::flow::HomeBeacon {
+        relay_url: "https://relay.example/".into(),
+        base_branch: "main".into(),
+        coordinator_host_id: String::new(),
+        note: String::new(),
+        updated_by: "Ana".into(),
+        at_ms: 1,
+    };
+    assert!(home_mismatches(&beacon, "https://relay.example", "main").is_empty());
+    assert!(home_mismatches(&beacon, "https://relay.example", "").is_empty(), "no checkout here: the branch isn't compared");
+    let mut facts = load_facts("settled-team");
+    assert!(checklist(&facts).row(RowId::Home).is_none());
+    facts.home = home_mismatches(&beacon, "https://other.example", "dev");
+    let row = checklist(&facts).row(RowId::Home).cloned().unwrap();
+    assert_eq!(row.state, RowState::Attention);
+    assert_eq!(row.detail, "This device syncs through a different relay than home · starts chats from dev; home uses main");
+    assert_eq!(row.action.map(|a| a.id).as_deref(), Some("home"));
+    // Just before Clean up.
+    let ids: Vec<RowId> = checklist(&facts).rows.iter().map(|r| r.id).collect();
+    assert_eq!(&ids[ids.len() - 2..], &[RowId::Home, RowId::Cleanup]);
+    assert_eq!(home_mismatches(&beacon, "", "main"), vec!["has no relay; home syncs through one".to_string()]);
+}
+
 /// Names and labels come from other members' events: the text a terminal
 /// prints never carries their control characters (an escape sequence in an
 /// agent's name can't recolour or rewrite the screen).

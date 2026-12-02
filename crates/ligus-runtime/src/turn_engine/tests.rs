@@ -553,6 +553,9 @@ fn turn_worktrees(repo: &Path) -> Vec<String> {
         .filter_map(|l| l.strip_prefix("worktree "))
         .filter(|p| Path::new(p).canonicalize().ok() != repo.canonicalize().ok())
         .filter(|p| !p.contains("/chat-") && !p.contains("chat-"))
+        // A parked tree is reset to clean (no partial edits) and waits for
+        // the chat's next turn: not the turn's own worktree any more.
+        .filter(|p| !Path::new(p).file_name().is_some_and(|n| n.to_string_lossy().starts_with("pool-")))
         .map(str::to_string)
         .collect()
 }
@@ -800,4 +803,132 @@ async fn a_teammates_primary_turn_never_calls_the_model() {
     w.trigger = mate2;
     run(&w.host, primary(&w, true)).await.expect("opened to members");
     assert_eq!(model.bodies.lock().unwrap().len(), 1);
+}
+
+// ── Priming on a host without settings of its own (a worker, `ligus serve`) ──
+
+fn handoff_to(w: &World, to: Uuid, notes: &str) -> ligus_core::flow::HandoffCard {
+    ligus_core::flow::HandoffCard {
+        id: Uuid::new_v4(),
+        from: ligus_core::flow::agent_key(Some(w.reviewer)),
+        to: ligus_core::flow::agent_key(Some(to)),
+        from_name: "reviewer".into(),
+        to_name: "coder".into(),
+        message_id: None,
+        task: "add a greeting".into(),
+        task_class: "feature".into(),
+        branch: String::new(),
+        files: vec!["README.md".into()],
+        quality: Default::default(),
+        via: "directive".into(),
+        parcel: Some(ligus_core::flow::ContextParcel { key_files: vec!["README.md".into()], notes: notes.into(), ..Default::default() }),
+        at_ms: ligus_core::flow::now_ms() - 1_000,
+    }
+}
+
+fn working_note(w: &World, kind: ligus_core::flow::MarkKind, path: &str, by: &str) {
+    let now = ligus_core::flow::now_ms();
+    let mark = ligus_core::flow::WorkspaceMark {
+        id: Uuid::new_v4(),
+        kind,
+        path: path.into(),
+        lines: None,
+        task_id: String::new(),
+        note: "mid-refactor".into(),
+        agent: String::new(),
+        by: by.into(),
+        session_id: Some(w.chat),
+        at_ms: now,
+        expires_ms: Some(now + 3_600_000),
+    };
+    w.host.inner.svc.lock().unwrap().record_flow(ligus_core::workspace_config_session_id(w.ws), w.ws, FlowRecord::Mark(mark)).unwrap();
+}
+
+fn last_user_text(m: &Model, round: usize) -> String {
+    let body = m.bodies.lock().unwrap()[round].clone();
+    body["messages"].as_array().unwrap().iter().rev().find(|x| x["role"] == "user").map(|x| x["content"].to_string()).unwrap_or_default()
+}
+
+use ligus_core::flow::FlowRecord;
+
+/// A host with no flow settings of its own (`ligus worker`, `ligus serve`)
+/// primes the turn like the desktop: the hand-off notes waiting for the
+/// responder and the workspace's working notes reach the model, and the turn
+/// is tagged, so the same notes aren't primed again on its next turn.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_host_without_settings_primes_hand_off_notes_and_working_notes() {
+    let (endpoint, model) = spawn_model(vec![text("On it."), text("Still on it.")]).await;
+    let mut w = world(Vec::new());
+    w.host.repo = None;
+    let card = handoff_to(&w, w.coder, "keep it short");
+    w.host.inner.svc.lock().unwrap().record_flow(w.chat, w.ws, FlowRecord::Handoff(card)).unwrap();
+    working_note(&w, ligus_core::flow::MarkKind::UnderConstruction, "src/lib.rs", "Ana");
+
+    let out = run(&w.host, input(&w, runtime(&endpoint), false, Arc::new(Recording::default()))).await.expect("the turn runs");
+    let seen = last_user_text(&model, 0);
+    assert!(seen.contains("please add a greeting"), "{seen}");
+    assert!(seen.contains(prime::CONTEXT_HEADER), "{seen}");
+    assert!(seen.contains("Hand-off notes from reviewer") && seen.contains("keep it short"), "the hand-off notes: {seen}");
+    assert!(seen.contains("src/lib.rs") && seen.contains("Ana"), "the working notes: {seen}");
+
+    // Tagged: one turn of @coder, which got its hand-off notes.
+    let s = load(&w);
+    let key = ligus_core::flow::agent_key(Some(w.coder));
+    let tag = s.flow.turns.iter().find(|t| t.message_id == out.message_id).expect("the turn was tagged");
+    assert_eq!(tag.agent, key);
+    assert!(tag.handoff_parcel && !tag.error);
+    assert_eq!(tag.trigger_id, Some(w.trigger));
+    assert_eq!(tag.host_id, w.host.inner.svc.lock().unwrap().device_id().to_string());
+    assert!(s.flow.pending_handoff_for(&key).is_none(), "the hand-off is consumed");
+
+    // The next turn gets the working notes again, but not the consumed notes.
+    let next = w.host.inner.svc.lock().unwrap().post_user_message(w.chat, w.ws, "@coder and a farewell").unwrap().id;
+    let mut i = input(&w, runtime(&endpoint), false, Arc::new(Recording::default()));
+    i.reply_to = Some(next);
+    let out2 = run(&w.host, i).await.expect("the second turn runs");
+    let seen2 = last_user_text(&model, 1);
+    assert!(!seen2.contains("keep it short"), "{seen2}");
+    assert!(seen2.contains("src/lib.rs"), "{seen2}");
+    assert!(load(&w).flow.turns.iter().any(|t| t.message_id == out2.message_id && !t.handoff_parcel));
+}
+
+/// A host that primes nothing (`priming` → `None`) leaves the turn as given.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_host_that_primes_nothing_leaves_the_turn_alone() {
+    struct Bare<'a>(&'a Host);
+    impl TurnHost for Bare<'_> {
+        fn service(&self) -> &Mutex<ChatService> {
+            self.0.service()
+        }
+        fn priming(&self, _s: &ChatSession) -> Option<prime::Priming> {
+            None
+        }
+        fn tags_turns(&self) -> bool {
+            false
+        }
+    }
+    let (endpoint, model) = spawn_model(vec![text("Hi.")]).await;
+    let w = world(Vec::new());
+    working_note(&w, ligus_core::flow::MarkKind::Claim, "src/lib.rs", "Ana");
+    let out = run(&Bare(&w.host), input(&w, runtime(&endpoint), false, Arc::new(Recording::default()))).await.expect("the turn runs");
+    assert!(!last_user_text(&model, 0).contains(prime::CONTEXT_HEADER));
+    assert!(!load(&w).flow.turns.iter().any(|t| t.message_id == out.message_id), "the host tags its own turns");
+}
+
+/// On every host, a change touching a file someone else is working on is
+/// flagged: a note on the proposal and one plain line in the chat (no
+/// emoji). The proposal still goes up.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_change_touching_someone_elses_working_note_is_flagged() {
+    let (endpoint, _model) =
+        spawn_model(vec![call("c1", "write_file", json!({"path": "hello.txt", "content": "hello\n"})), text("Added hello.txt.")]).await;
+    let w = world(Vec::new());
+    working_note(&w, ligus_core::flow::MarkKind::Claim, "hello.txt", "Ana");
+    let out = run(&w.host, input(&w, runtime(&endpoint), false, Arc::new(Recording::default()))).await.expect("the turn runs");
+    let s = load(&w);
+    let p = s.proposals.iter().find(|p| Some(p.id) == out.proposal).expect("the proposal was filed");
+    assert!(p.body.contains("Touches files others are working on") && p.body.contains("hello.txt: Working on, by Ana"), "{}", p.body);
+    let note = s.messages.iter().find(|m| m.body.starts_with("Touches hello.txt")).expect("a plain chat line");
+    assert_eq!(note.body, "Touches hello.txt, which Ana is working on.");
+    assert!(!note.body.chars().any(|c| (c as u32) > 0x2000 && !"—’".contains(c)), "no emoji: {}", note.body);
 }

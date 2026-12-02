@@ -9,7 +9,7 @@ There are two ways in, and you can use both:
 
 | Path | How the phone reaches the box | Needs |
 |---|---|---|
-| **Direct** | plain HTTP to the box's address, with a bearer token | the phone on the same LAN, or both on a VPN such as Tailscale |
+| **Direct** | straight to the box's address. From 0.6 it runs the same end-to-end encrypted session as the relay tunnel (for a phone paired with remote access); a 0.5 app or a direct-only pairing uses plain HTTP with a bearer token | the phone on the same LAN, or both on a VPN such as Tailscale |
 | **Relay tunnel** | through your relay, end-to-end encrypted (`hive-tunnel/1`) | a relay with the tunnel turned on; no VPN and no inbound port on the box |
 
 The relay tunnel is the "works from anywhere" option. The box keeps one
@@ -54,8 +54,10 @@ ligus serve --listen 127.0.0.1:8787 --label home-box
   `0.0.0.0` and public addresses unless `LIGUS_SERVE_ALLOW_ANY_BIND=1`,
   which removes that guard; set it only where a firewall or a private
   network namespace decides who connects. Prefer the relay tunnel or a
-  tailnet address to a LAN bind: the direct path is plain HTTP, so on a LAN
-  anyone on the network can read the token.
+  tailnet address to a LAN bind for phones that still use the plain direct
+  path (a 0.5 app, or a pairing without remote access): on a LAN anyone on
+  the network can read their token. A 0.6 phone paired with remote access
+  encrypts the direct path end to end.
   With the relay tunnel only, loopback is fine: the phone never connects to
   this port directly.
 - `--label` / `LIGUS_SERVE_LABEL` is the host name other members see

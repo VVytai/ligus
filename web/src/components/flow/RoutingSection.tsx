@@ -40,7 +40,7 @@ export function RoutingReportView({ report: r, onClearStop }: { report: RoutingR
         <Muted>{modeText}</Muted>
         <InfoTip
           label="routing modes"
-          text="Shadow: un-addressed messages still go to the primary and the router only logs its pick. Live: the router's pick answers them. @mentions always win."
+          help="flow.routing" text="Shadow: un-addressed messages still go to the primary and the router only logs its pick. Live: the router's pick answers them. @mentions always win."
         />
       </div>
       <div className="grid grid-cols-2 gap-2">
@@ -55,7 +55,7 @@ export function RoutingReportView({ report: r, onClearStop }: { report: RoutingR
       {r.stops.length > 0 && (
         <Section
           title="In cool-down"
-          info="A severe failure (rate limit, exhausted plan window, provider outage, unreachable server) takes a route out of rotation at once."
+          help="flow.cooldown" info="A severe failure (rate limit, exhausted plan window, provider outage, unreachable server) takes a route out of rotation at once."
         >
           <ul className="ligus-rowlist text-xs">
             {r.stops.map((st) => (
@@ -67,7 +67,7 @@ export function RoutingReportView({ report: r, onClearStop }: { report: RoutingR
 
       <Section
         title="Exploration"
-        info={`The exploration share in force averaged ${pct(r.exploration.meanEpsilon)}; it rises when the best known agent is weak, unproven or slipping.`}
+        help="flow.exploration" info={`The exploration share in force averaged ${pct(r.exploration.meanEpsilon)}; it rises when the best known agent is weak, unproven or slipping.`}
       >
         <Muted>
           {pct(r.exploration.share)} of decisions went to an agent other than the top scorer.
@@ -110,6 +110,7 @@ export function RoutingReportView({ report: r, onClearStop }: { report: RoutingR
 
       <Section
         title="Scores"
+        help="flow.scores"
         info="From measured outcomes only: approvals, revise loops, stage results, failed turns and test runs. Never an agent's own claims."
       >
         {r.scores.length === 0 ? (
