@@ -40,6 +40,8 @@ const flags = {
   rules3: params.get("rules3") === "1",
   empty: scenario === "empty" || scenario === "onboarding",
   asks: params.get("asks") ?? "",
+  // A relay without membership checks (People shows its "?" by the title).
+  relayOff: params.get("relay") === "off",
 };
 
 type Args = Record<string, unknown> | undefined;
@@ -121,6 +123,7 @@ function handle(cmd: string, args: Args): unknown {
     case "workspace_members":
       return fx.serverMembers;
     case "relay_membership_status":
+      if (flags.relayOff) return { state: "off", members: [], identified: false, community: true };
       return { state: fx.serverMembers.length ? "claimed" : "unclaimed", members: fx.serverMembers, identified: false, community: true };
     case "presence_list":
       return fx.presence;
@@ -370,7 +373,7 @@ function handle(cmd: string, args: Args): unknown {
       return [];
     case "list_my_devices":
       return [
-        { deviceId: "d1", label: "MacBook Pro", fingerprint: "a1b2-c3d4", thisDevice: true, revoked: false, lastSeen: null, phone: false, named: true, state: "active" },
+        { deviceId: "h-mac", label: "MacBook Pro", fingerprint: "a1b2-c3d4", thisDevice: true, revoked: false, lastSeen: null, phone: false, named: true, state: "active" },
         { deviceId: "p1", label: "Ana's iPhone", fingerprint: "e5f6-a7b8", thisDevice: false, revoked: false, lastSeen: null, phone: true, named: true, state: "active" },
         { deviceId: "c1", label: "Device 376b5d72", fingerprint: "7f3a-91c0", thisDevice: false, revoked: false, lastSeen: null, phone: false, named: false, state: "idle" },
         { deviceId: "f3b686ca", label: "Device f3b686ca", fingerprint: "2c41-88e0", thisDevice: false, revoked: false, lastSeen: null, phone: false, named: false, neverWritten: true, state: "pending", note: "Approved on November 12, 2026. It hasn't written anything yet." },
