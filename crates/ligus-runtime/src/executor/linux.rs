@@ -346,7 +346,7 @@ pub fn select_executor() -> (std::sync::Arc<dyn TurnExecutor>, super::SandboxSta
 pub fn bwrap_hint(why: &BwrapUnavailable, forced: bool) -> String {
     let fix = if forced {
         "unset LIGUS_SANDBOX=landlock".to_string()
-    } else if why.apparmor {
+    } else if why.apparmor.is_some() {
         format!("add the AppArmor profile for bwrap ({APPARMOR_DOCS}), then restart Ligus")
     } else if why.reason.contains("not installed") {
         "install bubblewrap (bwrap), then restart Ligus".to_string()
@@ -1179,12 +1179,12 @@ mod tests {
     /// bubblewrap isn't in use here.
     #[test]
     fn a_landlock_host_names_the_bubblewrap_fix() {
-        let apparmor = bwrap_failure("bwrap: setting up uid map: Permission denied", Some("1"), None, None);
+        let apparmor = bwrap_failure("bwrap: setting up uid map: Permission denied", Some("1"), None, None, Path::new("/usr/bin/bwrap"), &[]);
         let h = bwrap_hint(&apparmor, false);
         assert!(h.starts_with("agy needs the bubblewrap tier") && h.contains(APPARMOR_DOCS), "{h}");
-        let missing = BwrapUnavailable { reason: "bubblewrap (bwrap) is not installed".into(), apparmor: false };
+        let missing = BwrapUnavailable { reason: "bubblewrap (bwrap) is not installed".into(), apparmor: None };
         assert!(bwrap_hint(&missing, false).contains("install bubblewrap"));
-        let userns = bwrap_failure("", None, Some("0"), None);
+        let userns = bwrap_failure("", None, Some("0"), None, Path::new("/usr/bin/bwrap"), &[]);
         assert!(bwrap_hint(&userns, false).contains("user namespaces"), "{}", bwrap_hint(&userns, false));
         assert!(bwrap_hint(&missing, true).contains("unset LIGUS_SANDBOX"));
     }
