@@ -337,11 +337,11 @@ pub trait SetupOps {
     fn my_role(&self) -> Option<WorkspaceRole> {
         None
     }
-    /// The workspace is in lockdown (dearth mode).
+    /// Guarded mode (dearth, in code) is on for the workspace.
     fn lockdown(&self) -> bool {
         false
     }
-    /// MCP server ids lockdown still allows.
+    /// MCP server ids Guarded mode still allows.
     fn lockdown_mcp_allowed(&self) -> Vec<String> {
         Vec::new()
     }

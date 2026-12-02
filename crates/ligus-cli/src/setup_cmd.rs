@@ -734,7 +734,7 @@ impl SetupOps for CliOps {
     }
     fn switch_relay(&mut self, url: &str, token: Option<&Zeroizing<String>>) -> OpsResult<()> {
         if crate::env_opt("LIGUS_RELAY_URL").is_some() {
-            return Err(OpsError::Failed("LIGUS_RELAY_URL is set and wins over config.toml: change it there".into()));
+            return Err(OpsError::Failed("LIGUS_RELAY_URL is set and wins over the saved connection (workspaces.json): change it there".into()));
         }
         let mut f = crate::load_file_config(&self.cfg.data_dir);
         let moved = !self.cfg.relay_url.as_deref().is_some_and(|r| setup::validate::same_origin(r, url));
@@ -745,7 +745,7 @@ impl SetupOps for CliOps {
             None if moved => f.token = None,
             None => {}
         }
-        // Secrets go to the store; config.toml is written to a temp file
+        // Secrets go to the store; workspaces.json (and config.toml) are written to a temp file
         // and renamed.
         f.save(&self.cfg.data_dir).map_err(OpsError::from)?;
         self.cfg.relay_url = Some(url.to_string());

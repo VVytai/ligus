@@ -130,10 +130,24 @@ describe("Set up Ligus", () => {
     expect(screen.getByTestId("setup-box-upgrade").textContent).toContain("ligus-local upgrade");
   });
 
+  it("shows the sandbox fix in place when the row has one", async () => {
+    const list = settled as ipc.SetupChecklist;
+    const fix = "sudo apparmor_parser -r /etc/apparmor.d/bwrap";
+    const sandbox: ipc.SetupRow = { id: "sandbox", title: "Sandbox", state: "attention", detail: "landlock tier", action: { id: "sandboxFix", label: "Show fix" }, fix };
+    renderPane({ ...list, rows: [list.rows[0], sandbox, ...list.rows.slice(1)] });
+    expect(screen.queryByTestId("setup-sandbox-fix")).toBeNull();
+    await userEvent.click(within(screen.getByTestId("setup-row-sandbox")).getByRole("button", { name: "Show fix" }));
+    expect(screen.getByTestId("setup-sandbox-fix").textContent).toContain(fix);
+  });
+
   it("maps every action id a row can carry", () => {
-    for (const id of ["profile", "passkey", "recovery", "deviceName", "addComputer", "devices", "addPhone", "addBox", "upgradeBox", "addAgent", "agents", "upgradeRules", "cleanup"]) {
+    for (const id of ["profile", "passkey", "recovery", "deviceName", "sandboxFix", "addComputer", "devices", "addPhone", "addBox", "upgradeBox", "addAgent", "agents", "upgradeRules", "cleanup"]) {
       expect(rowActionTarget(id).kind, id).not.toBe("none");
     }
     expect(rowActionTarget("push").kind).toBe("none");
+  });
+
+  it("sends the workspace rules Upgrade to Workspace rules, not Passkeys", () => {
+    expect(rowActionTarget("upgradeRules")).toEqual({ kind: "settings", tab: "rules" });
   });
 });

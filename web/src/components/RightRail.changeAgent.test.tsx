@@ -31,6 +31,7 @@ vi.mock("@/lib/ipc", async (orig) => ({
   listWorkspaceHosts: vi.fn(async () => []),
   workspaceRules4Status: vi.fn(async () => ({
     rules: 4,
+    latest: 5,
     isOwner: true,
     changes: [],
     readiness: [],

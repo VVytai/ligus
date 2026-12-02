@@ -1,6 +1,7 @@
-# Builds the `ligus` CLI/daemon binary for macOS + Linux and attaches it to the
-# tag's DRAFT GitHub Release as `ligus-<target>` (what install.sh and the tap
-# fetch), with a `.sha256` next to each.
+# Builds the `ligus` CLI/daemon binary for macOS, Linux and Windows and
+# attaches it to the tag's DRAFT GitHub Release as `ligus-<target>` (what
+# install.sh and the tap fetch) or, on Windows, `ligus-<target>.zip` holding
+# ligus.exe (what install.ps1 fetches), with a `.sha256` next to each.
 #
 # Not triggered on its own: release.yml calls it (job `cli`) after its
 # `release` job has created the draft, and publishes the release only when
@@ -46,7 +47,15 @@ jobs:
             target: x86_64-unknown-linux-musl
           - runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-musl
+          # The CLI only: agent turns that run local programs are refused on
+          # Windows (no agent sandbox), so worker and serve refuse to start.
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        # Git Bash on the Windows runner, so the steps read the same everywhere.
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         # Always the tag, also on a manual dispatch of release.yml (which
@@ -73,18 +82,34 @@ jobs:
           profile: release
 
       - name: Stage asset
-        # install.sh refuses a binary that does not match its .sha256 file.
+        # install.sh and install.ps1 refuse a download that does not match its
+        # .sha256 file. Windows ships a zip (ligus.exe inside), named in the
+        # .sha256 like every other asset.
+        id: stage
+        shell: bash
         env:
           BIN: ${{ steps.build.outputs.binary }}
           TARGET: ${{ matrix.target }}
         run: |
-          install -m 0755 "$BIN" "ligus-$TARGET"
+          set -euo pipefail
+          case "$TARGET" in
+            *-windows-*)
+              asset="ligus-$TARGET.zip"
+              mkdir -p stage && cp "$BIN" stage/ligus.exe
+              pwsh -NoProfile -Command "Compress-Archive -Path stage/ligus.exe -DestinationPath '$asset' -Force"
+              ;;
+            *)
+              asset="ligus-$TARGET"
+              install -m 0755 "$BIN" "$asset"
+              ;;
+          esac
           if command -v sha256sum >/dev/null; then
-            sha256sum "ligus-$TARGET" > "ligus-$TARGET.sha256"
+            sha256sum "$asset" > "$asset.sha256"
           else
-            shasum -a 256 "ligus-$TARGET" > "ligus-$TARGET.sha256"
+            shasum -a 256 "$asset" > "$asset.sha256"
           fi
-          cat "ligus-$TARGET.sha256"
+          cat "$asset.sha256"
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
 
       # Upload to the draft by tag (gh finds drafts by tag through GraphQL's
       # release(tagName:); the REST tags endpoint does not), after checking
@@ -93,11 +118,12 @@ jobs:
       # makes a rerun replace this target's files. Never publishes: the
       # publish job in release.yml does that once everything has succeeded.
       - name: Attach to the draft release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag }}
           RELEASE_ID: ${{ inputs.release-id }}
-          TARGET: ${{ matrix.target }}
+          ASSET: ${{ steps.stage.outputs.asset }}
         run: |
           set -euo pipefail
           got=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json databaseId,isDraft --jq '"\(.databaseId) \(.isDraft)"')
@@ -105,4 +131,4 @@ jobs:
             echo "::error::gh resolves $TAG to release '$got' (id, draft), not the draft $RELEASE_ID"
             exit 1
           fi
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "ligus-$TARGET" "ligus-$TARGET.sha256"
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "$ASSET" "$ASSET.sha256"

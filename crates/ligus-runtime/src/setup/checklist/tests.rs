@@ -381,3 +381,35 @@ async fn under_rules_4_a_member_who_left_is_nothing_to_clean_up() {
     assert!(f.rules >= ligus_core::authz::RULES_V4, "this build founds on rules 4 from its first passkey: {f:?}");
     assert!(f.leftovers.iter().all(|l| l.kind != LeftoverKind::MemberLeft), "{:?}", f.leftovers);
 }
+
+/// The Sandbox row shows only when the device has a fix to offer (AppArmor
+/// keeping bubblewrap out), right after This device, with the fix's steps;
+/// without one there is no row and the shared fixtures don't change.
+#[test]
+fn the_sandbox_row_shows_only_with_a_fix() {
+    let mut facts = load_facts("settled-team");
+    assert!(checklist(&facts).row(RowId::Sandbox).is_none());
+    let status = crate::executor::SandboxStatus {
+        kind: crate::executor::ExecutorKind::Landlock,
+        summary: "Landlock".into(),
+        notes: Vec::new(),
+        apparmor_fix: None,
+    };
+    assert_eq!(SandboxItem::from_status(&status), None, "no fix, no row");
+    let fix = crate::executor::apparmor::AppArmorFix { bwrap: "/usr/bin/bwrap".into(), existing: None };
+    facts.sandbox = SandboxItem::from_status(&crate::executor::SandboxStatus { apparmor_fix: Some(fix.clone()), ..status });
+    let list = checklist(&facts);
+    let ids: Vec<RowId> = list.rows.iter().map(|r| r.id).collect();
+    let at = ids.iter().position(|id| *id == RowId::Sandbox).expect("sandbox row");
+    assert_eq!(ids[at - 1], RowId::Device);
+    let row = list.row(RowId::Sandbox).unwrap();
+    assert_eq!(row.state, RowState::Attention);
+    assert!(row.detail.contains("landlock") && row.detail.contains("local servers"), "{}", row.detail);
+    assert_eq!(row.action.as_ref().map(|a| a.id.as_str()), Some("sandboxFix"));
+    assert_eq!(row.fix.as_deref(), Some(fix.render().as_str()));
+    let json = serde_json::to_value(row).unwrap();
+    assert_eq!(json["id"], "sandbox");
+    assert!(json["fix"].as_str().unwrap().contains("sudo apparmor_parser -r /etc/apparmor.d/bwrap"));
+    // Other rows carry no fix field at all.
+    assert!(serde_json::to_value(list.row(RowId::Device).unwrap()).unwrap().get("fix").is_none());
+}

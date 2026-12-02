@@ -11,7 +11,7 @@ covers the ways to wire that up and which one fits your situation.
 
 ## Install the CLI
 
-macOS + Linux, Apple Silicon and x86_64. **Homebrew** (recommended — tracks
+macOS + Linux, Apple Silicon and x86_64, and Windows x64 (below). **Homebrew** (recommended — tracks
 releases with `brew upgrade`):
 
 ```sh
@@ -30,6 +30,24 @@ in `$HOME/.local/bin` (set `LIGUS_INSTALL_DIR` to change that, or
 release's `ligus-<target>.sha256`, refusing to install on a missing or
 mismatched checksum. Or build from source:
 `cargo install --path crates/ligus-cli`.
+
+**Windows** (x64; ARM64 runs it under emulation), in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/langstroth-ai/ligus/main/install.ps1 | iex"
+```
+
+It downloads `ligus-x86_64-pc-windows-msvc.zip` from the release, refuses it
+on a missing or mismatched `.zip.sha256`, puts `ligus.exe` in
+`%LOCALAPPDATA%\Programs\ligus\bin` and adds that to your user `PATH`
+(`LIGUS_INSTALL_DIR`, `LIGUS_VERSION` and `LIGUS_NO_PATH=1` change that).
+On Windows the CLI sets up, administers and links: `setup`, `admit`,
+`devices`, `gateway`, `secrets`, `doctor`, `status` and the rest work, but
+`ligus worker` and `ligus serve` refuse to start, because Windows has no agent
+sandbox and agent turns that run local programs are refused there. Run those
+on a macOS or Linux box. Secrets are kept in files under the data dir in your
+user profile (there is no Windows Credential Manager backend yet; set
+`LIGUS_SECRET_BACKEND=file` to say so and skip the warning).
 
 The CLI is the **same runtime as the desktop app, without the window** — so it
 can host agents, drive chats, and sync from a terminal or a background service.

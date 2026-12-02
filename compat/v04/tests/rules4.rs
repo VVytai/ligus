@@ -124,7 +124,7 @@ fn l7_rules_4_is_read_only_on_0_4_and_nothing_before_it_changes() {
     // Founded by 0.5.
     let mut f = SignedWorld::genesis(&["ana"], None);
     f.push("ana", SessionEvent::WorkspaceRulesSet { version: ligus_core::authz::RULES_NEW_WORKSPACE, presence: None });
-    assert_eq!(ligus_core::authz::RULES_NEW_WORKSPACE, 4, "new workspaces start on rules 4 (D11)");
+    assert!(ligus_core::authz::RULES_NEW_WORKSPACE >= 4, "new workspaces start on rules 4 or later (D11)");
     let (old_s, _) = old::project_config(&to_old(&f.cfg), None, None);
     assert!(old_s.unwrap().authz.read_only(), "0.4.1 writes nothing on a workspace 0.5 founded");
     assert!(!ligus_core::project_config(&f.cfg, None, None).0.unwrap().authz.read_only());

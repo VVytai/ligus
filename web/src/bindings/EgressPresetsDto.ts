@@ -19,6 +19,6 @@ chat: Array<string> | null,
 host: Array<string>, 
 /**
  * Why presets are ignored for that chat right now: "lockdown",
- * "dearth", or empty when they apply.
+ * "dearth" (Guarded mode), or empty when they apply.
  */
 restrictedBy: string, };

@@ -123,6 +123,16 @@ const VIEWS = {
     "",
     { "people-window": null, "people-menu": [1100, 56, 1440, 560] },
   ],
+  // The People pane's one members list, grouped by owner (no menu open), on
+  // a relay that doesn't check membership.
+  "people-panel": [
+    async (p) => {
+      await pane("People")(p);
+      await p.waitForTimeout(500);
+    },
+    "&relay=off",
+    { "people-panel": [1100, 56, 1440, 876] },
+  ],
   invite: [
     async (p) => {
       await pane("People")(p);
@@ -151,7 +161,7 @@ const VIEWS = {
       await p.locator("aside").getByText(/^\w+ \(lt\)$/).first().click({ button: "right" });
     },
     "&devices=1",
-    { "people-link-hint-window": null, "people-link-hint": [760, 56, 1440, 560] },
+    { "people-link-hint-window": null, "people-link-hint": [760, 380, 1440, 884] },
   ],
   "palette-add-computer": [async (p) => palette(p, "link"), "&devices=1", { "palette-add-computer": [464, 108, 976, 574] }],
   "settings-devices": [
@@ -204,6 +214,11 @@ const VIEWS = {
   "settings-tools": [settings("Tools & MCP"), "", { "settings-tools": settingsDialog }],
   "settings-sync": [settings("Team sync"), "", { "settings-sync": settingsDialog }],
   "settings-sandbox": [settings("Sandbox"), "", { "settings-sandbox": settingsDialog }],
+  // Guarded mode: the Guards card off and on, and the banner while it's on.
+  "settings-guards": [settings("Guards"), "", { "settings-guards": settingsDialog }],
+  "settings-guards-on": [settings("Guards"), "&dearth=1", { "settings-guards-on": settingsDialog }],
+  "settings-guards-one-admin": [settings("Guards"), "&admins=1", { "settings-guards-one-admin": settingsDialog }],
+  "guarded-banner": [async () => {}, "&dearth=1", { "guarded-banner": [0, 0, 1440, 160] }],
   workflows: [pane("Workflows"), "", { workflows: null }],
   // A "?" with its explanation and Learn more link: in a settings section
   // and on a rail pane's title.

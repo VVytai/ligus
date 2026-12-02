@@ -53,7 +53,7 @@ status for a branch or commit, and a file at a ref. The tools run inside
 Ligus, not in the agent's sandbox, so the token never reaches the agent.
 
 - They reach only the chat's repository and, for a fork, its upstream.
-- A chat whose egress is closed (a locked-down chat, or dearth mode) gets
+- A chat whose egress is closed (a locked-down chat, or Guarded mode) gets
   none of them. An allow-listed chat gets them only when its allow-list
   names `ligus.forge`.
 - Each turn may make at most 16 code-host reads

@@ -30,7 +30,7 @@ function mount(props: Partial<Parameters<typeof AppStatusBar>[0]> = {}) {
 }
 
 describe("blockingBanner", () => {
-  it("allows one banner, a lockdown before dearth mode", () => {
+  it("allows one banner, a lockdown before Guarded mode", () => {
     expect(blockingBanner({ lockdown: false, dearth: false })).toBeNull();
     expect(blockingBanner({ lockdown: false, dearth: true })).toBe("dearth");
     expect(blockingBanner({ lockdown: true, dearth: true })).toBe("lockdown");
@@ -72,9 +72,9 @@ describe("AppStatusBar", () => {
     expect(p.onOpenInbox).toHaveBeenCalled();
   });
 
-  it("says dearth mode is on when a lockdown holds the banner", async () => {
+  it("says Guarded mode is on when a lockdown holds the banner", async () => {
     const p = mount({ dearthAside: true });
-    await userEvent.click(screen.getByText("Dearth mode"));
+    await userEvent.click(screen.getByText("Guarded mode"));
     expect(p.onOpenSettings).toHaveBeenCalledWith("guards");
   });
 

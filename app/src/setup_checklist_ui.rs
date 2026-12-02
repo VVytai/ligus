@@ -53,7 +53,9 @@ pub(crate) fn setup_checklist_sync(state: State<AppState>) -> Result<Value, Stri
         base_branch: Some(base),
         now,
     };
-    let facts = checklist::gather(&svc, ws, &Viewer::author(&svc), &live);
+    let mut facts = checklist::gather(&svc, ws, &Viewer::author(&svc), &live);
+    // This computer's sandbox row, when a fix would give it a stronger tier.
+    facts.sandbox = checklist::SandboxItem::here();
     serde_json::to_value(checklist::checklist(&facts)).map_err(|e| e.to_string())
 }
 
