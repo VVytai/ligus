@@ -22,6 +22,8 @@ hkdf = "0.13"
 sha2 = "0.11"
 argon2 = "0.6"
 url = "2"
+# Host names an agent asks for: IDNA to punycode, and back to check scripts.
+idna = "1"
 # B3 passkeys: ES256 verification (RustCrypto), base64url WebAuthn fields,
 # and the 24-word recovery key.
 p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }

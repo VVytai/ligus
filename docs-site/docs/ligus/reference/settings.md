@@ -72,6 +72,7 @@ written owner-only; keep the data dir private.
 | `workspace_dirs` | `{}` | folder per workspace on this device; never synced. From 0.5 the folders live in `ligus.db` (copied in once on the first 0.5 start); this map is still written for an older build on the same data dir |
 | `phone_labels` | `{}` | the names phones gave themselves when this desktop added them (device id → label) |
 | `egress_presets_by_workspace`, `egress_presets_by_chat` | `{}` | opt-in network presets (**Settings → Guards**), per workspace and per chat |
+| `accept_access_grants` | `false` | **Accept access grants from people using my agents** (Settings → Guards): this device applies [access-card](../concepts/security.md#access-requests) grants that someone other than you allowed (never the shell, a path or a credential) |
 | `cli_user_config_workspaces` | `[]` | workspaces whose CLI agents run with your own CLI setup (hooks, plugins, skills) |
 | `sandbox_grants_here` | `{}` | per workspace: whether this device applies the workspace's signed sandbox grants (default: on for the Owner's devices, off for others) |
 | `sandbox_grants_seen` | `{}` | per workspace: the grants you last reviewed, so a change shows in the [Inbox](../features/inbox.md) |

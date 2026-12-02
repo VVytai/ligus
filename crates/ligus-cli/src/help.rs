@@ -994,7 +994,9 @@ pub const COMMANDS: &[Cmd] = &[
         purpose: "Agents' decision cards from this person's own CLI device. Every answer needs your yes at the \
                   terminal (/dev/tty): without one it exits 4, so an agent running as you can't settle a card by \
                   accident. A grant (Allow once / Deny) needs your passkey, which the CLI can't ask for: answer it in \
-                  the desktop app or on your phone (exit 4). Prompts from `ligus hook permission` are never answered \
+                  the desktop app or on your phone (exit 4). An access card (an agent asking for a site, a network \
+                  preset or web search) is listed here but answered only in the app or on the phone (exit 4); see \
+                  `ligus access` for the access already given. Prompts from `ligus hook permission` are never answered \
                   here (exit 6).",
         synopsis: &[
             "ligus asks [list] [--chat ID] [--mine] [--json]",
@@ -1011,8 +1013,72 @@ pub const COMMANDS: &[Cmd] = &[
         ],
         conn: true,
         examples: &["ligus asks list --mine", "ligus asks answer 0b7e2f8a-… --option 1"],
-        exit: &[(4, "no yes at the terminal, or a grant (needs your passkey)"), (5, "no such question"), (6, "not yours to answer, an outside prompt, or refused by the workspace rules")],
-        see_also: &["ligus asks list", "ligus asks answer", "ligus hook"],
+        exit: &[(4, "no yes at the terminal, a grant (needs your passkey), or an access card"), (5, "no such question"), (6, "not yours to answer, an outside prompt, or refused by the workspace rules")],
+        see_also: &["ligus asks list", "ligus asks answer", "ligus access", "ligus hook"],
+        ..D
+    },
+    Cmd {
+        name: "access",
+        group: G_CHAT,
+        summary: "access agents were given on access cards: list it, revoke it, drop it here",
+        purpose: "When an agent's sandbox blocks something it needs, it can ask the person who started its turn for one \
+                  narrow grant (an exact public site, a network preset, web search, read-only GitHub) on an access card. \
+                  The person allows it for that turn or for the chat (7 days at most, only that agent's turns they start, \
+                  on the machine that runs it), in the desktop app or on the phone; never from this CLI. This command \
+                  lists the grants you gave and the ones this device applies, and takes them back: `revoke` is your \
+                  signed answer (every host stops at once; only the person who allowed it), `drop` stops it on this \
+                  device only and writes nothing. Both need your yes at the terminal (/dev/tty): without one they exit \
+                  4. A headless host applies grants from people other than its own person only with \
+                  LIGUS_ACCESS_GRANTS=accept.",
+        synopsis: &["ligus access [list] [--chat ID] [--json]", "ligus access revoke <grant-id> [--json]", "ligus access drop <grant-id> [--json]"],
+        flags: &[f("--chat ID", "every chat", "only this chat"), JSON],
+        env: &["LIGUS_ACCESS_GRANTS"],
+        conn: true,
+        examples: &["ligus access list --json", "ligus access revoke 0b7e2f8a-…", "ligus access drop 0b7e2f8a-…"],
+        exit: &[(4, "no yes at the terminal"), (5, "no such grant"), (6, "not yours to revoke, or not held on this device")],
+        see_also: &["ligus access list", "ligus access revoke", "ligus access drop", "ligus asks"],
+        ..D
+    },
+    Cmd {
+        name: "access list",
+        group: G_CHAT,
+        summary: "the access you gave agents, and what this device applies",
+        purpose: "List access-card grants: the agent, the chat, what it may reach, for this turn or this chat, who allowed \
+                  it, when it lapses, and whether it is still in force (or why not: revoked, dropped, expired, a lockdown \
+                  or Guarded mode).",
+        synopsis: &["ligus access [list] [--chat ID] [--json]"],
+        flags: &[f("--chat ID", "every chat", "only this chat"), JSON],
+        conn: true,
+        examples: &["ligus access list", "ligus access list --chat 6f1c2a9b-… --json"],
+        see_also: &["ligus access revoke", "ligus access drop"],
+        ..D
+    },
+    Cmd {
+        name: "access revoke",
+        group: G_CHAT,
+        summary: "take back access you gave, everywhere",
+        purpose: "Revoke an access grant you allowed: a signed answer every host acts on at once (the next connection is \
+                  refused and open ones close). Only the person who allowed it can. Asks for your yes on /dev/tty.",
+        synopsis: &["ligus access revoke <grant-id> [--json]"],
+        flags: &[JSON],
+        conn: true,
+        examples: &["ligus access revoke 0b7e2f8a-…"],
+        exit: &[(4, "no yes at the terminal"), (5, "no such grant"), (6, "you didn't allow it")],
+        see_also: &["ligus access drop"],
+        ..D
+    },
+    Cmd {
+        name: "access drop",
+        group: G_CHAT,
+        summary: "stop applying a grant on this device",
+        purpose: "Stop applying an access grant this device holds (it runs the agent), whoever allowed it. Nothing is \
+                  written; the grant never applies here again. Asks for your yes on /dev/tty.",
+        synopsis: &["ligus access drop <grant-id> [--json]"],
+        flags: &[JSON],
+        conn: true,
+        examples: &["ligus access drop 0b7e2f8a-…"],
+        exit: &[(4, "no yes at the terminal"), (5, "no such grant"), (6, "not held on this device")],
+        see_also: &["ligus access revoke"],
         ..D
     },
     Cmd {
@@ -3107,6 +3173,7 @@ pub const ENV: &[(&str, &[EnvVar])] = &[
             e("LIGUS_SANDBOX_EGRESS_ALLOW", "unset", "host[:port] agents may reach through the egress proxy"),
             e("LIGUS_SANDBOX_EGRESS_PRESETS", "unset", "github (read-only GitHub), package-registries (npm, crates.io, PyPI and GitHub), claude-connectors"),
             e("LIGUS_SANDBOX_GITHUB_LOGIN", "unset (off)", "1: turns a workspace Owner starts use this box's GitHub login (Code hosts, else gh auth login) for gh and git push; the egress proxy adds the token on github.com, api.github.com and uploads.github.com, agents never see it; ignored under Guarded mode or a lockdown"),
+            e("LIGUS_ACCESS_GRANTS", "unset (off)", "accept: this box applies access-card grants from people using its agents who aren't its own person (sites, the github and package-registries presets; never the shell, a path or a credential)"),
             e("LIGUS_SANDBOX_UNIX_SOCKETS", "unset", "Linux: allow lets agents create unix sockets"),
             e("LIGUS_CLI_HOME", "per-turn", "shared lets CLI agents write their real config dirs"),
         ],
@@ -4302,6 +4369,7 @@ mod tests {
             ("trust", main.clone(), "fn cmd_trust", "\n}\n", &[]),
             ("memory", src("memory_cmd.rs"), "pub fn run(", "\n}\n", &[]),
             ("asks", src("asks_cmd.rs"), "pub fn run(", "\n}\n", &[]),
+            ("access", src("access_cmd.rs"), "pub fn run(", "\n}\n", &[]),
             ("hook", src("hook_cmd.rs"), "pub fn cmd(", "\n}\n", &[]),
             ("repos", src("repos_cmd.rs"), "pub fn cmd(", "\n}\n", &["on", "off", "default"]),
             ("repo", src("scratch_cmd.rs"), "pub fn cmd_repo(", "\n}\n", &[]),

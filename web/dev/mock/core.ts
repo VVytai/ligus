@@ -237,7 +237,14 @@ function handle(cmd: string, args: Args): unknown {
     case "get_github_login_for_agents":
       return { enabled: false, source: "gh", detail: "Uses the GitHub CLI's login on this device (gh auth login)." };
     case "set_github_login_for_agents":
+    case "set_accept_access_grants":
+    case "revoke_access_grant":
+    case "drop_access_grant":
       return null;
+    case "get_accept_access_grants":
+      return false;
+    case "list_access_grants":
+      return [];
     case "get_chat_lockdown":
       return fx.lockdown(flags.lockdown);
     case "list_guard_signals":

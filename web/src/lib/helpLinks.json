@@ -44,6 +44,7 @@
     "flow.stop-upstream": "ligus/features/approvals/#when-reviews-back-up",
     "flow.task-board": "ligus/features/approvals/#unassigned-work",
     "flow.zones": "ligus/features/workspace-rules/#review-rules-by-path",
+    "guards.access-grants": "ligus/features/guards/#access-grants",
     "guards.cli-user-config": "ligus/concepts/security/#claude-code-turn",
     "guards.dearth-mode": "ligus/features/guards/#dearth-mode",
     "guards.egress-presets": "ligus/concepts/security/#egress-presets",

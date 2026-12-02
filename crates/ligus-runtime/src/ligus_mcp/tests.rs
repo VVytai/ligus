@@ -90,6 +90,7 @@ pub(crate) fn spec(w: &World, budgets: Budgets) -> TurnSpec {
         worktree: None,
         budgets,
         ttl: Duration::from_secs(600),
+        access: None,
     }
 }
 

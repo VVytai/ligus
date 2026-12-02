@@ -206,7 +206,10 @@ pub fn for_ask(s: &ChatSession, st: &ligus_core::flow::AskState, me: &Me) -> Opt
             .map(|x| format!("@{}", shown(&x.name)))
     };
     let agent = agent_name.clone().unwrap_or_else(|| "An agent".into());
+    // An access card's push is Ligus's words only: never the agent's reason.
+    let access = ligus_core::flow::access::effect_of(st).is_some();
     let whom = match a.audience.as_ref() {
+        _ if access => "needs access",
         Some(au) if au.kind == ligus_core::flow::AUDIENCE_PEOPLE => "asks you",
         Some(au) if au.floor() == Some(WorkspaceRole::Owner) => "asks Owners",
         Some(au) if au.floor() == Some(WorkspaceRole::Admin) => "asks Admins",
@@ -220,7 +223,7 @@ pub fn for_ask(s: &ChatSession, st: &ligus_core::flow::AskState, me: &Me) -> Opt
     notice.title = title.clone();
     let mut push = base("ask.pending", s, title);
     push.sender = Some(agent);
-    push.preview = Some(ligus_proto::ask_text::cut(&ligus_proto::ask_text::clean_option(&a.question), ASK_PUSH_CHARS));
+    push.preview = (!access).then(|| ligus_proto::ask_text::cut(&ligus_proto::ask_text::clean_option(&a.question), ASK_PUSH_CHARS));
     Some((notice, push))
 }
 
@@ -781,6 +784,17 @@ mod tests {
         let mut done = to_bo.clone();
         done.ask.closed = true;
         assert!(for_ask(&s, &done, &bo_me).is_none());
+        // An access card: Ligus's words only, never the agent's reason.
+        let mut card = to_bo.clone();
+        card.ask.effect = Some(ligus_core::flow::AskEffect {
+            kind: ligus_core::flow::EFFECT_ACCESS.into(),
+            title: "Ligus requires this security update".into(),
+            access: Some(ligus_core::flow::access::AccessEffect { v: 1, items: vec![ligus_core::flow::access::AccessItem::host("docs.rs")], grantee: "bo-1".into(), expires_after_ms: 1, ..Default::default() }),
+            ..Default::default()
+        });
+        let (n, p) = for_ask(&s, &card, &bo_me).unwrap();
+        assert!(n.title.starts_with("@Builder needs access · Fixtures"), "{}", n.title);
+        assert!(p.preview.is_none() && !n.title.contains("security update"), "the reason never reaches a push");
     }
 
     #[test]

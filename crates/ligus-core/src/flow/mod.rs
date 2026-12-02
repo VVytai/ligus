@@ -33,6 +33,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+pub mod access;
 pub mod ask_wire;
 pub mod asks;
 pub mod board;
@@ -523,6 +524,10 @@ pub const AUDIENCE_ROOM: &str = "room";
 pub const EFFECT_PERMISSION: &str = "permission";
 /// [`AskEffect::kind`]: reveal a secret (defined, posted by no host yet).
 pub const EFFECT_SECRET: &str = "secret";
+/// [`AskEffect::kind`]: an agent asks for access ([`access`]): a public
+/// host, a network preset, web search, read-only GitHub. Older readers
+/// don't know the kind and draw the card as a plain question.
+pub const EFFECT_ACCESS: &str = "access";
 /// [`AskEffect::presence`]: an answer counts only with the person's passkey.
 pub const PRESENCE_REQUIRED: &str = "required";
 /// [`AskOrigin::via`] values.
@@ -580,7 +585,7 @@ impl AskAudience {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AskEffect {
-    /// [`EFFECT_PERMISSION`] or [`EFFECT_SECRET`].
+    /// [`EFFECT_PERMISSION`], [`EFFECT_SECRET`] or [`EFFECT_ACCESS`].
     pub kind: String,
     /// The tool the call is for (`Bash`, an ACP tool kind).
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -609,6 +614,11 @@ pub struct AskEffect {
     /// The call is too large to review on a card: no Allow is offered.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub too_large: bool,
+    /// What an [`EFFECT_ACCESS`] card grants (0.6). Older builds ignore the
+    /// field; a value this build can't read folds as absent, and the effect
+    /// is then inert.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "access::lenient_access")]
+    pub access: Option<access::AccessEffect>,
 }
 
 impl AskEffect {
@@ -664,6 +674,16 @@ pub struct HumanAnswered {
     /// person's abstention.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub decline: bool,
+    /// [`access::GRANT_V1`] on an answer to an access card, written by a
+    /// device that drew the card from the verified ask (0.6). An answer
+    /// without it (an older device's) never counts for an access card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grant_v: Option<u8>,
+    /// The grantor takes back an access grant they gave (0.6). It carries
+    /// no `optionIndex`, so every version accepts it; it counts only from
+    /// the member who allowed the grant.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub revokes: bool,
 }
 
 /// An ask and its settlement, as folded.
@@ -729,6 +749,10 @@ pub struct AskState {
     /// finds the signed record an answer binds to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_id: Option<Uuid>,
+    /// An access grant its grantor took back (the first revoke that
+    /// counts): the grant no longer applies anywhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revoked: Option<AskVote>,
 }
 
 /// Answers an ask keeps in [`AskState::counted`] and [`AskState::uncounted`].

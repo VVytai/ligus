@@ -3726,6 +3726,7 @@ async fn hosted_agent_uses_ligus_tools_asks_and_hands_off() {
         ask_digest: String::new(),
         text: String::new(),
         decline: false,
+        grant_v: None,
     };
     wd.stage("the phone answers");
     let (code, v) = phone_act(&h, &phone, account, &answer).await;
@@ -4849,7 +4850,7 @@ async fn the_phone_posts_votes_answers_clears_and_asks_this_box_to_apply() {
         ..Default::default()
     };
     h.handle.shared.lock().as_agent(Some(h.agent_id), |svc| svc.record_flow(chat_id, ws, ligus_core::flow::FlowRecord::HumanAsk(ask))).unwrap();
-    let answer = PhoneAction::Answer { chat_id, ask_id, answer: "yes".into(), option_index: Some(0), ask_digest: String::new(), text: String::new(), decline: false };
+    let answer = PhoneAction::Answer { chat_id, ask_id, answer: "yes".into(), option_index: Some(0), ask_digest: String::new(), text: String::new(), decline: false, grant_v: None };
     let (code, done) = phone_act(&h, &phone, account, &answer).await;
     assert_eq!(code, 200, "{done}");
     let s = h.handle.shared.lock().load_in(ws, chat_id).unwrap().unwrap();
@@ -5563,6 +5564,7 @@ async fn the_phone_answers_a_decision_card_over_its_signed_ask() {
         ask_digest: d.into(),
         text: "keep the dev db".into(),
         decline: false,
+        grant_v: None,
     };
     let (code, v) = phone_act(&h, &phone, account, &answer(&"0".repeat(64))).await;
     assert_eq!(code, 403, "another card's digest: {v}");

@@ -1058,6 +1058,8 @@ pub fn router(shared: Arc<Shared>) -> Router {
         .route("/v1/proposals/{id}/implement-plan", get(implement_plan))
         .route("/v1/chats/{id}/asks", get(list_asks))
         .route("/v1/asks/{id}/answer", post(answer_ask))
+        .route("/v1/access-grants", get(list_access_grants))
+        .route("/v1/access-grants/{id}", delete(drop_access_grant))
         .route("/v1/dashboard", get(dashboard_view))
         .route("/v1/lab/status", get(lab_status))
         .route("/v1/appearance", get(appearance))
@@ -1779,6 +1781,32 @@ async fn list_asks(State(s): S, Path(id): Path<String>) -> ApiResult<Json<Value>
     s.ask_pushes_opened(&principal());
     let svc = s.lock();
     Ok(Json(json!({ "asks": asks.into_iter().take(50).map(|a| ask_card_dto(&svc, &chat, a, &me)).collect::<Vec<_>>() })))
+}
+
+/// `GET v1/access-grants`: Settings → Guards → "Access you've given
+/// agents" on the phone: the access grants the phone's person gave, and
+/// the ones this box holds (it runs the agents), newest first.
+async fn list_access_grants(State(s): S) -> ApiResult<Json<Value>> {
+    let me = viewer(&s);
+    let svc = s.lock();
+    let rows = svc.access_grants_for(None, ligus_core::flow::now_ms(), &me)?;
+    Ok(Json(json!({ "grants": rows })))
+}
+
+/// `DELETE v1/access-grants/{id}`: drop a grant this box holds, on this box
+/// (it writes nothing and never applies here again). Revoking a grant
+/// everywhere is the grantor's signed answer, from their own device.
+async fn drop_access_grant(State(s): S, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    let gid = parse_id(&id, "access grant")?;
+    let svc = s.lock();
+    let row = svc
+        .access_grants_for(None, ligus_core::flow::now_ms(), "")?
+        .into_iter()
+        .find(|r| r.held_here && r.grant_id == gid.to_string())
+        .ok_or_else(|| ApiError::not_found("access grant"))?;
+    let ws = Uuid::parse_str(&row.workspace_id).map_err(|_| ApiError::not_found("access grant"))?;
+    svc.drop_access_grant(ws, gid)?;
+    Ok(Json(json!({ "dropped": true })))
 }
 
 /// `POST v1/asks/{id}/answer`: gone (410). A person answers an agent's

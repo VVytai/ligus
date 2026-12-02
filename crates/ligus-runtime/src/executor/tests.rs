@@ -110,6 +110,7 @@ fn prop_enforcement_plan_host_independent() {
                 user_config: false,
                 linked_hosts: &[],
                 github_login: false,
+                granted: false,
             })
         };
         let desktop = plan_for(HostKind::Desktop);
@@ -179,6 +180,7 @@ fn prop_every_envelope_field_consumed() {
                 user_config: false,
                 linked_hosts: &[],
                 github_login: false,
+                granted: false,
         })
     };
     let base = SandboxEnvelope::workspace_default();
@@ -240,6 +242,7 @@ fn provider_key_only_when_configured_in_ligus() {
                 user_config: false,
                 linked_hosts: &[],
                 github_login: false,
+                granted: false,
         })
     };
     let p = env_for(Some("sk-configured"), ModelProviderKind::Aider, Some("anthropic"));
@@ -612,6 +615,40 @@ fn sandbox_allows_proxy_allowlisted_host() {
     };
     assert_eq!(spec_run(&format!("http://localhost:{port}/")), "ok");
     assert_ne!(spec_run(&format!("http://localhost:{bport}/")), "ok");
+}
+
+/// The turn's process keeps running while a person
+/// answers an access card; the host it was refused before is allowed on
+/// its next `CONNECT`, in the same sandboxed process, with no restart.
+#[test]
+fn an_access_grant_reaches_the_running_sandboxed_process() {
+    let Some(e) = real_executor() else { return };
+    if !which("curl") {
+        eprintln!("skipped: no curl");
+        return;
+    }
+    let f = Fixture::new();
+    let live = crate::egress::LiveGrants::new();
+    let mut policy = isolated();
+    policy.access = Some(live.clone());
+    let flag = f.worktree.join("granted.flag");
+    // Before and after the flag: the proxy's CONNECT status for the host.
+    let script = "probe() { curl -s -o /dev/null -w '%{http_connect}' -m 5 --proxy \"$HTTPS_PROXY\" https://docs.example.org/; echo; }; \
+                  probe; i=0; while [ ! -f granted.flag ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i+1)); done; probe";
+    let out = with_turn_sync(policy, || {
+        let spec = SpawnSpec::new(Purpose::Agent(ModelProviderKind::ClaudeCode), "/bin/sh", ["-c", script]).cwd(Some(&f.worktree));
+        let mut p = prepare_with(&*e, spec).expect("prepare");
+        let child = p.command.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().expect("spawn");
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        live.add([HostPort::new("docs.example.org", 443)]);
+        std::fs::write(&flag, "1").unwrap();
+        let out = child.wait_with_output().expect("wait");
+        drop(p.guard);
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    });
+    let lines: Vec<&str> = out.lines().map(str::trim).collect();
+    assert_eq!(lines.first().copied(), Some("403"), "refused before the grant: {out}");
+    assert_eq!(lines.get(1).copied(), Some("200"), "allowed after it, in the same process: {out}");
 }
 
 /// Linux only: seccomp stops a new user namespace (and with it a nested
@@ -998,6 +1035,7 @@ fn sandbox_denies_unix_sockets_under_open_egress() {
         user_config: false,
         linked_hosts: &[],
         github_login: false,
+        granted: false,
     });
     assert_eq!(plan.egress, EgressPlan::Open, "the probe needs an open-egress child");
     let (_, out) = run_purpose(&*e, &f, Purpose::McpServer, &probe, None);
@@ -1187,6 +1225,7 @@ fn sandbox_denies_apple_events_and_pasteboard() {
         user_config: false,
         linked_hosts: &[],
         github_login: false,
+        granted: false,
     }), None);
     assert!(prof.contains("(deny appleevent-send)") && prof.contains("com.apple.pasteboard"));
 }
@@ -1228,6 +1267,7 @@ fn ligus_server_present_under_closed_egress() {
             user_config: false,
             linked_hosts: &[],
             github_login: false,
+            granted: false,
         });
         assert_eq!(plan.mcp.first().map(String::as_str), Some(LIGUS_MCP_ID), "{egress:?}");
         assert_eq!(plan.ligus_mcp_socket.as_deref(), Some(sock));
@@ -1304,6 +1344,7 @@ fn agent_env_has_no_session_bus() {
         user_config: false,
         linked_hosts: &[],
         github_login: false,
+        granted: false,
     });
     assert!(plan.env.iter().all(|(k, _)| !k.to_string_lossy().starts_with("DBUS")), "{:?}", plan.env);
 }
@@ -1341,6 +1382,7 @@ fn preset_plan(envelope: &SandboxEnvelope, purpose: Purpose, host: &HostPaths, p
         user_config: false,
         linked_hosts: &[],
         github_login: false,
+        granted: false,
     })
 }
 
@@ -1559,6 +1601,7 @@ fn claude_code_tmpdir_is_the_turn_scratch_dir() {
         user_config: false,
         linked_hosts: &[],
         github_login: false,
+        granted: false,
     });
     assert_eq!(get(&with_home), Some(PathBuf::from("/tmp/ligus-turn-cc")));
     assert_eq!(with_home.env.iter().filter(|(k, _)| k == "CLAUDE_CODE_TMPDIR").count(), 1);
@@ -1686,6 +1729,7 @@ fn sandbox_default_agents_cannot_commit() {
                 user_config: false,
                 linked_hosts: &[],
                 github_login: false,
+                granted: false,
             });
             assert!(plan.read_only.contains(&PathBuf::from("/repo/.git")), "{kind:?} {gate:?}");
         }
@@ -1860,6 +1904,7 @@ fn gateway_plan_has_no_vendor_endpoints_or_keys() {
     user_config: false,
     linked_hosts: &[],
     github_login: false,
+    granted: false,
             })
         };
         let direct = mk(None);

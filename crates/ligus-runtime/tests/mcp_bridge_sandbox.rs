@@ -47,6 +47,7 @@ async fn run_bridge(socket_in_plan: bool) -> Result<Vec<Value>, String> {
         worktree: None,
         budgets: Budgets::default(),
         ttl: Duration::from_secs(60),
+        access: None,
     });
     let socket = turn.listen().unwrap();
     let envelope = SandboxEnvelope::workspace_default().tighten(TightenedBy::Lockdown, EgressPolicy::Closed, false);
