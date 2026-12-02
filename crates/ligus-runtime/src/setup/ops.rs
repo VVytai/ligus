@@ -24,7 +24,7 @@ pub enum Surface {
 pub enum OpsError {
     /// This surface can't do it (the engine names one that can).
     Unsupported,
-    /// The workspace's rules refused it (a role, lockdown).
+    /// The workspace's rules refused it (a role, Guarded mode, a chat lockdown).
     Refused(String),
     /// The network, the relay or the server didn't answer.
     Offline(String),
