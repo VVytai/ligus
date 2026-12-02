@@ -631,6 +631,57 @@ abstraction the direct and demo transports already share; a `URLProtocol`
 would also work). The API client, the SSE parser and `Last-Event-ID` resume
 are unchanged.
 
+### 9.1 The direct path (`GET /v1/tunnel/local`)
+
+On the LAN or a tailnet the phone reaches the box without the relay. It runs
+the **same** end-to-end session there, so nothing on the Wi-Fi is plaintext
+and no bearer token is sent. Added in Ligus 0.6.
+
+- **Endpoint.** `GET /v1/tunnel/local` on the box's own API listener (the
+  pairing link's `url`, `http://` becomes `ws://`, `https://` becomes
+  `wss://`). A WebSocket upgrade (RFC 6455); the phone MUST offer the
+  subprotocol `hive-tunnel.1` and the box selects it. The route needs no
+  `Authorization` and ignores one: the handshake authenticates both ends.
+- **Answers before the upgrade.** `101` and the session. `400` for a request
+  that isn't a WebSocket upgrade (or version ≠ 13, or no key). `426` without
+  the subprotocol. `404` from a box with remote access off: it has no host
+  static a phone could have pinned (and from a box older than 0.6, which
+  doesn't know the route). `503` when the box already serves 16 direct
+  sessions.
+- **No relay layer.** There are no text messages: right after the `101` the
+  binary WebSocket messages are the session-mode Noise handshake of §7.3
+  (`Noise_IK_25519_ChaChaPoly_SHA256`, prologue `ctx("noise", host_id)`,
+  msg1 and msg2 payloads `{"v":1}`), keyed by the `hs` the phone pinned from
+  the pairing link, then the mux of §8 carrying §9. Each Noise message is one
+  binary WebSocket message of at most 65 535 bytes.
+- **Host rules.** S1 and S3 apply unchanged: a static that isn't an active
+  phone record is closed without msg2. There is no relay `open`, so S2 is
+  replaced by: the session's `pid` is the one whose record holds the static.
+  Requests carry `TunnelPeer { pid }` exactly as through the relay, so the
+  per-request revocation check, the tunnel-only routes and the routes that
+  need a secure channel (invite codes, code-host tokens) all work here. A
+  revocation ends a live direct session with GOAWAY `revoked`, as in §13.2.
+- **No enrollment.** Only session mode is offered. A phone pairs through the
+  relay (§7.2) and then uses the direct path.
+- **Limits and timers.** As §10 and §11: handshake within 10 s of the `101`,
+  the phone PINGs after 25 s idle, the host closes an idle session with no
+  open stream after 90 s, 24 h lifetime, 32 streams. The box serves at most 16
+  direct sessions at once.
+- **Phone fallback.** A phone holding a v2 pairing (it has `hs`) uses this
+  route for its direct path. A phone that has once completed a direct Noise
+  session with a box MUST NOT fall back to the plain bearer path for that
+  box: a failure there is a failure of the direct path (the phone then uses
+  the relay). Only a box that answers `404` to a phone that has never
+  completed a direct session with it is treated as older than 0.6 and gets
+  the old path until it is updated. A phone paired with a v1 link (no `hs`,
+  a box without remote access) keeps the bearer path.
+- **The old path is deprecated.** A box still answers a phone's own
+  direct-path token (`ld1.…`) over plain HTTP, so 0.5 apps keep working. It
+  marks those answers `ligus-direct-deprecated: noise` and logs once per phone
+  and run: "ligus serve: NAME still uses the unencrypted direct path (its
+  token in plain HTTP). Update the Ligus app on it to encrypt the LAN path;
+  the plain path will be removed in a later release."
+
 ## 10. Keepalives, timeouts, reconnects
 
 | What | Value |
@@ -1060,6 +1111,10 @@ calls it right after admitting or suspending a host.
   (`crates/ligus-cli/src/serve/phone_enroll_api.rs`); the box relays the
   phone's request to the desktop on the presence channel. Closes 4040 to
   4043 are in §12.
+- **Direct path (0.6, §9.1):** `GET /v1/tunnel/local` on the API listener
+  (`crates/ligus-cli/src/serve/tunnel/direct.rs`) upgrades to a WebSocket
+  and runs `session::run` in its direct mode. The listener serves
+  connections with HTTP upgrades on.
 
 ## 17. Security properties
 
@@ -1089,7 +1144,17 @@ calls it right after admitting or suspending a host.
   push counts.
 - **Availability.** A malicious or compromised relay can drop everything,
   suppress pushes or replay old ones (shown as generic text). Those are all
-  denial-of-service. The phone's direct path (Tailscale/LAN) is the fallback.
+  denial-of-service. The phone's direct path (Tailscale/LAN, §9.1) is the
+  fallback.
+- **Direct path, downgrade before first contact.** A 0.6 phone that has never
+  completed a direct Noise session with a box takes a `404` from
+  `/v1/tunnel/local` to mean the box is older, and uses the plain bearer path.
+  An active attacker on the LAN can forge that `404` until the first session
+  succeeds; after it, the phone never falls back (§9.1). A passive sniffer
+  learns nothing once both ends are on 0.6.
+- **Direct path, unauthenticated handshakes.** Anyone who can reach the
+  box's port can make it do the msg1 DH work once per attempt. The handshake
+  timeout and the cap of 16 direct sessions bound it.
 - **KCI and secrecy of msg1.** IK msg1 isn't forward secret, so its payload
   carries nothing secret (S3).
 - **Compromise of either endpoint.** A stolen, unlocked, jailbroken phone
@@ -1210,6 +1275,14 @@ They use the real Go relay binary, built from a pinned commit in CI.
 - **T-api-parity:** the existing `ligus serve` integration suite (auth aside)
   also runs through the tunnel connector. Same results, including
   `Last-Event-ID` replay and `message.delta` streaming.
+- **T-direct (§9.1):** against a real `ligus serve` listener, a paired phone
+  dials `/v1/tunnel/local`, handshakes and runs GET, POST and SSE; an unknown
+  static or a revoked phone gets no msg2; a wrong pinned `hs` fails the handshake;
+  no subprotocol gives 426, a plain GET 400 and a box without remote access
+  404. A recording TCP proxy between the two sees no token, path, header or
+  response content (only the upgrade request), while the same calls on the
+  old bearer path through the proxy are readable and marked
+  `ligus-direct-deprecated: noise` (`serve::tests::tunnel_direct_e2e`).
 - **T-backpressure:** a phone that stops reading a 50 MB response stream
   keeps relay memory per session ≤ 2 messages and host buffering ≤ the window.
 

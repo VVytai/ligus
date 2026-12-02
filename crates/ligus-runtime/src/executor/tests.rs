@@ -1914,3 +1914,19 @@ fn a_scratch_repo_in_the_data_dir_runs_agents_with_the_usual_rules() {
     let (ok, _) = run_sh(&*e, &f, &format!("echo x > '{}'", repo.join("MAIN.md").display()), isolated());
     assert!(!ok || std::fs::read_to_string(repo.join("MAIN.md")).unwrap() == "main", "outside the worktree stays unwritable");
 }
+
+/// Claude Code's sign-in needs its token host: OAuth exchange and refresh
+/// go to platform.claude.com for Console and claude.ai accounts alike, so a
+/// turn whose token needed refreshing failed with nothing to show. Its
+/// telemetry stays blocked.
+#[test]
+fn claude_code_reaches_its_sign_in_hosts_but_not_telemetry() {
+    let hosts: Vec<String> = provider_endpoints(ModelProviderKind::ClaudeCode).into_iter().map(|h| h.host).collect();
+    for needed in ["api.anthropic.com", "platform.claude.com", "claude.ai"] {
+        assert!(hosts.iter().any(|h| h == needed), "{needed} missing: {hosts:?}");
+    }
+    for h in provider_endpoints(ModelProviderKind::ClaudeCode) {
+        assert_ne!(crate::egress::classify_refused(&h), crate::egress::RefusedKind::Telemetry, "{h}");
+        assert!(!h.host.contains("datadoghq") && !h.host.contains("sentry"), "{h}");
+    }
+}

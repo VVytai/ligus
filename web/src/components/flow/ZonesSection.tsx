@@ -66,7 +66,7 @@ export function ZonesView({
     <div className="space-y-4">
       <Section
         title="Zones"
-        info="A change touching any core path needs its bar (a core zone only ever raises it). A change whose every file is low-bar may need fewer approvals, never fewer than one. Patterns: a folder (crates/core/), a file, or a glob (**/*.md)."
+        help="flow.zones" info="A change touching any core path needs its bar (a core zone only ever raises it). A change whose every file is low-bar may need fewer approvals, never fewer than one. Patterns: a folder (crates/core/), a file, or a glob (**/*.md)."
       >
         {zones.length === 0 ? (
           <EmptyHint

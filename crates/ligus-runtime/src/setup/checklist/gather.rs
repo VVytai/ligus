@@ -47,6 +47,11 @@ pub struct Live<'a> {
     pub push: &'a dyn Fn(Uuid) -> Option<bool>,
     /// Leftover keys this device removed from view.
     pub hidden: Vec<String>,
+    /// This device's relay URL (empty: no relay), for the Workspace home
+    /// row; `None` when this surface doesn't compare against home.
+    pub relay_url: Option<String>,
+    /// The branch this device starts chats from (empty: no checkout here).
+    pub base_branch: Option<String>,
     pub now: Timestamp,
 }
 
@@ -75,6 +80,8 @@ impl Default for Live<'static> {
             workspace_name: String::new(),
             push: &no_push,
             hidden: Vec::new(),
+            relay_url: None,
+            base_branch: None,
             now: Timestamp::now(),
         }
     }
@@ -253,6 +260,11 @@ pub fn gather(svc: &ChatService, ws: Uuid, viewer: &Viewer, live: &Live<'_>) -> 
         }
     }
 
+    // Where this device differs from the workspace's published home.
+    if let (Some(beacon), Some(relay)) = (config.flow.beacon.as_ref(), live.relay_url.as_deref()) {
+        f.home = super::home_mismatches(beacon, relay, live.base_branch.as_deref().unwrap_or(""));
+    }
+
     // Agents and where they answer; old names for Clean up.
     let route_facts = crate::turn_route::HostFacts::load(svc, ws);
     let online = |h: &WorkspaceHost| (live.online)(h);
@@ -288,7 +300,9 @@ pub fn gather(svc: &ChatService, ws: Uuid, viewer: &Viewer, live: &Live<'_>) -> 
             let label = if host_id == viewer.device.to_string() && !live.this_device_word.is_empty() { live.this_device_word.clone() } else { route_facts.label(&host_id) };
             let here = crate::turn_route::Here { eligible: host_id == viewer.device.to_string(), resolves: Ok(()) };
             match crate::turn_route::route(Some(a), &here, &view, live.now, live.now) {
-                ligus_core::outcome::TurnRoute::RunsHere | ligus_core::outcome::TurnRoute::RunsOn { .. } => (label, true, String::new()),
+                ligus_core::outcome::TurnRoute::RunsHere
+                | ligus_core::outcome::TurnRoute::RunsOn { .. }
+                | ligus_core::outcome::TurnRoute::NotPickedUp { .. } => (label, true, String::new()),
                 ligus_core::outcome::TurnRoute::Queued { .. } => (label, false, "offline".into()),
                 ligus_core::outcome::TurnRoute::Unrunnable(why) => (label, false, why_words(&why)),
             }

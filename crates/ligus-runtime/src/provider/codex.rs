@@ -129,10 +129,7 @@ pub async fn stream_reply(
         None => String::new(),
     };
     if !status.success() {
-        return Err(ProviderError::Subprocess(format!(
-            "{program} exited with {status}: {}",
-            stderr.trim()
-        )));
+        return Err(super::subprocess::exit_error(program, &status, &stderr, &assembled));
     }
     Ok(assembled)
 }

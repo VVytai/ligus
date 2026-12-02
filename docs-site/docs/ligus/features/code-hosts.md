@@ -15,7 +15,7 @@ account is your own key, on your devices.
 Tangled and SourceHut repository work comes after 0.1. Bitbucket and Azure
 DevOps are on request.
 
-## Where tokens live
+## Where tokens live {#where-tokens-live}
 
 - **Only on the device that does the git work.** On the desktop, that's the
   desktop. For a [`ligus serve` box](../../operate/ops/serve-repos.md), it's the box. A

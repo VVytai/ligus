@@ -142,7 +142,7 @@ export function PermissionsSection() {
             <div className="text-sm font-medium">macOS file access</div>
             <InfoTip
               label="macOS file access"
-              text="Agents run local CLIs (Claude Code, Codex) that read your workspace files. macOS attributes that access to Ligus and may put up a folder-permission modal a turn silently waits on."
+              help="permissions.macos-file-access" text="Agents run local CLIs (Claude Code, Codex) that read your workspace files. macOS attributes that access to Ligus and may put up a folder-permission modal a turn silently waits on."
             />
           </div>
           <p className="text-xs text-ink-soft">
@@ -170,7 +170,7 @@ export function PermissionsSection() {
         <label className="block text-xs text-ink-soft">Claude Code permission mode</label>
         <InfoTip
           label="Claude Code permission mode"
-          text="Sets the claude CLI's permission mode (it runs headless, so it can't show an approval prompt), and the same tier for the subscription CLIs agy (Google Antigravity) and copilot (GitHub Copilot), mapped to their own flags. Other agents gate file access their own way: aider/pi via their flags, and API/MCP-backed agents via built-in-tool consent and per-tool MCP trust."
+          help="permissions.claude-mode" text="Sets the claude CLI's permission mode (it runs headless, so it can't show an approval prompt), and the same tier for the subscription CLIs agy (Google Antigravity) and copilot (GitHub Copilot), mapped to their own flags. Other agents gate file access their own way: aider/pi via their flags, and API/MCP-backed agents via built-in-tool consent and per-tool MCP trust."
         />
       </div>
       <SelectField
@@ -201,7 +201,7 @@ export function PermissionsSection() {
           <div className="text-sm font-medium">Local model file tools</div>
           <InfoTip
             label="Local model file tools"
-            text="Local or self-hosted model runtimes (Ollama, or a Custom / Ligus daemon endpoint such as a llama.cpp server; never hosted APIs like OpenAI or OpenRouter) with Supports tools on get Ligus's built-in tools: read_file, list_dir and search, plus edit_file and write_file when the turn runs in the chat's isolated git worktree. Their changes come back as a proposal in the Review pane, never straight into your folder."
+            help="permissions.local-model-tools" text="Local or self-hosted model runtimes (Ollama, or a Custom / Ligus daemon endpoint such as a llama.cpp server; never hosted APIs like OpenAI or OpenRouter) with Supports tools on get Ligus's built-in tools: read_file, list_dir and search, plus edit_file and write_file when the turn runs in the chat's isolated git worktree. Their changes come back as a proposal in the Review pane, never straight into your folder."
           />
         </div>
         <RowList label="Local model file tools">

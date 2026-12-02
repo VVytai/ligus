@@ -138,8 +138,9 @@ Tap the repo chip in a chat's header (or its details sheet) to see the bound
 repo and branch, then:
 
 Switch and Clone are the box owner's (see
-[above](#workspace-repositories-on-the-box)); Pull latest and Open pull
-request are any paired phone's.
+[above](#workspace-repositories-on-the-box)), and so are Pull latest, Sync
+my fork and Open pull request: they use the box's code-host access, so only
+the phone of the person who admitted the box can run them.
 
 - **Switch** the chat to another checkout. The chat stays the same. Ligus posts
   a note in the chat, and the agent's next turn is told which repository and
@@ -149,6 +150,9 @@ request are any paired phone's.
 - **Pull latest** fast-forwards the checkout's base branch from `origin`
   (from `upstream` in a fork). A checkout with local changes, or one that has
   diverged, is left alone.
+- **Sync my fork** (a fork checkout only) fast-forwards your fork's default
+  branch on the code host to the parent project's. It is never forced; see
+  [Keeping your fork current](#keeping-your-fork-current).
 - **Open pull request** pushes the chat's branch and opens a pull request
   (a merge request on GitLab) against the default branch (upstream's, as a
   draft, in a fork). The link is posted in the chat.
@@ -177,6 +181,39 @@ fork layout for you:
   against the parent's default branch. Later pushes from the same chat update
   the same branch and pull request, and they are never forced. A push whose
   remote points at the parent project is refused.
+- **Sync my fork** keeps your fork's own default branch on the code host
+  (`origin/<default>`) current with the parent's (`upstream/<default>`), like
+  GitHub's Sync fork button. It only fast-forwards: if your fork's branch has
+  commits the parent doesn't, nothing changes and it says the fork has
+  diverged. It pushes only to your fork, and refuses if `origin` would push
+  to the parent. Your checkout's own branches don't move (that's Pull
+  latest). The box offers it to the phone next to Pull latest
+  (`POST /v1/chats/:id/repo/sync-fork`); it's also on the desktop in
+  **Settings → Repositories** (a fork checkout's menu) and in the CLI.
+
+### Keeping your fork current
+
+Sync my fork uses the box's connection to the code host (its `gh` login or a
+token, see `ligus forge`). On the box:
+
+```sh
+ligus repos sync-fork pipelines              # fast-forward your fork's default branch
+ligus repos sync-fork pipelines --dry-run    # say what it would do; push nothing
+ligus repos sync-fork pipelines --every 1d   # on a schedule, run by ligus serve here
+ligus repos sync-fork pipelines --every off  # no schedule
+```
+
+A schedule is every 12h, 1d, 7d and so on, up to 30 days. It is kept on the
+box (`fork-sync.toml` in the data dir, never synced) and run by the
+`ligus serve` on that data dir, which checks every 10 minutes
+(`LIGUS_FORK_SYNC_TICK_SECS`); a new schedule runs at the next check. The
+phone sets the same schedule through the box
+(`PUT /v1/chats/:id/repo/sync-fork/schedule`), and
+`GET /v1/chats/:id/repo/sync-fork` shows the last result.
+
+If it reports that your fork has diverged, merge or rebase your fork's
+branch by hand, push it, then sync again. If your fork is only ahead of the
+parent, there is nothing to sync.
 
 The phone shows a fork as "fork of org/project · PRs open upstream". On the
 box, `ligus repos` lists each fork checkout and whether its `upstream` push is

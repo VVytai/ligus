@@ -278,6 +278,16 @@ impl ligus_runtime::turn_engine::TurnHost for ProbeHost {
         let c = ligus_runtime::turn_engine::Checkout { repo_root: Some(self.repo.clone()), ..Default::default() };
         async move { Ok(c) }
     }
+    // A throwaway probe: no coordination context, no tag, no parked tree.
+    fn priming(&self, _s: &ligus_core::ChatSession) -> Option<ligus_runtime::turn_engine::prime::Priming> {
+        None
+    }
+    fn tags_turns(&self) -> bool {
+        false
+    }
+    fn reuse_worktrees(&self) -> bool {
+        false
+    }
 }
 
 #[cfg(test)]

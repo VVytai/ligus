@@ -168,22 +168,43 @@ pub async fn run_with(
     };
 
     if !status.success() {
-        // Prefer the tool's own message (stderr, falling back to stdout) so the
-        // user sees *why* it failed, not just the exit code.
-        let detail = {
-            let s = stderr.trim();
-            let s = if s.is_empty() { assembled.trim() } else { s };
-            if s.is_empty() {
-                String::new()
-            } else {
-                format!(": {s}")
-            }
-        };
-        return Err(ProviderError::Subprocess(format!(
-            "{program} exited with {status}{detail}"
-        )));
+        return Err(exit_error(program, &status, &stderr, &assembled));
     }
     Ok(assembled)
+}
+
+/// How many of a CLI's last output lines a failure shows.
+const EXIT_TAIL_LINES: usize = 6;
+/// At most this many characters of them (the end is kept).
+const EXIT_TAIL_CHARS: usize = 800;
+
+/// The last few non-empty lines of `text`, at most [`EXIT_TAIL_CHARS`]
+/// characters (the end kept), with Ligus secrets redacted.
+fn tail_lines(text: &str) -> String {
+    let lines: Vec<&str> = text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
+    let tail = lines[lines.len().saturating_sub(EXIT_TAIL_LINES)..].join("\n");
+    let chars: Vec<char> = tail.chars().collect();
+    let tail: String = if chars.len() > EXIT_TAIL_CHARS {
+        std::iter::once('\u{2026}').chain(chars[chars.len() - EXIT_TAIL_CHARS..].iter().copied()).collect()
+    } else {
+        tail
+    };
+    crate::secret_redact::redacted(&tail)
+}
+
+/// The error for a CLI agent that exited unsuccessfully: its own last words
+/// (the last lines of stderr, else `stdout_hint`: the error it printed on
+/// stdout, as stream-json CLIs do), or a plain reason when it printed
+/// nothing, never an empty "exited with status 1:".
+pub(crate) fn exit_error(program: &str, status: &dyn std::fmt::Display, stderr: &str, stdout_hint: &str) -> ProviderError {
+    let said = Some(tail_lines(stderr)).filter(|s| !s.is_empty()).unwrap_or_else(|| tail_lines(stdout_hint));
+    ProviderError::Subprocess(if said.is_empty() {
+        format!(
+            "{program} exited with {status} and didn't say why. A blocked network host or an expired sign-in is the usual cause: check it with Settings \u{2192} Models \u{2192} Test."
+        )
+    } else {
+        format!("{program} exited with {status}: {said}")
+    })
 }
 
 /// Normalize a base URL to the OpenAI-compatible `/v1` form `pi` expects
@@ -324,6 +345,21 @@ mod tests {
             .unwrap_err();
         std::env::remove_var("LIGUS_AGENT_TIMEOUT_SECS");
         assert!(format!("{err}").contains("timed out"), "{err}");
+    }
+
+    /// A CLI that exits non-zero shows its last stderr lines, else what it
+    /// said on stdout, else a plain reason: never an empty "status 1:".
+    #[test]
+    fn a_failed_exit_always_says_something() {
+        let e = exit_error("claude", &"exit status 1", "", "").to_string();
+        assert!(e.contains("claude exited with exit status 1 and didn't say why"), "{e}");
+        let noisy: String = (1..=40).map(|i| format!("line {i}\n")).collect();
+        let e = exit_error("claude", &"exit status 1", &noisy, "ignored").to_string();
+        assert!(e.contains("line 40") && e.contains("line 35") && !e.contains("line 34\n") && !e.contains("ignored"), "{e}");
+        let e = exit_error("claude", &"exit status 1", " \n", "OAuth token refresh failed").to_string();
+        assert!(e.ends_with("claude exited with exit status 1: OAuth token refresh failed"), "{e}");
+        let long = "x".repeat(5000);
+        assert!(exit_error("claude", &"exit status 1", &long, "").to_string().chars().count() < 1000);
     }
 
     #[tokio::test]

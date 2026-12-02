@@ -5,10 +5,10 @@
 
     | Piece | Published? | Reference |
     |---|---|---|
-    | `langstroth-relay` chart | yes, 0.3.0 | `oci://ghcr.io/langstroth-ai/charts/langstroth-relay --version 0.3.0` |
-    | `langstroth-relay` image | yes, 0.3.0 (amd64, arm64) | `ghcr.io/langstroth-ai/langstroth-relay:0.3.0` |
-    | `langstroth-auth` chart | yes, 0.1.0 | `oci://ghcr.io/langstroth-ai/charts/langstroth-auth --version 0.1.0` |
-    | `langstroth-auth` image | yes, 0.3.0 | `ghcr.io/langstroth-ai/langstroth-auth:0.3.0` |
+    | `langstroth-relay` chart | yes, 0.5.0 | `oci://ghcr.io/langstroth-ai/charts/langstroth-relay --version 0.5.0` |
+    | `langstroth-relay` image | yes, 0.5.0 (amd64, arm64) | `ghcr.io/langstroth-ai/langstroth-relay:0.5.0` |
+    | `langstroth-auth` chart | yes, 0.1.4 | `oci://ghcr.io/langstroth-ai/charts/langstroth-auth --version 0.1.4` |
+    | `langstroth-auth` image | yes, 0.5.0 | `ghcr.io/langstroth-ai/langstroth-auth:0.5.0` |
     | `ligus` chart | no | [`deploy/helm/ligus`](https://github.com/langstroth-ai/ligus/tree/main/deploy/helm/ligus) in this repository (chart 0.5.0) |
     | `ligus` image | no | build it from [`deploy/container/Dockerfile`](https://github.com/langstroth-ai/ligus/blob/main/deploy/container/Dockerfile) |
 
@@ -223,7 +223,7 @@ kubectl -n langstroth-relay create secret generic relay-env \
 kubectl -n langstroth-relay create secret generic relay-metrics --from-literal=token=$(openssl rand -hex 24)
 kubectl -n langstroth-relay create secret tls relay-tls --cert=relay.crt --key=relay.key   # or cert-manager
 helm install langstroth-relay oci://ghcr.io/langstroth-ai/charts/langstroth-relay \
-  --version 0.3.0 -n langstroth-relay \
+  --version 0.5.0 -n langstroth-relay \
   --set database.mode=external --set database.external.existingSecret=relay-db \
   --set 'database.external.cidrs[0]=<database address>/32' \
   --set config.existingSecret=relay-env \
@@ -275,6 +275,19 @@ Settings to get right on the relay:
   Bound storage with the refusing quotas under the chart's `limits.*`
   (room bytes and envelope counts, rooms per client, idle-room retention);
   see [Self-hosting a relay](../networking/self-host.md#retention).
+- **Approval mailboxes and short link codes** (relay 0.4 and 0.5) carry
+  code-match approval: a new box or device puts a sealed request in the
+  workspace's mailbox and a person's new device can type a 6-character code
+  instead of pasting the approval address. They are on by default
+  (`LANGSTROTH_RELAY_MAILBOXES=on`, in `config.env`), also on a token-gated
+  relay; `token` requires an access token for puts too, `off` makes Ligus
+  fall back to pasting. Their state is in the relay process only, so keep
+  one sync pod per relay URL (the chart does) and expect members to
+  register again after a restart.
+- **Blob retention.** Ligus renews the attachments a workspace still
+  refers to, so one in use stays up to `blobs.maxAgeDays` (default 365
+  days, `0` = no cap) instead of `blobs.retentionDays` (30). Set
+  `blobs.maxAgeDays=30` to keep the older behaviour.
 - A malformed `LANGSTROTH_RELAY_TOKEN_PUBKEY` keeps the relay from starting.
 
 ### One workspace
@@ -377,6 +390,13 @@ workspace key itself.
   database's PITR, or CloudNativePG / pgBackRest), connections with
   `sslmode=verify-full`. Keep relay dumps apart from the APNs key: together
   they are a push channel to every registered phone.
+- **The in-memory store backs itself up** when it has a volume (a trial
+  with `persistence.enabled`, which sets `LANGSTROTH_RELAY_DATA_DIR`): every
+  hour and on shutdown the relay writes a gzipped, owner-only copy of
+  `relay-state.json` to `<data dir>/backups/`, keeps the newest 24 and
+  restores from the newest good one at startup if the state file is missing
+  or unreadable. `langstroth-relay restore` restores a chosen backup with the
+  relay stopped (relay `help backup`). It does not cover Postgres.
 - **Don't back up the serve and worker PVCs.** A restored volume brings back
   revoked phones and tunnel pairings, an old `serve.token`, old device keys
   and an already-rotated langstroth-auth refresh token (whose reuse revokes the

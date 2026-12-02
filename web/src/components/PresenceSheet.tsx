@@ -77,7 +77,7 @@ export function PresenceSheet() {
         )}
         {via === "dismissed" && (
           <p className="text-xs text-ink-soft" data-testid="presence-native">
-            You closed the system passkey dialog. Continue in your browser
+            The system passkey dialog closed or couldn't open. Continue in your browser
             {prompt.op === "get" ? ", use your recovery key," : ""} or cancel.
           </p>
         )}

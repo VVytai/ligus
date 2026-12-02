@@ -424,7 +424,7 @@ export function ApprovalSheet({ workspaceId, rid, onClose, now = Date.now }: { w
     body = (
       <p className="flex items-center gap-2 text-[13px]" role="status" data-testid="approval-over">
         <span>{text}</span>
-        {s.phase === "mismatch" && <InfoTip label="a mismatch" text={COPY.aboutMismatch} />}
+        {s.phase === "mismatch" && <InfoTip label="a mismatch" help="devices.code-mismatch" text={COPY.aboutMismatch} />}
       </p>
     );
     footer = (
@@ -438,7 +438,7 @@ export function ApprovalSheet({ workspaceId, rid, onClose, now = Date.now }: { w
     <Sheet
       title={titleFor(kind)}
       description={<Subject kind={kind} label={label} />}
-      titleAddon={handoff ? <InfoTip label="what this confirms" text={COPY.aboutHandoff} /> : <InfoTip label="what a match proves" text={COPY.aboutMatch} />}
+      titleAddon={handoff ? <InfoTip label="what this confirms" help="devices.passkey-handoff" text={COPY.aboutHandoff} /> : <InfoTip label="what a match proves" help="devices.code-match" text={COPY.aboutMatch} />}
       corner={corner}
       side="center"
       width={460}

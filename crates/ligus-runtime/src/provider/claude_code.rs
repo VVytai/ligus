@@ -547,6 +547,7 @@ pub async fn stream_reply(
     let idle = super::turn_idle_timeout();
     let mut assembled = String::new();
     let mut result_fallback: Option<String> = None;
+    let mut plain_tail = String::new();
     loop {
         let line = match tokio::time::timeout(idle, reader.next_line()).await {
             Ok(Ok(Some(line))) => line,
@@ -581,6 +582,17 @@ pub async fn stream_reply(
             on_delta(text);
         } else if let Some(result) = extract_result(&line) {
             result_fallback = Some(result);
+        } else if serde_json::from_str::<Value>(line.trim()).is_err() {
+            // Plain text on stdout (a sign-in or setup error printed before
+            // or instead of the stream): kept for the failure message.
+            plain_tail.push_str(&line);
+            plain_tail.push('\n');
+            if plain_tail.len() > 4096 {
+                plain_tail.drain(..plain_tail.len() - 4096);
+                while !plain_tail.is_char_boundary(0) {
+                    plain_tail.remove(0);
+                }
+            }
         } else {
             // Non-text line: surface any tool calls / results / thinking so the UI
             // can show what the agent is doing while it works.
@@ -602,10 +614,10 @@ pub async fn stream_reply(
         None => String::new(),
     };
     if !status.success() {
-        return Err(ProviderError::Subprocess(format!(
-            "{program} exited with {status}: {}",
-            stderr.trim()
-        )));
+        // In stream-json mode Claude Code reports most failures on stdout
+        // (an error result, or a plain line), with nothing on stderr.
+        let said = [result_fallback.as_deref().unwrap_or(""), plain_tail.as_str()].join("\n");
+        return Err(super::subprocess::exit_error(program, &status, &stderr, &said));
     }
 
     // Prefer streamed text; fall back to the result line (older CLI / no
@@ -930,6 +942,36 @@ mod tests {
         let r = stream_reply(fake.to_str().unwrap(), &[], dir.path().to_str(), &[], None, &[], |_| {}, |_| {}).await;
         let err = r.expect_err("a 100 MiB line was accepted").to_string();
         assert!(err.contains("longer than"), "{err}");
+    }
+
+    /// A `claude` that fails reports it on stdout in stream-json mode (an
+    /// error result or a plain line) with nothing on stderr: the failure
+    /// carries those words, and one that says nothing at all gets a plain
+    /// reason, never an empty "exited with exit status 1:".
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failed_claude_says_why() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        for (script, want) in [
+            (
+                "echo '{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"OAuth token has expired. Please run /login\"}'\nexit 1",
+                "OAuth token has expired",
+            ),
+            ("echo 'Invalid API key \u{b7} Please run /login'\nexit 1", "Invalid API key"),
+            ("echo 'boom on stderr' >&2\nexit 1", "boom on stderr"),
+            ("exit 1", "didn't say why"),
+        ] {
+            let fake = dir.path().join("claude");
+            std::fs::write(&fake, format!("#!/bin/sh\ncat > /dev/null\n{script}\n")).unwrap();
+            std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let err = stream_reply(fake.to_str().unwrap(), &[], dir.path().to_str(), &[], None, &[], |_| {}, |_| {})
+                .await
+                .expect_err("exit 1 is an error")
+                .to_string();
+            assert!(err.contains("exited with") && err.contains(want), "{script}: {err}");
+            assert!(!err.trim_end().ends_with(':'), "{err}");
+        }
     }
 
     #[test]

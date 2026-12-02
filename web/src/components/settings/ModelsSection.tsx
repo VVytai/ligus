@@ -119,7 +119,7 @@ function PortableConfigSection() {
   return (
     <Section
       title="Portable config"
-      info="Export your runtimes and MCP servers as TOML to version-control and share with a team. No API keys or tokens are included (each records only the env var its key comes from). Paste one here and Import to stamp that setup onto this machine (additive; nothing is deleted)."
+      help="models.portable-config" info="Export your runtimes and MCP servers as TOML to version-control and share with a team. No API keys or tokens are included (each records only the env var its key comes from). Paste one here and Import to stamp that setup onto this machine (additive; nothing is deleted)."
       action={
         <span className="flex gap-1.5">
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => void doExport()}>
@@ -227,7 +227,7 @@ function DetectPanel({ onConfigured }: { onConfigured: () => void }) {
           <div className="text-sm font-medium">Detect my setup</div>
           <InfoTip
             label="Detect my setup"
-            text="Finds providers that would answer right now: saved or environment API keys, a local Ollama server, and the Claude Code / Codex CLIs on your PATH."
+            help="models.detect-setup" text="Finds providers that would answer right now: saved or environment API keys, a local Ollama server, and the Claude Code / Codex CLIs on your PATH."
           />
         </div>
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => void detect()}>
@@ -288,7 +288,7 @@ function ProvidersSection() {
   return (
     <Section
       title="LLM providers"
-      info="A provider is a backend and how to reach it (key and/or base URL). Add the ones you use; the rest stay tucked away. Models (below) pick a provider; agents pick a model."
+      help="models.providers" info="A provider is a backend and how to reach it (key and/or base URL). Add the ones you use; the rest stay tucked away. Models (below) pick a provider; agents pick a model."
       action={
         available.length > 0 ? (
           <select
@@ -614,7 +614,7 @@ function DefaultModelPicker() {
         <label className="block text-xs text-ink-soft">Default model (Primary Runtime · Anthropic)</label>
         <InfoTip
           label="Default model"
-          text="Used when a chat has no specific runtime selected. Separate from the local Claude Code model (set on its runtime row above)."
+          help="models.default-model" text="Used when a chat has no specific runtime selected. Separate from the local Claude Code model (set on its runtime row above)."
         />
       </div>
       <select
@@ -881,7 +881,7 @@ function RuntimesSection() {
   return (
     <Section
       title="Models (runtimes)"
-      info="A model on a provider (above): what powers a chat or agent. Pick a provider kind and model; the key and base URL come from the provider. Mark one default for new chats."
+      help="models.models" info="A model on a provider (above): what powers a chat or agent. Pick a provider kind and model; the key and base URL come from the provider. Mark one default for new chats."
       action={
         <Button
           size="sm"
@@ -1640,7 +1640,7 @@ function AgentsSection() {
   return (
     <Section
       title="Agents"
-      info="Add an agent in one step: what answers, its model, and where it runs. The workspace's agents are in each chat's Tools pane."
+      help="models.agents" info="Add an agent in one step: what answers, its model, and where it runs. The workspace's agents are in each chat's Tools pane."
       action={
         <Button size="sm" onClick={() => openSetup("agent")}>
           Add an agent
@@ -1669,7 +1669,7 @@ function TemplatesSection() {
   return (
     <Section
       title="Prompt templates"
-      info="Reusable prompts you can drop into the composer with /."
+      help="models.prompt-templates" info="Reusable prompts you can drop into the composer with /."
       action={
         <Button size="sm" onClick={() => setShowForm(true)}>
           Add a template
@@ -1749,7 +1749,7 @@ function QuickTasksSection() {
   return (
     <Section
       title="Quick tasks model"
-      info="Used for chat titles. A small non-reasoning model works best, e.g. lfm2:8b on CPU."
+      help="models.quick-tasks" info="Used for chat titles. A small non-reasoning model works best, e.g. lfm2:8b on CPU."
     >
       <select
         value={current.data ?? ""}
@@ -1806,7 +1806,7 @@ function ContextCommandsSection() {
   return (
     <Section
       title="Context commands"
-      info="The instructions the model follows for /summarize and /compact. Blank = the built-in default (shown as the placeholder). The /summarize instruction also guides the automatic summarization when a long chat overflows the model's context window."
+      help="models.context-commands" info="The instructions the model follows for /summarize and /compact. Blank = the built-in default (shown as the placeholder). The /summarize instruction also guides the automatic summarization when a long chat overflows the model's context window."
     >
       <p className="px-1 text-[11.5px] text-ink-soft">{custom ? "Custom instructions" : "Built-in instructions"}</p>
       <FormDisclosure label="Edit instructions" open={editing} onToggle={() => setEditing((v) => !v)}>
@@ -1938,7 +1938,7 @@ function VaultRetrievalSection() {
   return (
     <Section
       title="Vault retrieval"
-      info="Optional. With an embeddings endpoint set, chats search their vaults and add only the passages that answer each message, instead of pasting whole documents into the system prompt. Any OpenAI-compatible server works, e.g. a llama.cpp gateway. If retrieval fails, the chat falls back to pasting."
+      help="models.retrieval" info="Optional. With an embeddings endpoint set, chats search their vaults and add only the passages that answer each message, instead of pasting whole documents into the system prompt. Any OpenAI-compatible server works, e.g. a llama.cpp gateway. If retrieval fails, the chat falls back to pasting."
     >
       <div className="grid gap-3 sm:grid-cols-2">
         {text("embedUrl", "Embeddings URL", "http://host:8080/v1")}
