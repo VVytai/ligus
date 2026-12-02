@@ -547,10 +547,10 @@ pub const COMMANDS: &[Cmd] = &[
             f("--agent NAME|ID", "none", "change this existing agent instead (with --model and --runs-on; ligus agents set says more)"),
             f("--source S", "the best one found", "what answers: claude-code, codex, copilot, antigravity, aider, pi, gateway:NAME (a gateway a host offers), provider:NAME (a hosted API a host holds the key for), or local (a model server)"),
             f("--model M", "the CLI's default; a gateway's first model", "the model (required for a gateway, a hosted API or local)"),
-            f("--runs-on here|HOST", "this device for a CLI; the one host offering a gateway or key", "where turns run: here, or a host's id or name (ligus hosts)"),
+            f("--runs-on here|HOST", "this device for a CLI; the one host offering a gateway or key", "where turns run: here, or a host's id or name (ligus hosts). agy is refused on macOS and on a Landlock-only Linux host: pick a Linux host with bubblewrap"),
             f("--endpoint URL", "http://localhost:11434", "local only: the model server (https://, or http:// on this machine)"),
             f("--test-turn", "off", "send one short test message and check the reply (on this device only)"),
-            f("--local-servers", "off", "let the agent run local servers (agy's helper server; Linux with bubblewrap; not available on macOS yet; the Owner's)"),
+            f("--local-servers", "off", "let the agent run local servers (agy's helper server; Linux with bubblewrap only; the Owner's)"),
             f("--timeout DURATION", "10m", "how long a step that needs your passkey waits for your desktop or phone (Confirm on your desktop or phone: …, with a code)"),
             f("--no-wait", "off", "send that step to your desktop or phone and exit 4; finish with ligus handoff wait, then run this again"),
             f("--recovery-words-file PATH", "none", "your recovery key's 24 words (an owner-only file): your presence when the workspace's rules need your passkey, instead of your desktop or phone"),
@@ -1190,7 +1190,7 @@ pub const COMMANDS: &[Cmd] = &[
         ],
         flags: &[
             f("--model M", "unchanged", "the model, from what the agent's source lists where it runs"),
-            f("--runs-on here|HOST", "unchanged", "where turns run: here (your own devices), or a host's id or name that offers its source"),
+            f("--runs-on here|HOST", "unchanged", "where turns run: here (your own devices), or a host's id or name that offers its source. agy is refused on macOS and on a Landlock-only Linux host: pick a Linux host with bubblewrap"),
             f("--timeout DURATION", "10m", "how long a step that needs your passkey waits for your desktop or phone"),
             f("--no-wait", "off", "send that step to your desktop or phone and exit 4; finish with ligus handoff wait, then run this again"),
             f("--recovery-words-file PATH", "none", "your recovery key's 24 words (an owner-only file) as your passkey"),
@@ -3496,8 +3496,11 @@ local-servers switch, off by default and the Owner's:
   ligus agents set <agent> --local-servers on     # or: ligus setup agent … --local-servers
   verify: ligus agents ; ligus doctor --sandbox --agent <agent-id>
 Linux with bubblewrap: each turn has its own loopback, where agy's server runs.
-Linux Landlock tier: it stays off. macOS: not available yet (the Mac's sandbox
-can't keep a listener loopback-only): run agy agents on a Linux host.
+Linux Landlock tier: it stays off. macOS: not available (the Mac's sandbox can't
+keep a listener loopback-only). So agy is refused on macOS and on a Landlock-only
+Linux host: setup agent and agents set --runs-on say so and won't place it there.
+Place agy agents on a Linux host with bubblewrap (ligus doctor --sandbox says
+which tier a host has, and how to get bubblewrap on a Landlock-only one).
 
 Access controls:
 - Who may use an agent (only its owner, or everyone; daily turn limits; spending

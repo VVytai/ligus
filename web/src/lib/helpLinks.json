@@ -44,7 +44,7 @@
     "flow.task-board": "ligus/features/flow/#the-task-board",
     "flow.zones": "ligus/features/flow/#path-zones",
     "guards.cli-user-config": "ligus/concepts/security/#claude-code-turn",
-    "guards.dearth-mode": "ligus/features/guards/#dearth-mode",
+    "guards.dearth-mode": "ligus/features/guards/#guarded-mode",
     "guards.egress-presets": "ligus/concepts/security/#egress-presets",
     "guards.hygiene": "ligus/features/guards/#hygiene",
     "guards.plan-windows": "ligus/features/guards/#plan-windows-staggered-throttles",
