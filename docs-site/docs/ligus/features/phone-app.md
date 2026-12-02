@@ -334,7 +334,7 @@ both:
 
 | Path | How | What the phone stores |
 |---|---|---|
-| **Direct** | plain HTTP to the box's address (`http://<host>:8787`) on your LAN or tailnet, with a bearer token | the URL and the phone's own token (fetched over the relay; a direct-only pairing has the shared `serve.token`, see [Who the box acts for](#who-the-box-acts-for)) |
+| **Direct** | straight to the box's address (`http://<host>:8787`) on your LAN or tailnet. From 0.6, a phone paired with remote access runs the same end-to-end encrypted Noise session as the relay path there (a WebSocket to `/v1/tunnel/local`), so nothing on the Wi-Fi is readable and no token is sent. A 0.5 app, or a direct-only pairing, still uses plain HTTP with a bearer token | the URL, and for the older plain path the phone's own token (fetched over the relay; a direct-only pairing has the shared `serve.token`, see [Who the box acts for](#who-the-box-acts-for)) |
 | **Relay** | a Noise session through your relay's tunnel; the relay forwards ciphertext only | the box's host id and public key, the relay URL, and the phone's own key and credential (90 days, renewed daily while used) |
 
 Pair by scanning the QR code `ligus pair` prints (or opening its
@@ -559,8 +559,8 @@ phone with the same collaboration state as the desktop's Review card:
   so far and whether quorum is met.
 - **Approve or reject.** The phone signs the vote as you with its own key,
   bound to the content digest it shows; it counts at your role, as your
-  approval. A workflow proposal or a human-gated one (a lockdown, dearth-mode
-  brood paths) asks for your passkey first. Quorum, the role floor and the
+  approval. A workflow proposal or a human-gated one (a lockdown, Guarded mode's
+  protected paths) asks for your passkey first. Quorum, the role floor and the
   no-self-approval rule apply unchanged; a refused vote gets an error before
   the phone signs anything.
 - **Apply on ‹host›.** Once approved, pick a host (from the host list) to
@@ -649,7 +649,7 @@ the request's signature and computes the code itself. The request expires
 after 15 minutes, and a device can ask a few times an hour at most. See
 [Steps that need your passkey](linked-devices.md#passkey-hand-off).
 
-## Push notifications
+## Push notifications {#push-notifications}
 
 With [remote access through a relay](../../operate/networking/remote-access.md) set up,
 `ligus serve` can wake the phone with a notification. The content is end-to-end
@@ -788,9 +788,9 @@ logs the device token or the notification.
 ## Workspace guards
 
 The box exposes the workspace's guard state at `GET /v1/guards`: whether
-[dearth mode](guards.md#dearth-mode) is on and why, which chats are
+[Guarded mode](guards.md#guarded-mode) is on and why, which chats are
 [locked down](guards.md#chat-lockdown) and by what kind of signal, and which
-host holds the workspace coordinator lease. The app shows a dearth-mode banner
+host holds the workspace coordinator lease. The app shows a Guarded mode banner
 and a lockdown bar on a locked chat. A workflow run in the chat's details names
 the device coordinating it.
 
@@ -801,7 +801,7 @@ with its own key and always with your passkey (the `clearLockdown` phone
 action); anyone else gets an error and nothing is written. The clear names
 the lockdown signals the bar showed you: a signal raised after you looked
 stays in force until someone clears it too, however long the box holds the
-clear. Switching dearth mode and approving joins stay on the desktop.
+clear. Switching Guarded mode and approving joins stay on the desktop.
 
 ## Flow
 
@@ -924,7 +924,7 @@ app:
   host (an Admin's act the phone tier doesn't include);
 - managing skills, vaults, MCP servers and settings;
 - applying a proposal-set alternative (you can vote on it from the phone);
-- switching dearth mode and approving joins (the phone clears a chat
+- switching Guarded mode and approving joins (the phone clears a chat
   lockdown with your passkey);
 - answering `@ligus`: only a desktop runs a chat's primary runtime;
 - removing or re-roling members, and issuing invite links to people (the

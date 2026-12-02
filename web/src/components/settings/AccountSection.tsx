@@ -91,7 +91,7 @@ export function PrivacySection() {
     <Section title="Privacy">
       <Row
         label="Share typing status"
-        hint="Show people in a chat when you're typing. Only that you're typing is shared, encrypted for the workspace; never what you type."
+        help="privacy.share-typing" hint="Show people in a chat when you're typing. Only that you're typing is shared, encrypted for the workspace; never what you type."
       >
         <Switch
           on={share.data ?? true}
@@ -108,7 +108,7 @@ export function PrivacySection() {
       <DeviceNamesRow />
       <Row
         label="Let members use @ligus on this device"
-        hint="In a chat with other people, @ligus runs on this device and your account. Off: it answers only you, and other members are told to use their own agents."
+        help="privacy.ligus-for-members" hint="In a chat with other people, @ligus runs on this device and your account. Off: it answers only you, and other members are told to use their own agents."
         note="Runs on this device and your account."
       >
         <Switch
@@ -140,7 +140,7 @@ function DeviceNamesRow() {
     : "Your devices' names stay on your devices. Other members here see “one of your devices”.";
   const note = d.choice === null ? (d.alone ? "On while you're the only person here." : "Off once anyone else is here.") : undefined;
   return (
-    <Row label="Show my device names here" hint={`${hint} Names used before stay in older history.`} note={note}>
+    <Row label="Show my device names here" help="privacy.device-names" hint={`${hint} Names used before stay in older history.`} note={note}>
       <Switch
         on={d.shown}
         label="Show my device names here"
@@ -166,7 +166,7 @@ export function SafetyCodeSection() {
   return (
     <Section
       title="Safety code"
-      info="Read this to someone you're inviting, or compare it with the code they see for you. If the codes match, the invite really is from you."
+      help="account.safety-code" info="Read this to someone you're inviting, or compare it with the code they see for you. If the codes match, the invite really is from you."
     >
       <Hint>Compare it with the code they see for you.</Hint>
       {code ? (
@@ -302,7 +302,7 @@ function IdentitySection() {
         </label>
         <InfoTip
           label="Git email"
-          text="Used to credit you as the commit author when an agent does work you asked for, even if it runs on a teammate's machine. Members of your workspaces can see it."
+          help="account.git-email" text="Used to credit you as the commit author when an agent does work you asked for, even if it runs on a teammate's machine. Members of your workspaces can see it."
         />
       </div>
       <input
@@ -454,7 +454,7 @@ export function DevicesSection() {
     <Section
       id="my-devices"
       title="My devices"
-      info="Devices that act as you in this workspace. Using Ligus on another computer? Add it here instead of inviting yourself, so it's you and not a second member."
+      help="account.my-devices" info="Devices that act as you in this workspace. Using Ligus on another computer? Add it here instead of inviting yourself, so it's you and not a second member."
       action={
         <div className="flex items-center gap-1.5">
           <Button

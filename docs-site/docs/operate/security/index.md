@@ -108,9 +108,11 @@ data dir read-only (see the database version above).
   sealed under an older epoch than its author had folded is refused, and so
   is an old-key write from someone no longer a member. Invites carry every
   authorized epoch key, so newcomers read the history.
-- **Phone to box**: direct path is plain HTTP with a bearer token, so keep it
-  on loopback, LAN or a VPN such as Tailscale (which encrypts). Tunnel path
-  is a Noise IK session (`Noise_IK_25519_ChaChaPoly_SHA256`) end to end
+- **Phone to box**: from 0.6 the direct path runs the tunnel's Noise session
+  straight to the box (`/v1/tunnel/local`) for a phone paired with remote
+  access. A 0.5 app or a direct-only pairing uses plain HTTP with a bearer
+  token, so keep that on loopback, LAN or a VPN such as Tailscale (which
+  encrypts). Tunnel path is a Noise IK session (`Noise_IK_25519_ChaChaPoly_SHA256`) end to end
   between phone and box; the phone pins the box's key from the pairing QR.
   Secrets never take the plain-HTTP direct path: code-host tokens, device
   sign-in codes and invite codes (which carry the workspace passphrase and
@@ -219,7 +221,7 @@ turn-scoped inputs. See [Keys off the cluster](../deploy/keys-off-cluster.md).
 | Role | Can |
 |---|---|
 | **Owner** | everything an Admin can; the last Owner can't be removed or demoted |
-| **Admin** | add, remove and re-role members; manage workspace runtimes (they carry credentials); revoke devices (a revocation or removal from anyone below Admin is ignored on every device); dearth mode and join approvals; path zones and the home beacon |
+| **Admin** | add, remove and re-role members; manage workspace runtimes (they carry credentials); revoke devices (a revocation or removal from anyone below Admin is ignored on every device); Guarded mode and join approvals; path zones and the home beacon |
 | **Contributor** | messages, proposals and votes, proposal sets, agents, skills, vaults, workflows, channels, hosts, leases; clear a chat lockdown (humans only) |
 | **Viewer** | read; raise a chat lockdown |
 
@@ -312,12 +314,12 @@ what need a **passkey** assertion over the event:
 | Membership and roles | adding someone else, removing, changing a role, join approvals |
 | Devices | revoking a device (your own included) |
 | Keys | key rotation, removing a passkey, account key rotation |
-| Guards | dearth mode, clearing a lockdown |
+| Guards | Guarded mode, clearing a lockdown |
 | Zones | path zones and the home beacon |
 | Workflows | workflow definitions; votes on a proposal that carries a workflow |
 | Agents and runtimes | an agent's host or runtime changing, opening an agent to everyone ([agent access](../../ligus/features/agent-access.md)), removing an agent, workspace runtimes, someone else's host |
 | Gates | tuning a proposal set, lowering a proposal's approvals or role floor, the workspace rules (version and relying party; not the one written at creation) |
-| Human-gated decisions | votes on a human-gated proposal (lockdown, dearth over brood paths), a person deciding a proposal set, applying a human-gated proposal |
+| Human-gated decisions | votes on a human-gated proposal (lockdown, Guarded mode over protected paths), a person deciding a proposal set, applying a human-gated proposal |
 
 - **What is signed.** The WebAuthn challenge is SHA-256 of
   `ligus-presence-v1\0`, the workspace, chat and event ids, the event's
@@ -359,7 +361,7 @@ what need a **passkey** assertion over the event:
 | **Home default-deny** | every agent process runs with a per-turn home; your real home is unreadable and unwritable except the worktree, a read-only toolchain allow-list and signed grants | automatic; grants: Admin with a passkey | [Your home dir is default-deny](../../ligus/concepts/security.md#home-default-deny) |
 | **Owner-only shell** | a CLI's shell tool, ACP `execute` and `run_command` only for turns the workspace Owner starts (the device owner in the local workspace), or for an agent an Owner granted it | Owner, per agent, with a passkey | [The shell is the Owner's](../../ligus/concepts/security.md#owner-only-shell) |
 | **Workspace trust** | repo-supplied runtimes and MCP servers stay inert until enabled on this device, per exact command | you, per device | [Trust this workspace](../../ligus/concepts/security.md#workspace-trust) |
-| **Dearth mode** | two Admins for new members; cross-account approval for new devices; agents limited to allow-listed MCP servers; human approval for protected (brood) paths | Admin | [Dearth mode](../../ligus/features/guards.md#dearth-mode) |
+| **Guarded mode** | two Admins for new members; cross-account approval for new devices; agents limited to allow-listed MCP servers; human approval for protected paths | Admin | [Guarded mode](../../ligus/features/guards.md#guarded-mode) |
 | **Chat lockdown** | on an injection marker, a credential in a diff or an unrequested CI change: no network or MCP for that chat's agents, human approval on every proposal | raised by anyone (or automatically); cleared by a human Contributor+ | [Chat lockdown](../../ligus/features/guards.md#chat-lockdown) |
 | **Leases** | exactly one device drives a workflow run or the workspace coordinator role; signed heartbeats over relay presence; epoch fencing | Contributor (signed by the holder device) | [Which device drives a run](../../ligus/features/workflows.md#which-device-drives-a-run) |
 | **Ligus tools** | agents act through typed tools bound to one turn (an HMAC credential that expires with it): proposals only, never votes, applies or admin changes; budgets per turn; a device-local audit per call and a synced summary per turn | automatic; budgets per device (`LIGUS_MCP_MAX_*`) | [Ligus tools for agents](../../ligus/addons/ligus-mcp.md) |
@@ -375,6 +377,13 @@ Findings from security reviews that change what this section says are
 recorded here, each with the date and the page section it affects. The full
 list with status is in
 [Reviewer findings](threat-model.md#reviewer-findings).
+
+**0.6.0.**
+
+- [Workspace rules 5](threat-model.md#rules-5): new workspaces start on it.
+  A reply as a chat's Ligus counts only from the devices of the person who
+  started the chat. Before it, a teammate's device could post one that
+  marked that person's `@ligus` question answered.
 
 **2026-11-28: 0.5.0.**
 
@@ -424,7 +433,7 @@ list with status is in
 - [Roles](#roles): revoking a device needs Admin, and both ingest and the
   trust roster ignore anyone below it. A removed member can't enroll
   themselves back; only an Admin's re-add lifts the removal.
-- [The 0.1 guards](#guards): dearth mode holds devices awaiting their second
+- [The 0.1 guards](#guards): Guarded mode holds devices awaiting their second
   approval, and events no certified device vouches for, in every identity
   mode. The human gate for protected paths reads the paths in the diff
   itself, case-insensitively, and an approval is void if the patch changes

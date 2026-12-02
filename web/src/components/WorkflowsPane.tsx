@@ -188,7 +188,7 @@ export function WorkflowsPane({ sessionId }: { sessionId: string }) {
     >
       <Section
         title="Definitions"
-        info="Ask an agent in this chat to set one up, e.g. “build a workflow that drafts, reviews, and waits for my approval”. It arrives in the Review pane; approve it and it shows up here."
+        help="workflows.getting" info="Ask an agent in this chat to set one up, e.g. “build a workflow that drafts, reviews, and waits for my approval”. It arrives in the Review pane; approve it and it shows up here."
       >
         <RowList label="Workflow definitions">
           {(workflows.data ?? []).map((wf) =>

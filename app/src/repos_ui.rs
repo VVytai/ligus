@@ -259,6 +259,12 @@ pub fn list_workspace_repos_sync(state: State<AppState>) -> Result<Value, String
                     "viaFork": here.is_some_and(|c| c.via_fork),
                     "viaAlias": via_alias,
                     "path": path, "found": found,
+                    // A fork checkout (origin yours, upstream the parent):
+                    // what Sync my fork keeps current. Local git only.
+                    "fork": confirmed
+                        .filter(|_| here.is_some_and(|c| c.via_fork))
+                        .and_then(|m| rr::fork_sync::fork_remotes(&m.path))
+                        .map(|f| json!({ "upstream": f.upstream, "fork": f.fork, "branch": f.branch })),
                 },
                 "hosts": hosts,
                 "lookalikeOf": lookalike_of,
@@ -424,6 +430,35 @@ pub fn unbind_repo_checkout_sync(state: State<AppState>, repo_id: String, path: 
     let ws = ws_of(&state);
     let svc = state.service.lock().unwrap();
     rr::unbind(svc.store(), svc.device_id(), ws, parse(&repo_id)?, Path::new(&path)).map_err(map_err)
+}
+
+/// Sync my fork for this device's checkout of `repo_id`: fast-forward the
+/// fork's default branch on the code host to upstream's, never forced
+/// (`ligus_runtime::repos::fork_sync`), with this device's code-host
+/// connection. `dry_run` fetches and pushes nothing.
+#[tauri::command]
+pub async fn sync_fork_checkout(ligus_app: tauri::AppHandle, repo_id: String, dry_run: Option<bool>) -> Result<Value, String> {
+    crate::off_main(ligus_app, move |ligus_app| sync_fork_checkout_sync(tauri::Manager::state::<AppState>(ligus_app), repo_id, dry_run.unwrap_or(false))).await
+}
+
+pub fn sync_fork_checkout_sync(state: State<AppState>, repo_id: String, dry_run: bool) -> Result<Value, String> {
+    let ws = ws_of(&state);
+    let repo = parse(&repo_id)?;
+    let path = {
+        let svc = state.service.lock().unwrap();
+        let maps = svc.store().repo_mappings(ws).map_err(map_err)?;
+        let mut here: Vec<_> = maps.into_iter().filter(|m| m.repo_id == repo && m.confirmed).collect();
+        here.sort_by_key(|m| !m.primary);
+        here.into_iter().next().map(|m| m.path).ok_or("this repository has no checkout on this device")?
+    };
+    // The connection the fork's origin is on (no lock held while git runs).
+    let origin = rr::git::git(&path, &["config", "--get", "remote.origin.url"]).unwrap_or_default();
+    let auth = crate::forges::forge_for_remote(&state.data_dir, &origin).map(|f| f.git_auth_args()).unwrap_or_default();
+    let r = rr::fork_sync::sync_fork(&path, &auth, dry_run).map_err(|e| e.to_string())?;
+    Ok(json!({
+        "state": r.state.as_str(), "upstream": r.remotes.upstream, "fork": r.remotes.fork, "branch": r.remotes.branch,
+        "before": r.before, "after": r.after, "behind": r.behind, "dryRun": dry_run,
+    }))
 }
 
 /// Scan this device's roots (adding `root` first when given).

@@ -78,10 +78,13 @@ this way (exit 6): a person leaves from their desktop.
 
 ## Securing the box {#securing-the-box}
 
-- **Prefer the relay tunnel, or a tailnet address, over a LAN bind.** The
-  direct path is plain HTTP with one bearer token. On a tailnet (Tailscale,
-  Headscale) WireGuard encrypts it; on a LAN anyone on the network can read
-  the token as it passes. With the tunnel only, keep
+- **Turn on remote access and update the phones.** A 0.6 phone paired with
+  remote access runs the relay tunnel's Noise session over the direct path
+  too (`/v1/tunnel/local`), so a LAN bind is safe for it. A 0.5 app, or a
+  pairing without remote access, uses plain HTTP with a bearer token: on a
+  tailnet (Tailscale, Headscale) WireGuard encrypts it; on a LAN anyone on
+  the network can read the token as it passes. The box logs once per phone
+  that still uses the plain path. With the tunnel only, keep
   `LIGUS_SERVE_LISTEN=127.0.0.1:8787`.
 - **`LIGUS_SERVE_ALLOW_ANY_BIND=1` turns the bind guard off.** The box then
   listens on whatever you name, `0.0.0.0` or a public address included, and
@@ -126,8 +129,10 @@ this way (exit 6): a person leaves from their desktop.
   stdio MCP server, and HTTP models answer without local tools. Run `ligus doctor` to see
   the tier. On **Ubuntu 24.04** AppArmor blocks bubblewrap's user namespace
   (`kernel.apparmor_restrict_unprivileged_userns=1`, and no bwrap profile
-  ships before 24.10): the box uses the Landlock tier until you install the
-  [optional AppArmor profile](linux-sandbox.md#apparmor-profile). The
+  ships before 24.10): the box uses the Landlock tier, and refuses local
+  servers, until you add the
+  [AppArmor profile for bwrap](linux-sandbox.md#apparmor-profile) that
+  `ligus doctor --sandbox` prints, and restart the box. The
   [container image](../deploy/kubernetes.md) ships `bwrap`.
 - **HOME is not the data dir.** Agent CLIs keep their logins under `$HOME`;
   run the service with a `HOME` outside `LIGUS_DATA_DIR` (the container image
@@ -168,7 +173,7 @@ box's device key on the same presence channel. If a second `ligus serve` box
 serves the same workspace, it leaves the role to the first while that one
 beats, and takes it over (with a higher lease epoch) only after the holder has
 been silent for two lease periods (three minutes). `GET /v1/guards` reports
-the current holder and epoch, along with dearth mode and locked chats. See
+the current holder and epoch, along with Guarded mode and locked chats. See
 [Workspace guards](../../ligus/features/guards.md).
 
 ### What the phone reads from the box (0.1)
@@ -176,7 +181,7 @@ the current holder and epoch, along with dearth mode and locked chats. See
 | Endpoint | What |
 |---|---|
 | `GET /v1/proposal-sets`, `GET /v1/proposal-sets/{id}`, `GET /v1/chats/{id}/proposal-sets` | Proposal sets with standings, posted assessments and pre-flight results (read-only; a vote on an alternative is the `vote` [phone action](../reference/serve-api.md#phone-actions)) |
-| `GET /v1/guards` | Dearth mode, locked chats, the coordinator, and whether this box's identity may clear a lockdown |
+| `GET /v1/guards` | Guarded mode, locked chats, the coordinator, and whether this box's identity may clear a lockdown |
 | `POST /v1/chats/{id}/lockdown/clear` | Gone (410): the phone clears a lockdown with the `clearLockdown` [phone action](../reference/serve-api.md#phone-actions) and your passkey |
 | `GET /v1/flow` | Board, review queue and alert, marks, routing summary |
 | `GET /v1/chats/{id}/handoffs` | A chat's hand-off cards |

@@ -8,7 +8,7 @@ neither does a display name, so deleting the data dir (or resetting it)
 always brings the first run back with a new identity. The feature tour that
 runs after it is tracked the same way (`"tour_seen"`).
 
-## The first question
+## The first question {#the-first-question}
 
 Before it asks for a name, the first run asks **Is this your first device
 with Ligus?**

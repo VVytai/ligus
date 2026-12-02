@@ -33,6 +33,8 @@ pub(crate) fn setup_checklist_sync(state: State<AppState>) -> Result<Value, Stri
     };
     let latest = crate::latest_release_tag();
     let hidden = hidden::load(&state.data_dir);
+    // For the Workspace home row: this device's relay and base branch.
+    let (relay, base) = (crate::flow::local_relay(&state), crate::flow::local_base_branch(&state));
     let svc = state.service.lock().unwrap();
     let here = svc.device_id().to_string();
     let now = ligus_core::Timestamp::now();
@@ -47,9 +49,13 @@ pub(crate) fn setup_checklist_sync(state: State<AppState>) -> Result<Value, Stri
         workspace_name: name,
         push: &no_push,
         hidden,
+        relay_url: Some(relay),
+        base_branch: Some(base),
         now,
     };
-    let facts = checklist::gather(&svc, ws, &Viewer::author(&svc), &live);
+    let mut facts = checklist::gather(&svc, ws, &Viewer::author(&svc), &live);
+    // This computer's sandbox row, when a fix would give it a stronger tier.
+    facts.sandbox = checklist::SandboxItem::here();
     serde_json::to_value(checklist::checklist(&facts)).map_err(|e| e.to_string())
 }
 

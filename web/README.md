@@ -37,7 +37,7 @@ bun run typecheck  # tsc --noEmit
 `dev:mock` swaps the Tauri IPC modules for `dev/mock/` (see
 `vite.mock.config.ts`) so the UI renders in a plain browser with fixture data —
 handy for design work and screenshots. Query knobs: `?scenario=onboarding|empty`,
-`&dearth=1`, `&lockdown=1`, `&loading=1`, `&error=1`. The production build never
+`&dearth=1` (Guarded mode on), `&admins=1` (one Admin), `&lockdown=1`, `&loading=1`, `&error=1`. The production build never
 references `dev/`.
 
 The shared presentational components (`src/components/kit/`: session status
@@ -114,9 +114,15 @@ with the primitives in `src/components/ui.tsx`:
   beside the title (`RailFrame`'s `about`, which also links the docs page).
   No subtitles.
 - **Explanations go behind a "?".** A section that needs one gets
-  `<Section info="…">` (an `InfoTip`); a control gets an `InfoTip` beside it.
-  The text stays reachable by hover, keyboard focus and screen reader (the
-  button is `aria-describedby` a visually hidden copy).
+  `<Section info="…" help="…">` (an `InfoTip`); a control gets an `InfoTip`
+  beside it. The text stays reachable by hover, keyboard focus and screen
+  reader (the button is `aria-describedby` a visually hidden copy).
+- **Every "?" links its docs section.** `help` is a help id from
+  `src/lib/helpLinks.json` (typed: an id not in the map fails `tsc`); the
+  tooltip ends with **Learn more →** and clicking the "?" opens that section.
+  A new "?" gets a new id there, pointing at a docs anchor that exists (see
+  docs-site/README.md, "Help links"). `LearnMore` is the same link for a line
+  that is on screen.
 - **No always-shown info boxes.** An explanatory box becomes nothing (if the
   UI already says it), a one-line muted `Hint`, or a `OnceHint` the viewer
   dismisses once (remembered per device in `lib/hints.ts`; blocked storage

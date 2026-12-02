@@ -250,9 +250,9 @@ mod tests {
         let mut svc = ChatService::new(store, SigningKeypair::generate().unwrap(), SigningKeypair::generate().unwrap(), author);
         let chat = svc.create_chat("t", Uuid::new_v4(), "rt").unwrap();
         let ws = chat.workspace_id;
-        // The founder's first credential moves a new workspace to rules 4.
+        // The founder's first credential moves a new workspace to the newest rules.
         found_with_passkey(&mut svc, ws, account);
-        assert_eq!(svc.workspace_config(ws).unwrap().unwrap().session().authz.rules, ligus_core::authz::RULES_V4, "founded on rules 4");
+        assert_eq!(svc.workspace_config(ws).unwrap().unwrap().session().authz.rules, ligus_core::authz::RULES_NEW_WORKSPACE, "founded on the newest rules");
         (svc, ws, chat.id)
     }
 

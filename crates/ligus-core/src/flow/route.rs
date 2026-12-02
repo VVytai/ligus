@@ -28,20 +28,28 @@ use uuid::Uuid;
 use super::score::ScoreBook;
 use super::task_class;
 
-/// Whether the router acts.
+/// Whether the router acts (the experimental automatic assignment).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum RouteMode {
     /// No routing: un-addressed messages go to the primary, nothing logged.
-    Off,
-    /// Log what the router would pick; the primary still answers.
+    /// The default.
     #[default]
+    Off,
+    /// Retired: logged what the router would pick while the primary still
+    /// answered. Still parsed (old settings and decisions in the log); a
+    /// host treats a stored `shadow` setting as [`RouteMode::Off`].
     Shadow,
     /// The router's pick answers.
     Live,
 }
 
 impl RouteMode {
+    /// The router's pick answers (the only mode that does anything).
+    pub fn is_live(self) -> bool {
+        self == RouteMode::Live
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             RouteMode::Off => "off",
@@ -70,7 +78,7 @@ pub enum RouteReason {
 }
 
 /// One routing decision. Recorded for every un-addressed message while
-/// routing is on, in shadow mode too.
+/// automatic assignment is on (old logs also hold shadow-mode ones).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RouteDecision {

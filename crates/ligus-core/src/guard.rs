@@ -305,7 +305,7 @@ pub fn human_gate_reason(session: &crate::ChatSession, proposal: &crate::ActionP
     }
     if let Some(d) = session.guards.dearth_on() {
         if touches_any(&d.brood_paths, &touched_paths(proposal)) {
-            return Some("dearth mode: this change touches protected (brood) paths and needs a human member's approval".into());
+            return Some("Guarded mode: this change touches protected paths and needs a human member's approval".into());
         }
     }
     None

@@ -12,8 +12,8 @@ import {
   type ThrottleStateDto,
 } from "@/lib/ipc";
 import { toast, errMsg } from "@/components/Toast";
-import { Badge, Button, EmptyHint, ErrorState, Field, FormDisclosure, LoadingState, Section, type Tone } from "@/components/ui";
-import { IconLock } from "@/lib/icons";
+import { Badge, Button, EmptyHint, ErrorState, Field, FormDisclosure, LinkButton, LoadingState, Section, type Tone } from "@/components/ui";
+import { IconShield } from "@/lib/icons";
 import { EgressPresetsPanel } from "./EgressPresetsPanel";
 import { CliUserConfigPanel } from "./CliUserConfigPanel";
 
@@ -30,18 +30,25 @@ const lines = (s: string) =>
     .map((x) => x.trim())
     .filter(Boolean);
 
-/// Settings → Guards: dearth mode (the workspace's tight entrance), the
+/// Settings → Guards: Guarded mode (`dearth` in code: the workspace's tight entrance), the
 /// joins waiting on its second approval, and the opt-in network presets
 /// (for the workspace and, when one is open, the current chat).
-export function GuardsSection({ chat }: { chat?: { id: string; title: string } | null } = {}) {
+export function GuardsSection({
+  chat,
+  onOpenPeople,
+}: {
+  chat?: { id: string; title: string } | null;
+  /// Opens the People pane, where an Admin changes a member's role.
+  onOpenPeople?: () => void;
+} = {}) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["dearth-state"], queryFn: getDearthState });
   const d = q.data;
   return (
     <div className="space-y-2">
-      {q.isError && <ErrorState text="Couldn't load dearth mode." onRetry={() => void q.refetch()} />}
+      {q.isError && <ErrorState text="Couldn't load Guarded mode." onRetry={() => void q.refetch()} />}
       {q.isPending && <LoadingState rows={2} label="Loading guards" />}
-      {d && <DearthPanel d={d} onChanged={() => qc.invalidateQueries({ queryKey: ["dearth-state"] })} />}
+      {d && <DearthPanel d={d} onOpenPeople={onOpenPeople} onChanged={() => qc.invalidateQueries({ queryKey: ["dearth-state"] })} />}
       <EgressPresetsPanel chat={chat} />
       <CliUserConfigPanel />
       <ThrottlePanel />
@@ -50,7 +57,43 @@ export function GuardsSection({ chat }: { chat?: { id: string; title: string } |
   );
 }
 
-function DearthPanel({ d, onChanged }: { d: DearthStateDto; onChanged: () => void }) {
+/// Guarded mode's "?": what it is for, and where the name comes from.
+export const GUARDED_INFO =
+  "A tighter workspace for a risky stretch: a leaked invite, an untrusted repository or a new worker host. An Admin turns it on and off. The name comes from the hive: when nectar runs short (a dearth), a colony turns defensive and posts more guard bees at its entrance.";
+
+/// One effect of Guarded mode, and why it doesn't apply right now (empty
+/// when it does). Exported for tests.
+export function guardedEffects(d: DearthStateDto): { text: string; idle: string; addAdmin?: boolean }[] {
+  const mcp = d.allowedMcpServers.length;
+  // With one Admin the two-Admin rule is at its strictest, not idle: nobody
+  // new gets in. Say that first, at normal ink, with the way out.
+  const oneAdmin = d.adminCount < 2;
+  return [
+    oneAdmin
+      ? {
+          text: d.canManage
+            ? "No one new can join while it's on — you're the only Admin."
+            : "No one new can join while it's on — this workspace has only one Admin.",
+          idle: "",
+          addAdmin: d.canManage,
+        }
+      : { text: "New members and devices need two different Admins to approve.", idle: "" },
+    {
+      text:
+        mcp === 0
+          ? "Agents get no MCP servers, web or shell tools; runtimes Ligus can't confine are refused."
+          : `Agents reach only the ${mcp === 1 ? "allowed MCP server" : `${mcp} allowed MCP servers`}, with no web or shell tools; runtimes Ligus can't confine are refused.`,
+      idle: "",
+    },
+    {
+      text: "Changes to protected paths need a person's approval before they apply.",
+      idle: d.broodPaths.length === 0 ? "No protected paths are set (More options)." : "",
+    },
+    { text: "Everyone in the workspace sees a banner.", idle: "" },
+  ];
+}
+
+function DearthPanel({ d, onChanged, onOpenPeople }: { d: DearthStateDto; onChanged: () => void; onOpenPeople?: () => void }) {
   const [reason, setReason] = useState(d.reason);
   const [brood, setBrood] = useState(d.broodPaths.join("\n"));
   const [allowed, setAllowed] = useState(d.allowedMcpServers.join("\n"));
@@ -64,7 +107,7 @@ function DearthPanel({ d, onChanged }: { d: DearthStateDto; onChanged: () => voi
   const save = useMutation({
     mutationFn: (enabled: boolean) => setDearthMode(enabled, reason, lines(brood), lines(allowed)),
     onSuccess: (_, enabled) => {
-      toast.success(enabled ? "Dearth mode is on" : "Dearth mode is off");
+      toast.success(enabled ? "Guarded mode is on" : "Guarded mode is off");
       onChanged();
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -82,65 +125,64 @@ function DearthPanel({ d, onChanged }: { d: DearthStateDto; onChanged: () => voi
   const fieldStyle = { borderColor: "var(--ligus-line)", background: "var(--ligus-panel)", color: "var(--ligus-ink)" };
   return (
     <>
-      <Section
-        title="Dearth mode"
-        info="A tight entrance for hostile periods: a leaked invite, an untrusted repository or a new worker host."
-      >
+      <Section id="guarded-mode" title="Guarded mode" help="guards.dearth-mode" info={GUARDED_INFO}>
         <div
           className="rounded-xl border p-3"
-          style={{
-            borderColor: d.enabled ? "var(--ligus-warn-line)" : "var(--ligus-line)",
-            background: d.enabled ? "var(--ligus-warn-tint)" : "var(--ligus-panel)",
-          }}
+          data-testid="guarded-card"
+          style={{ borderColor: "var(--ligus-line)", background: "var(--ligus-panel)" }}
         >
           <div className="flex flex-wrap items-start gap-3">
             <span
               aria-hidden
               className="grid h-8 w-8 shrink-0 place-items-center rounded-lg"
-              style={{ background: d.enabled ? "var(--ligus-warn-tint)" : "var(--ligus-mist)", color: d.enabled ? "var(--ligus-warn-ink)" : "var(--ligus-ink-soft)" }}
+              style={{ background: "var(--ligus-mist)", color: d.enabled ? "var(--ligus-ink)" : "var(--ligus-ink-soft)" }}
             >
-              <IconLock size={16} />
+              <IconShield size={16} />
             </span>
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[13.5px] font-semibold">When it's on</span>
-                <Badge tone={d.enabled ? "warn" : "neutral"}>{d.enabled ? "on" : "off"}</Badge>
+              <div className="text-[13.5px] font-semibold" data-testid="guarded-heading">
+                Guarded mode · {d.enabled ? "On" : "Off"}
               </div>
-              {d.enabled && (
-                <p className="mt-0.5 text-xs leading-[1.5] text-ink-soft">
-                  On since {d.setAt ? new Date(d.setAt).toLocaleString() : "now"}
-                  {d.setBy ? `, by ${d.setBy}` : ""}.
-                </p>
-              )}
+              <p className="mt-0.5 text-xs leading-[1.5] text-ink-soft">
+                {d.enabled
+                  ? `On since ${d.setAt ? new Date(d.setAt).toLocaleString() : "now"}${d.setBy ? `, by ${d.setBy}` : ""}.`
+                  : "For a risky stretch, like a leaked invite or an untrusted repository."}
+              </p>
             </div>
             {d.canManage && (
-              <Button
-                variant={d.enabled ? "ghost" : "primary"}
-                disabled={save.isPending}
-                onClick={() => save.mutate(!d.enabled)}
-              >
-                {d.enabled ? "Switch off" : "Switch on"}
+              <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate(!d.enabled)}>
+                {d.enabled ? "Turn off" : "Turn on"}
               </Button>
             )}
           </div>
-          <ul className="mt-2.5 space-y-1 pl-11 text-xs leading-[1.5]">
-            <li>New members and devices need approvals from two different Admins.</li>
-            <li>Agents reach only the allowed MCP servers (under More options): no web or shell tools; runtimes Ligus can&apos;t confine are refused.</li>
-            <li>Changes to protected paths need a human member&apos;s approval before they apply.</li>
-            <li>Everyone sees a banner.</li>
+          <ul className="mt-2.5 list-disc space-y-1 pl-[3.6rem] text-xs leading-[1.5]" data-testid="guarded-effects">
+            {guardedEffects(d).map((e) => (
+              <li key={e.text} data-idle={e.idle ? "" : undefined} className={e.idle ? "text-ink-soft" : ""}>
+                {e.text}
+                {e.idle && <span className="block">{e.idle}</span>}
+                {e.addAdmin && onOpenPeople && (
+                  <span className="block">
+                    <LinkButton onClick={onOpenPeople} title="Open People to change a member's role">
+                      Add a second Admin
+                    </LinkButton>
+                  </span>
+                )}
+              </li>
+            ))}
           </ul>
         </div>
         {!d.canManage && <p className="text-xs text-ink-soft">Only Admins and Owners can change this.</p>}
-        <Field label="Reason (shown on the banner)">
-          <input
-            className={field}
-            style={fieldStyle}
-            value={reason}
-            disabled={!d.canManage}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="e.g. invite link leaked"
-          />
-        </Field>
+        {d.canManage && (
+          <Field label="Reason (shown on the banner)">
+            <input
+              className={field}
+              style={fieldStyle}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="e.g. invite link leaked"
+            />
+          </Field>
+        )}
         <FormDisclosure label="More options: allowed servers and protected paths" open={showSettings} onToggle={() => setShowSettings((v) => !v)}>
         <div className="space-y-3">
         <div className="grid gap-3 md:grid-cols-2">
@@ -154,7 +196,7 @@ function DearthPanel({ d, onChanged }: { d: DearthStateDto; onChanged: () => voi
               onChange={(e) => setAllowed(e.target.value)}
             />
           </Field>
-          <Field label="Protected (brood) paths" hint="Globs, one per line.">
+          <Field label="Protected paths" hint="Globs, one per line.">
             <textarea
               className={`${field} font-mono`}
               style={fieldStyle}
@@ -239,7 +281,7 @@ function HygienePanel() {
   return (
     <Section
       title="Hygiene"
-      info="Every few hours Ligus removes worktrees agents left behind (saving any unfinished edits as a patch), removes the checkouts of deleted or archived chats (their branches are kept), and sets aside proposals whose changes no longer apply to their chat's branch."
+      help="guards.hygiene" info="Every few hours Ligus removes worktrees agents left behind (saving any unfinished edits as a patch), removes the checkouts of deleted or archived chats (their branches are kept), and sets aside proposals whose changes no longer apply to their chat's branch."
       action={
         <Button disabled={run.isPending} onClick={() => run.mutate()}>
           Sweep now
@@ -282,7 +324,7 @@ function ThrottlePanel() {
   return (
     <Section
       title="Plan windows"
-      info={`Near a subscription's usage limit, agents back off in steps instead of all stopping at once: scheduled runs pause from about ${t.backgroundPct}%, workflow stages and agent hand-offs from about ${t.workflowPct}% (each agent at a slightly different point). Your own requests always run.`}
+      help="guards.plan-windows" info={`Near a subscription's usage limit, agents back off in steps instead of all stopping at once: scheduled runs pause from about ${t.backgroundPct}%, workflow stages and agent hand-offs from about ${t.workflowPct}% (each agent at a slightly different point). Your own requests always run.`}
     >
       {t.windows.length === 0 ? (
         <div data-testid="no-windows">

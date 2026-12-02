@@ -85,7 +85,7 @@ export function OrgSignInSection() {
   return (
     <Section
       title="Organization sign-in"
-      info="If your organization runs langstroth-auth, sign in with your company account instead of pasting a relay token. This only lets you reach the relay: to join a workspace, an Admin still has to add you as a member."
+      help="account.org-sign-in" info="If your organization runs langstroth-auth, sign in with your company account instead of pasting a relay token. This only lets you reach the relay: to join a workspace, an Admin still has to add you as a member."
     >
       {st ? (
         <RowList label="Organization sign-in">

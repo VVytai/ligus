@@ -1,20 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { getDearthState, type DearthStateDto } from "@/lib/ipc";
-import { IconClock, IconLock } from "@/lib/icons";
+import { IconClock, IconShield } from "@/lib/icons";
 import { Badge, Banner, LinkButton } from "@/components/ui";
 
 /// The one-line summary the banner shows. Exported for tests.
 export function dearthSummary(d: DearthStateDto): string {
   const mcp = d.allowedMcpServers.length;
   const parts = [
-    "new members and devices need two approvals",
-    mcp === 0 ? "agents have no network tools" : `agents reach only ${mcp} allow-listed MCP server${mcp === 1 ? "" : "s"}`,
-    "changes to protected paths need a human",
+    "new members and devices need two Admins",
+    mcp === 0 ? "agents have no network tools" : `agents reach only ${mcp} allowed MCP server${mcp === 1 ? "" : "s"}`,
+    "protected paths need a person's approval",
   ];
   return parts.join(" · ");
 }
 
-/// Visible while the workspace is in dearth mode (a tight entrance). Polls,
+/// Visible while Guarded mode (`dearth` in code) is on. Polls,
 /// and refreshes on sync through the shared query key. Manage jumps straight
 /// to Settings → Guards.
 export function DearthBanner({ onManage }: { onManage: () => void }) {
@@ -24,12 +24,12 @@ export function DearthBanner({ onManage }: { onManage: () => void }) {
   const pending = d.pending.length;
   return (
     <Banner
-      tone="warn"
+      tone="info"
       testId="dearth-banner"
-      icon={<IconLock size={14} />}
+      icon={<IconShield size={14} />}
       title={
         <>
-          Dearth mode
+          Guarded mode is on
           {d.reason && <span className="ml-1.5 font-normal text-ink-soft">({d.reason})</span>}
         </>
       }
