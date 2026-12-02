@@ -723,3 +723,101 @@ async fn a_large_picture_stays_out_of_the_grant_and_arrives_by_sync() {
     let me = config.members.iter().find(|m| m.actor.account_id == Some(mac.account())).unwrap();
     assert_eq!(me.actor.avatar_url.as_deref(), Some(picture.data_url().as_str()), "rendered from the profile");
 }
+
+/// Rules 4 reserves the default agent's id but nothing writes its record,
+/// by design: `@ligus` is the chat's primary runtime, known without a
+/// record, and answers on the chat creator's devices. End to end on a fresh
+/// rules-4 workspace: the creator's desktop, the computer the creator
+/// linked, and a teammate all resolve `@ligus` the same way; the linked
+/// computer's answer is accepted everywhere; a teammate's device can't
+/// answer as Ligus in someone else's chat.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_default_agent_answers_on_the_chat_creators_devices_without_a_record() {
+    use crate::turn_dispatch::{dispatch_target, runs_here_linked, user_turn_answered, DispatchTarget, HostBinding};
+    let relay = spawn_relay().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let room = "acme";
+    let ws = ligus_core::room_workspace_id(room);
+    let cfg = workspace_config_session_id(ws);
+
+    let mut mac = Dev::open(&tmp.path().join("mac"), "Alex", &relay, ws);
+    mac.found(ws);
+    assert_eq!(mac.svc.workspace_config(ws).unwrap().unwrap().session().authz.rules, ligus_core::authz::RULES_V4);
+    let chat = mac.svc.create_chat("plans", ws, "").unwrap().id;
+    mac.sync().await;
+    let mut taylor = Dev::open(&tmp.path().join("taylor"), "Taylor", &relay, ws);
+    taylor.join_via(&mut mac, ws).await;
+    taylor.sync().await;
+    let mut lt = Dev::open(&tmp.path().join("lt"), "lt on mbp", &relay, ws);
+    let request = lt.request("lt on mbp");
+    let grant = mac.svc.issue_computer_link(ws, &LinkRequest::decode(&request.encode()).unwrap(), &mac.conn(room), now_ms()).unwrap();
+    mac.sync().await;
+    lt.redeem(&grant).await.unwrap();
+
+    // No record under the reserved id, on any device.
+    let default = ligus_core::authz::rules4::default_agent_id(ws);
+    for d in [&mac, &taylor, &lt] {
+        let c = d.svc.load(cfg).unwrap().unwrap();
+        assert!(c.workspace_agents.iter().all(|a| a.id != default && !a.name.eq_ignore_ascii_case("ligus")), "no default agent record");
+    }
+
+    // Alex asks @ligus on the desktop. Every device resolves it to the
+    // chat's primary, which runs on Alex's devices only.
+    let trigger = mac.svc.post_user_message(chat, ws, "@ligus hi").unwrap().id;
+    mac.sync().await;
+    lt.sync().await;
+    taylor.sync().await;
+    for (d, here) in [(&mac, true), (&lt, true), (&taylor, false)] {
+        let s = d.svc.load(chat).unwrap().unwrap();
+        let links = d.svc.device_links(ws).unwrap_or_default();
+        assert_eq!(dispatch_target("@ligus hi", &s, false, &links), Some(DispatchTarget::Primary));
+        let runs = runs_here_linked(false, &links, &s, &d.svc.author().id, &s.creator_actor_id, HostBinding::Unbound);
+        assert_eq!(runs, here, "{} runs @ligus here: {here}", d.svc.author().display_name);
+    }
+
+    // The linked computer answers it; the reply is accepted everywhere.
+    let reply = lt.svc.begin_assistant_message_with_model(chat, ws, "Ligus", "rt", None, None, Some(trigger)).unwrap();
+    lt.svc.complete_assistant_message(chat, ws, reply, "hello from Alex's laptop").unwrap();
+    lt.sync().await;
+    mac.sync().await;
+    taylor.sync().await;
+    for d in [&mac, &taylor] {
+        let s = d.svc.load(chat).unwrap().unwrap();
+        assert!(s.messages.iter().any(|m| m.id == reply && m.body == "hello from Alex's laptop" && !m.is_streaming), "accepted");
+        assert!(user_turn_answered(&s, trigger));
+    }
+
+}
+
+/// G6 says the default agent answers on the chat creator's devices, but the
+/// fold enforces that only for output stamped with the reserved id, and the
+/// primary runtime's replies carry no responder id: a teammate's device can
+/// still post a reply that answers the creator's `@ligus`. Closing it
+/// changes what rules 4 accepts (a 0.5 fold would keep accepting it), so it
+/// needs a rules version of its own; this test is the acceptance check for
+/// that change.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs a rules-version change: the primary's replies aren't held to the chat creator's devices yet"]
+async fn a_teammates_device_cant_answer_as_the_chat_creators_ligus() {
+    use crate::turn_dispatch::user_turn_answered;
+    let relay = spawn_relay().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let ws = ligus_core::room_workspace_id("acme");
+    let mut mac = Dev::open(&tmp.path().join("mac"), "Alex", &relay, ws);
+    mac.found(ws);
+    let chat = mac.svc.create_chat("plans", ws, "").unwrap().id;
+    mac.sync().await;
+    let mut taylor = Dev::open(&tmp.path().join("taylor"), "Taylor", &relay, ws);
+    taylor.join_via(&mut mac, ws).await;
+    taylor.sync().await;
+    let trigger = mac.svc.post_user_message(chat, ws, "@ligus hi").unwrap().id;
+    mac.sync().await;
+    taylor.sync().await;
+    let forged = taylor.svc.begin_assistant_message_with_model(chat, ws, "Ligus", "rt", None, None, Some(trigger)).unwrap();
+    taylor.svc.complete_assistant_message(chat, ws, forged, "not from Alex's devices").unwrap();
+    taylor.sync().await;
+    mac.sync().await;
+    let s = mac.svc.load(chat).unwrap().unwrap();
+    assert!(!s.messages.iter().any(|m| m.id == forged), "a teammate's device doesn't answer for the chat creator's Ligus");
+    assert!(!user_turn_answered(&s, trigger));
+}

@@ -108,9 +108,11 @@ data dir read-only (see the database version above).
   sealed under an older epoch than its author had folded is refused, and so
   is an old-key write from someone no longer a member. Invites carry every
   authorized epoch key, so newcomers read the history.
-- **Phone to box**: direct path is plain HTTP with a bearer token, so keep it
-  on loopback, LAN or a VPN such as Tailscale (which encrypts). Tunnel path
-  is a Noise IK session (`Noise_IK_25519_ChaChaPoly_SHA256`) end to end
+- **Phone to box**: from 0.6 the direct path runs the tunnel's Noise session
+  straight to the box (`/v1/tunnel/local`) for a phone paired with remote
+  access. A 0.5 app or a direct-only pairing uses plain HTTP with a bearer
+  token, so keep that on loopback, LAN or a VPN such as Tailscale (which
+  encrypts). Tunnel path is a Noise IK session (`Noise_IK_25519_ChaChaPoly_SHA256`) end to end
   between phone and box; the phone pins the box's key from the pairing QR.
   Secrets never take the plain-HTTP direct path: code-host tokens, device
   sign-in codes and invite codes (which carry the workspace passphrase and

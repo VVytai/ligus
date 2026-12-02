@@ -52,7 +52,7 @@ export function CliRuntimesPanel() {
           <div className="text-sm font-medium">Subscription CLIs</div>
           <InfoTip
             label="Subscription CLIs"
-            text="Use a Google AI Pro / Ultra or GitHub Copilot subscription through its official CLI. Ligus runs the CLI headless with your permission setting."
+            help="models.subscription-clis" text="Use a Google AI Pro / Ultra or GitHub Copilot subscription through its official CLI. Ligus runs the CLI headless with your permission setting."
           />
         </div>
         <div className="flex gap-1.5">

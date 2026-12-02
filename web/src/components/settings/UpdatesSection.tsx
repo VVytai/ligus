@@ -57,7 +57,7 @@ export function UpdatesSection() {
   return (
     <Section
       title="Updates"
-      info="A shared workspace for you, your teammates and your coding agents. Ligus is short for ligustica (Apis mellifera ligustica, the Italian honeybee). Open source under the MIT license."
+      help="about.ligus" info="A shared workspace for you, your teammates and your coding agents. Ligus is short for ligustica (Apis mellifera ligustica, the Italian honeybee). Open source under the MIT license."
       action={
         <Button size="sm" onClick={() => check.mutate()} disabled={check.isPending || installing} className="shrink-0">
           {check.isPending ? "Checking…" : "Check for updates"}

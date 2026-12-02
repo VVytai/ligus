@@ -77,7 +77,7 @@ export function RelayMembershipTip({ status, team }: { status: RelayMembershipDt
   if (!status || !relayNoteApplies(status, team)) return null;
   const copy = relayMembershipCopy(status);
   if (!copy) return null;
-  return <InfoTip label="relay membership" text={`${copy.line}. ${copy.detail}`} />;
+  return <InfoTip label="relay membership" help="relay.membership" text={`${copy.line}. ${copy.detail}`} />;
 }
 
 /// The one relay line People still shows: the relay refuses this device
@@ -91,7 +91,7 @@ export function RelayMembershipLine({ status }: { status: RelayMembershipDto }) 
   return (
     <div className="flex items-center gap-1.5 px-1 text-[11.5px] leading-5" style={{ color: "var(--ligus-ink-soft)" }}>
       <span>{copy.line}</span>
-      <InfoTip label="relay membership" text={copy.detail} />
+      <InfoTip label="relay membership" help="relay.membership" text={copy.detail} />
     </div>
   );
 }

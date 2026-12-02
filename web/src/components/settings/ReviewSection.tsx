@@ -45,7 +45,7 @@ export function ReviewSection() {
     <Section title="Archiving">
       <InfoField
         label="Auto-archive settled proposals"
-        info="Applied, rejected and replaced proposals move to Archived proposals after this long, for everyone in the workspace. Nothing waiting on a decision is archived. An Admin changes it."
+        help="review.archive" info="Applied, rejected and replaced proposals move to Archived proposals after this long, for everyone in the workspace. Nothing waiting on a decision is archived. An Admin changes it."
       >
         <SelectField
           value={String(days)}

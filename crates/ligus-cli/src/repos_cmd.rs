@@ -177,8 +177,8 @@ pub(crate) fn abs(p: &str) -> Result<PathBuf> {
 }
 
 /// `ligus repos [list | add | remove | rename | bind | unbind | confirm |
-/// takeover | scan | roots | alias | aliases | repo-alias | host-alias |
-/// accept | chat | coverage]`.
+/// takeover | sync-fork | scan | roots | alias | aliases | repo-alias |
+/// host-alias | accept | chat | coverage]`.
 ///
 /// `alias` is this host's own SSH host alias (never synced); `repo-alias`
 /// and `host-alias` are the workspace-synced ones (design
@@ -286,6 +286,7 @@ pub fn cmd(data_dir: &Path, svc: &mut ChatService, ws: Uuid, host_label: &str, p
             println!("this host now manages {}.", p.display());
             Ok(())
         }
+        Some("sync-fork") => sync_fork(data_dir, svc, ws, pos.get(1).copied(), flag),
         Some("scan") => {
             let roster = svc.workspace_roster(ws)?;
             let found = rr::detect(svc.store(), ws, &roster, &[repos_dir(data_dir)])?;
@@ -443,5 +444,101 @@ mod tests {
         assert!(find_repo(&es, "old").is_err(), "removed repos aren't chosen");
         assert_eq!(guess_kind("git@github.com:a/b.git"), "github");
         assert_eq!(guess_kind("git.example.com/a/b"), "");
+    }
+}
+
+/// The checkout `sel` names on this host: a directory, a workspace repo's
+/// checkout here (the primary one, else a confirmed one), or a checkout
+/// under the repos dir by its name.
+fn checkout_of(data_dir: &Path, svc: &ChatService, ws: Uuid, sel: &str) -> Result<PathBuf> {
+    if let Ok(p) = abs(sel) {
+        if p.is_dir() {
+            return Ok(p);
+        }
+    }
+    if let Ok(r) = find_repo(&svc_entries(svc, ws)?, sel) {
+        let maps = svc.store().repo_mappings(ws)?;
+        let mut here: Vec<_> = maps.iter().filter(|m| m.repo_id == r.id && m.confirmed).collect();
+        here.sort_by_key(|m| !m.primary);
+        return here.first().map(|m| m.path.clone()).ok_or_else(|| {
+            problem(crate::problem::EXIT_NOT_FOUND, "no_checkout", format!("{} has no confirmed checkout on this host", shown(&r.display_name)), "ligus repos list shows the checkouts here; bind one with ligus repos bind")
+        });
+    }
+    if crate::repos::valid_checkout_dir_name(sel) {
+        let p = repos_dir(data_dir).join(sel);
+        if p.is_dir() {
+            return Ok(p);
+        }
+    }
+    Err(problem(crate::problem::EXIT_NOT_FOUND, "no_checkout", format!("no repository or checkout {sel:?} on this host"), "name a workspace repository (ligus repos list), a checkout under the repos dir, or a path"))
+}
+
+fn problem(exit: i32, code: &'static str, message: impl Into<String>, fix: impl Into<String>) -> anyhow::Error {
+    anyhow::Error::new(crate::problem::Problem { exit, code, message: message.into(), fix: Some(fix.into()) })
+}
+
+/// `ligus repos sync-fork <repo | checkout | path> [--dry-run] [--every 1d|off] [--json]`:
+/// fast-forward the fork's default branch on the code host to upstream's,
+/// never forced; or set the schedule `ligus serve` runs it on.
+fn sync_fork(data_dir: &Path, svc: &ChatService, ws: Uuid, sel: Option<&str>, flag: &dyn Fn(&str) -> Option<String>) -> Result<()> {
+    use ligus_runtime::repos::fork_sync::{self as fs, SyncError, SyncState};
+    use crate::problem::{EXIT_ERROR, EXIT_HUMAN, EXIT_NOT_FOUND, EXIT_OFFLINE};
+    let sel = sel.ok_or_else(|| crate::help::usage_error("usage: ligus repos sync-fork <repo | checkout | path> [--dry-run] [--every 1d|off] [--json]"))?;
+    let json = flag("--json").is_some();
+    let dir = checkout_of(data_dir, svc, ws, sel)?;
+    let remotes = fs::fork_remotes(&dir).ok_or_else(|| {
+        problem(EXIT_NOT_FOUND, "not_a_fork", format!("{} isn't a fork: it has no upstream remote for a parent project", dir.display()), "a fork checkout has origin (your fork) and upstream (the parent); ligus help repos")
+    })?;
+    if let Some(every) = flag("--every") {
+        let hours = fs::parse_every(&every).map_err(crate::help::usage_error)?;
+        let mut all = fs::Schedules::load(data_dir);
+        all.set(&dir, hours).map_err(crate::help::usage_error)?;
+        all.save(data_dir)?;
+        if json {
+            println!("{}", serde_json::json!({ "path": dir, "everyHours": hours, "upstream": remotes.upstream, "fork": remotes.fork, "branch": remotes.branch }));
+        } else if hours == 0 {
+            println!("Sync my fork for {}: no schedule.", dir.display());
+        } else {
+            println!("Sync my fork for {}: every {hours}h, run by ligus serve on this data dir (the first run is due now).", dir.display());
+        }
+        return Ok(());
+    }
+    let dry = flag("--dry-run").is_some();
+    // The connection the fork's origin is on, for its git credentials.
+    let origin = crate::repos::git_out(&dir, &["config", "--get", "remote.origin.url"]).unwrap_or_default();
+    let auth = crate::serve::repos_api::load_forges(data_dir, false)
+        .into_iter()
+        .find(|h| h.forge.repo_of_remote(&origin).is_some())
+        .map(|h| h.forge.git_auth_args())
+        .unwrap_or_default();
+    match fs::sync_fork(&dir, &auth, dry) {
+        Ok(r) => {
+            if json {
+                println!(
+                    "{}",
+                    serde_json::json!({ "state": r.state.as_str(), "upstream": r.remotes.upstream, "fork": r.remotes.fork, "branch": r.remotes.branch, "before": r.before, "after": r.after, "behind": r.behind, "dryRun": dry })
+                );
+                return Ok(());
+            }
+            let (fork, up, b) = (&r.remotes.fork, &r.remotes.upstream, &r.remotes.branch);
+            match r.state {
+                SyncState::UpToDate => println!("{fork} {b} is up to date with {up}."),
+                SyncState::Updated => println!("{fork} {b}: fast-forwarded {} commit(s) to {up} ({} → {}).", r.behind, r.before, r.after),
+                SyncState::WouldUpdate => println!("{fork} {b} is {} commit(s) behind {up}: it would fast-forward ({} → {}); nothing pushed (--dry-run).", r.behind, r.before, r.after),
+                SyncState::ForkAhead => println!("{fork} {b} has commits {up} doesn't, and nothing it lacks: nothing to sync."),
+            }
+            Ok(())
+        }
+        Err(e) => {
+            let (exit, code, fix) = match &e {
+                SyncError::NotAFork => (EXIT_NOT_FOUND, "not_a_fork", "a fork checkout has origin (your fork) and upstream (the parent)"),
+                SyncError::NoBranch { .. } => (EXIT_NOT_FOUND, "no_branch", "check the branch exists on both (git ls-remote origin; git ls-remote upstream)"),
+                SyncError::Diverged { .. } => (EXIT_HUMAN, "diverged", "a person decides: merge or rebase the fork's branch by hand (Sync my fork never forces), then run this again"),
+                SyncError::PushTarget(_) => (EXIT_ERROR, "push_target", "point origin's push URL at your fork (git remote set-url --push origin <your fork>)"),
+                SyncError::Fetch(_) => (EXIT_OFFLINE, "fetch", "check the network and the code host sign-in (ligus forge test <id>), then retry"),
+                SyncError::Push(_) => (EXIT_ERROR, "push", "your fork's branch may have moved, be protected, or need write access (ligus forge test <id>)"),
+            };
+            Err(problem(exit, code, e.to_string(), fix))
+        }
     }
 }

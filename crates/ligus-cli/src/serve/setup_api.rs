@@ -49,6 +49,9 @@ pub async fn checklist(State(s): State<std::sync::Arc<Shared>>) -> Response {
         workspace_name: String::new(),
         push: &push,
         hidden: Vec::new(),
+        // The box doesn't compare a phone against the workspace's home.
+        relay_url: None,
+        base_branch: None,
         now,
     };
     let viewer = Viewer { actor_id: person.id.clone(), account: person.account_id, device };

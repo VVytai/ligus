@@ -28,12 +28,12 @@ vertical icon strip you click to switch contents. Ten panes:
 
 Switching panes preserves the visible width. Click the `×` in the
 pane header to close the rail entirely. Each pane's header has a small `?`
-beside its title: hover it for what the pane is for, click it to open the
-pane's page in these docs.
+beside its title: hover it for what the pane is for, with **Learn more →**
+to its section in these docs, or click it to open that section.
 
 ## When to use each
 
-- **Agents & tools**: workspace agents (add/edit/remove), the active runtime,
+- <span id="agents-and-tools"></span>**Agents & tools**: workspace agents (add/edit/remove), the active runtime,
   and MCP servers — open it when a run is in flight (it shows each
   agent's planning → working → awaiting-review state) or when an MCP
   server is misbehaving and you want to disable a tool. The wrench
@@ -49,11 +49,11 @@ pane's page in these docs.
   what follows: the agent leaves every chat in the workspace for everyone,
   mentions of it go unanswered, workflow stages that use it stop with an
   error, and its avatar and access settings are deleted.
-- **Context**: when a chat's reasoning depends on specific facts.
+- <span id="context"></span>**Context**: when a chat's reasoning depends on specific facts.
   Shows the context-budget telemetry and the summarize/compact
   controls; pinning a context item bumps it to the top of the
   conversation prompt.
-- **Review**: when an agent has proposed a write. An agent raises a
+- <span id="review"></span>**Review**: when an agent has proposed a write. An agent raises a
   proposal by ending a reply with a `[[propose: …]]` directive; it's saved
   here for review, never auto-run. Lists pending proposals, lets you claim /
   approve / disposition — approval counts at the voter's real role and an
@@ -106,7 +106,7 @@ pane's page in these docs.
   offline, a **Run on worker** button reassigns it to an online worker
   so the backlog drains without waiting for that laptop to wake. See
   [Headless agents](../../operate/concepts/headless-agents.md).
-- **People**: one **Members** list grouped by owner, invites,
+- <span id="people"></span>**People**: one **Members** list grouped by owner, invites,
   cross-network rendezvous status, nearby-on-LAN peers. **You** is your
   name and role as your profile shows it ("Mike · Owner"), with your
   devices nested under it as small rows (the desktop, `lt` on a computer,
@@ -140,10 +140,13 @@ pane's page in these docs.
   enrolls a headless agent and generates the one copy-paste command to run on its
   box. See [Headless agents](../../operate/concepts/headless-agents.md).
 
-- **Flow**: when work is piling up or nobody picked something up. The
+- <span id="flow"></span>**Flow**: when work is piling up or nobody picked something up. The
   Board lists unassigned work and who would take it; Queue shows the
   review gate and where work waits; Marks, Routing, Roster, Zones and Home
   cover the rest. See [Flow](flow.md).
+- <span id="activity"></span>**Activity**: recent runtime activity in the
+  workspace (agents, sync and errors) and the live chat stream, for when
+  something happened and you want to see what and when.
 
 ## Why a single rail
 
@@ -152,7 +155,7 @@ exist for these signals. A window-level toolbar duplicating the
 same affordances would just steal screen space; the rail is the
 canonical place to switch panes and close them.
 
-## Archiving proposals
+## Archiving proposals {#archiving-proposals}
 
 Old proposals stop taking up room in the Review pane. Nothing is deleted:
 every proposal stays in the chat's log and can be brought back.
