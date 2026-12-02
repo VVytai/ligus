@@ -3386,7 +3386,7 @@ dependencies = [
 
 [[package]]
 name = "ligus-cli"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3426,7 +3426,7 @@ dependencies = [
 
 [[package]]
 name = "ligus-core"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -3452,7 +3452,7 @@ dependencies = [
 
 [[package]]
 name = "ligus-desktop"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -3492,7 +3492,7 @@ dependencies = [
 
 [[package]]
 name = "ligus-forge"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -3518,7 +3518,7 @@ dependencies = [
 
 [[package]]
 name = "ligus-proto"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3527,7 +3527,7 @@ dependencies = [
 
 [[package]]
 name = "ligus-runtime"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "aho-corasick",
  "anyhow",
