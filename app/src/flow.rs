@@ -10,7 +10,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use ligus_core::flow::{self, FlowRecord, FlowState, HandoffCard, RouteDecision, RouteMode, TurnTag};
 use ligus_core::{ChatMessage, ChatSession, MessageRole};
-use ligus_runtime::provider::ChatTurn;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
@@ -23,10 +22,14 @@ use crate::{map_err, AppState, DispatchTarget, Responder};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct FlowSettings {
-    /// Record hand-off cards and give receivers their context parcels.
+    /// Record hand-off cards and give receivers their hand-off notes.
     pub handoff_cards: bool,
-    /// Outcome-weighted routing of un-addressed messages: `off`, `shadow`
-    /// (log what it would pick; the primary answers) or `live`.
+    /// "Experimental: automatic assignment": outcome-weighted routing of
+    /// un-addressed messages, `live` (on) or `off` (the default; nothing is
+    /// logged). A stored `shadow` (retired) reads as `off`. Careers, the
+    /// route cool-down, exploration and board auto pickup only act while
+    /// this is `live`.
+    #[serde(deserialize_with = "route_mode_setting")]
     pub route_mode: RouteMode,
     /// Half-life of an outcome in the routing score.
     pub half_life_days: f64,
@@ -47,25 +50,35 @@ pub(crate) struct FlowSettings {
     pub long_wait_minutes: f64,
     /// Opt-in: when the gate backs up, notify members who could review.
     pub recruit_approvers: bool,
-    /// Opt-in: let this device take a workflow stage queued on a busy or
-    /// offline host, when it can run that agent's runtime.
+    /// Removed ("take queued stages when idle"): still parsed so old
+    /// settings files load, and ignored.
     pub offer_idle_host: bool,
     /// Show active workspace marks in every agent turn's context, and teach
     /// agents the mark directives.
     pub marks_in_context: bool,
     /// Opt-in: agents pick up task-board work on their own when an item's
     /// stimulus crosses their threshold (otherwise the board only suggests).
+    /// Only while automatic assignment is on.
     pub board_auto_pickup: bool,
-    /// Keep a finished turn's worktree (with its build output and dependency
-    /// caches) for the chat's next turn instead of building a fresh one.
+    /// Ignored: a finished turn's worktree is always kept for the chat's
+    /// next turn, on every host (`ligus_runtime::git_worktree`'s pool).
+    /// Still parsed so old settings files load.
     pub reuse_worktrees: bool,
+}
+
+/// `routeMode` as stored: the retired `shadow` reads as `off`.
+fn route_mode_setting<'de, D: serde::Deserializer<'de>>(d: D) -> Result<RouteMode, D::Error> {
+    Ok(match RouteMode::deserialize(d)? {
+        RouteMode::Live => RouteMode::Live,
+        RouteMode::Off | RouteMode::Shadow => RouteMode::Off,
+    })
 }
 
 impl Default for FlowSettings {
     fn default() -> Self {
         Self {
             handoff_cards: true,
-            route_mode: RouteMode::Shadow,
+            route_mode: RouteMode::Off,
             half_life_days: 14.0,
             cooldown_minutes: 15.0,
             epsilon_min: 0.05,
@@ -83,6 +96,21 @@ impl Default for FlowSettings {
 }
 
 impl FlowSettings {
+    /// Automatic assignment is on (routing, careers, cool-down, auto pickup).
+    pub(crate) fn assigning(&self) -> bool {
+        self.route_mode.is_live()
+    }
+
+    /// What this device primes its agents' turns with.
+    pub(crate) fn priming(&self, session_id: Uuid) -> ligus_runtime::turn_engine::prime::Priming {
+        ligus_runtime::turn_engine::prime::Priming {
+            handoff_notes: self.handoff_cards,
+            marks: self.marks_in_context,
+            upstream_note: self.upstream_note(session_id).0,
+            queue: self.tremble_policy(),
+        }
+    }
+
     pub(crate) fn score_params(&self) -> flow::score::ScoreParams {
         flow::score::ScoreParams { half_life_days: self.half_life_days.clamp(0.5, 365.0), ..Default::default() }
     }
@@ -248,7 +276,9 @@ pub(crate) fn route_block(
 }
 
 /// The candidates the router may pick from: the primary plus the chat's agents
-/// (its participants, or the whole roster when none are picked). An agent
+/// (its participants or, when none are picked, the agents of the people
+/// behind the message: never a teammate's agent nobody here asked for). An
+/// agent
 /// sent to a host that is offline (by presence), on a runtime the chat's
 /// sandbox envelope refuses, or on a throttled runtime is left out (see
 /// [`route_block`]), and so is one the person behind `trigger` may not use
@@ -264,8 +294,12 @@ fn candidates(state: &AppState, svc: &ChatService, session: &ChatSession, view: 
     let windows = state.guards.plan_windows.lock().unwrap().clone();
     let now_secs = flow::now_ms() / 1000;
     let mut out = vec![flow::route::Candidate { agent: flow::PRIMARY.into(), runtime_id: session.runtime_id.clone(), low_risk_only: false }];
+    let own = own_agent_filter(svc, session, trigger);
     for a in &session.workspace_agents {
         if !session.participant_agent_ids.is_empty() && !session.participant_agent_ids.contains(&a.id) {
+            continue;
+        }
+        if session.participant_agent_ids.is_empty() && !own(a) {
             continue;
         }
         if !host_live(&a.host_id) || !svc.agent_usable_for(session.workspace_id, session.id, trigger, a.id) {
@@ -288,6 +322,18 @@ fn candidates(state: &AppState, svc: &ChatService, session: &ChatSession, view: 
         out.push(flow::route::Candidate { agent: key, runtime_id: a.runtime_id.clone(), low_risk_only });
     }
     out
+}
+
+/// With no participants picked, whether an agent belongs to one of the people
+/// behind `trigger` (everything does in the device-local workspace). The
+/// same on every device: it reads only the log.
+fn own_agent_filter(svc: &ChatService, session: &ChatSession, trigger: Uuid) -> impl Fn(&ligus_core::WorkspaceAgent) -> bool {
+    let local = svc.is_local_workspace(session.workspace_id);
+    let links = svc.device_links(session.workspace_id).unwrap_or_default();
+    let people = svc.people_behind(session.workspace_id, session.id, trigger, &links).ok().flatten().unwrap_or_default();
+    move |a: &ligus_core::WorkspaceAgent| {
+        local || (!a.owner_actor_id.is_empty() && people.iter().any(|p| p == links.person(&a.owner_actor_id)))
+    }
 }
 
 /// The agent already carrying this chat's routed thread: the router's last
@@ -365,7 +411,9 @@ pub(crate) fn route_target(
         return (target_of(d, session).or(base), None);
     }
     let s = settings(state);
-    if s.route_mode == RouteMode::Off {
+    // Automatic assignment is experimental and off by default: off, nothing
+    // is decided or logged.
+    if !s.assigning() {
         return (base, None);
     }
     let now = flow::now_ms();
@@ -601,14 +649,15 @@ fn board_agents(view: &WorkspaceView) -> Vec<BoardAgent> {
         .collect()
 }
 
-/// Agents with an unanswered mention, or in a route cool-down, are busy.
-fn busy_agents(view: &WorkspaceView, now: i64) -> std::collections::HashSet<String> {
+/// Agents with an unanswered mention, or (with automatic assignment on) in a
+/// route cool-down, are busy.
+fn busy_agents(view: &WorkspaceView, now: i64, assigning: bool) -> std::collections::HashSet<String> {
     let mut out: std::collections::HashSet<String> = view
         .sessions
         .iter()
         .flat_map(|s| ligus_runtime::pending_mentions(s).into_iter().map(|p| flow::agent_key(Some(p.agent_id))))
         .collect();
-    for (k, st) in &view.config.route_stops {
+    for (k, st) in view.config.route_stops.iter().filter(|_| assigning) {
         if st.active(now) {
             out.insert(k.clone());
         }
@@ -616,12 +665,14 @@ fn busy_agents(view: &WorkspaceView, now: i64) -> std::collections::HashSet<Stri
     out
 }
 
-/// The open items with who would pick each up.
-pub(crate) fn board(view: &WorkspaceView, now: i64) -> Vec<BoardRow> {
+/// The open items with who would pick each up. Careers (probation) and route
+/// cool-downs only weigh in while automatic assignment is on (`assigning`);
+/// otherwise every agent is a plain proposer.
+pub(crate) fn board(view: &WorkspaceView, now: i64, assigning: bool) -> Vec<BoardRow> {
     let marks: Vec<&flow::WorkspaceMark> = view.config.marks.values().collect();
     let items = flow::board::open_items(&view.sessions, &marks, now);
-    let careers = careers(view);
-    let busy = busy_agents(view, now);
+    let careers = if assigning { careers(view) } else { HashMap::new() };
+    let busy = busy_agents(view, now, assigning);
     let agents = board_agents(view);
     let pickers: Vec<flow::board::Picker<'_>> = agents
         .iter()
@@ -667,7 +718,7 @@ pub(crate) async fn flow_board(ligus_app: tauri::AppHandle) -> Vec<BoardRow> {
 
 pub(crate) fn flow_board_sync(state: State<'_, AppState>) -> Vec<BoardRow> {
     let wid = state.active_workspace_id();
-    board(&workspace_view(&state, wid), flow::now_ms())
+    board(&workspace_view(&state, wid), flow::now_ms(), settings(&state).assigning())
 }
 
 /// Hand a board item to an agent: claim it with a mark and post the task in
@@ -677,7 +728,7 @@ pub(crate) async fn pickup(app: &AppHandle, state: &State<'_, AppState>, item_id
     let wid = state.active_workspace_id();
     let now = flow::now_ms();
     let view = workspace_view(state, wid);
-    let rows = board(&view, now);
+    let rows = board(&view, now, settings(state).assigning());
     let row = rows.into_iter().find(|r| r.item.id == item_id).ok_or("that item is no longer open")?;
     if !row.item.claimed_by.is_empty() {
         return Err(format!("{} already took it", row.item.claimed_by));
@@ -736,10 +787,12 @@ pub(crate) async fn flow_pickup(app: AppHandle, state: State<'_, AppState>, item
     pickup(&app, &state, &item_id, agent, false).await
 }
 
-/// Opt-in auto pickup: hand at most one crossed item per tick to its picker,
-/// when that agent runs on this device and the item's chat is free.
+/// Opt-in auto pickup (automatic assignment only): hand at most one crossed
+/// item per tick to its picker, when that agent runs on this device and the
+/// item's chat is free.
 async fn auto_pickup(app: &AppHandle, state: &State<'_, AppState>) {
-    if !settings(state).board_auto_pickup {
+    let s = settings(state);
+    if !s.assigning() || !s.board_auto_pickup {
         return;
     }
     let wid = state.active_workspace_id();
@@ -755,7 +808,7 @@ async fn auto_pickup(app: &AppHandle, state: &State<'_, AppState>) {
             Some(x) => local_only || x.host_id == here || (x.host_id.is_empty() && (x.owner_actor_id.is_empty() || x.owner_actor_id == me)),
         })
     };
-    let Some(row) = board(&view, flow::now_ms())
+    let Some(row) = board(&view, flow::now_ms(), true)
         .into_iter()
         .find(|r| r.item.claimed_by.is_empty() && r.suggested.as_deref().is_some_and(runs_here) && !busy_chats.contains(&r.item.session_id))
     else {
@@ -763,34 +816,6 @@ async fn auto_pickup(app: &AppHandle, state: &State<'_, AppState>) {
     };
     if let Err(e) = pickup(app, state, &row.item.id, row.suggested.clone(), true).await {
         tracing::info!(target: "flow", item = %row.item.id, "auto pickup skipped: {e}");
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Worktree reuse
-// ---------------------------------------------------------------------------
-
-/// Cut a turn's isolated worktree, reusing a parked one of the same chat when
-/// the setting is on.
-pub(crate) fn cut_turn_worktree(
-    state: &AppState,
-    repo_root: &std::path::Path,
-    chat_id: &str,
-    turn_id: &str,
-) -> std::io::Result<ligus_runtime::git_worktree::Worktree> {
-    if settings(state).reuse_worktrees {
-        ligus_runtime::git_worktree::cut_turn_worktree_reusing(repo_root, chat_id, turn_id)
-    } else {
-        ligus_runtime::git_worktree::cut_turn_worktree(repo_root, chat_id, turn_id)
-    }
-}
-
-/// Done with a turn's worktree (its diff is captured): park it for the chat's
-/// next turn, or remove it.
-pub(crate) fn release_worktree(state: &AppState, wt: ligus_runtime::git_worktree::Worktree, session_id: Uuid) {
-    let result = if settings(state).reuse_worktrees { wt.park(&session_id.to_string()) } else { wt.remove() };
-    if let Err(e) = result {
-        tracing::warn!(target: "worktree", "couldn't release a turn worktree: {e}");
     }
 }
 
@@ -806,13 +831,14 @@ pub(crate) struct HomeReport {
     pub local_relay_url: String,
     pub local_base_branch: String,
     pub local_host_id: String,
+    /// Always empty / `None` (kept for the payload's shape).
     pub coordinator_label: String,
     pub coordinator_online: Option<bool>,
     /// Where this device differs from home.
     pub mismatches: Vec<String>,
 }
 
-fn local_base_branch(state: &AppState) -> String {
+pub(crate) fn local_base_branch(state: &AppState) -> String {
     let root = state.workspace_repo_root();
     if root.trim().is_empty() || !ligus_runtime::git_worktree::is_git_repo(std::path::Path::new(&root)) {
         return String::new();
@@ -832,7 +858,7 @@ fn local_base_branch(state: &AppState) -> String {
         .unwrap_or_default()
 }
 
-fn local_relay(state: &AppState) -> String {
+pub(crate) fn local_relay(state: &AppState) -> String {
     state.settings.lock().unwrap().relay_url.clone().unwrap_or_default().trim().trim_end_matches('/').to_string()
 }
 
@@ -856,28 +882,19 @@ pub(crate) fn beacon_mismatches(beacon: &flow::HomeBeacon, relay: &str, base: &s
 }
 
 pub(crate) fn home_report(state: &AppState, workspace_id: Uuid) -> HomeReport {
-    let (beacon, hosts) = {
-        let svc = state.service.lock().unwrap();
-        (svc.flow_config(workspace_id).unwrap_or_default().beacon, svc.list_hosts(workspace_id).unwrap_or_default())
-    };
+    let beacon = state.service.lock().unwrap().flow_config(workspace_id).unwrap_or_default().beacon;
     let relay = local_relay(state);
     let base = local_base_branch(state);
-    let now = ligus_core::Timestamp::now();
-    let (coordinator_label, coordinator_online) = match beacon.as_ref().filter(|b| !b.coordinator_host_id.is_empty()) {
-        Some(b) => match hosts.iter().find(|h| h.id == b.coordinator_host_id) {
-            Some(h) => (crate::shown(&h.label), Some(state.host_presence.is_online(h, &now))),
-            None => (b.coordinator_host_id.chars().take(8).collect(), None),
-        },
-        None => (String::new(), None),
-    };
     HomeReport {
         mismatches: beacon.as_ref().map(|b| beacon_mismatches(b, &relay, &base)).unwrap_or_default(),
         beacon,
         local_relay_url: relay,
         local_base_branch: base,
         local_host_id: state.local_host_id(),
-        coordinator_label,
-        coordinator_online,
+        // The beacon's coordinator drove nothing (the coordinator that runs
+        // workflows is the guards' lease): never shown.
+        coordinator_label: String::new(),
+        coordinator_online: None,
     }
 }
 
@@ -899,17 +916,16 @@ pub(crate) async fn flow_publish_beacon(ligus_app: tauri::AppHandle, note: Strin
     crate::off_main(ligus_app, move |ligus_app| flow_publish_beacon_sync(tauri::Manager::state::<AppState>(ligus_app), note, coordinator)).await
 }
 
+/// `coordinator` is accepted and ignored: the flag drove nothing.
 pub(crate) fn flow_publish_beacon_sync(state: State<'_, AppState>, note: String, coordinator: bool) -> Result<(), String> {
+    let _ = coordinator;
     let wid = state.active_workspace_id();
     let previous = state.service.lock().unwrap().flow_config(wid).map_err(map_err)?.beacon;
     let beacon = flow::HomeBeacon {
         relay_url: local_relay(&state),
         base_branch: local_base_branch(&state),
-        coordinator_host_id: if coordinator {
-            state.local_host_id()
-        } else {
-            previous.map(|b| b.coordinator_host_id).unwrap_or_default()
-        },
+        // Kept as it was, so an older build reading it sees no change.
+        coordinator_host_id: previous.map(|b| b.coordinator_host_id).unwrap_or_default(),
         note: note.trim().chars().take(200).collect(),
         updated_by: state.service.lock().unwrap().author().display_name.clone(),
         at_ms: flow::now_ms(),
@@ -947,120 +963,9 @@ fn take_stashed(message_id: Uuid) -> flow::directives::FlowDirectives {
     stash().lock().unwrap().remove(&message_id).unwrap_or_default()
 }
 
-// ---------------------------------------------------------------------------
-// Before a turn: prime the context.
-// ---------------------------------------------------------------------------
-
-/// Constant guidance appended to a turn's system prompt for the flow
-/// directives the settings enable. Constant per settings, so the cached
-/// prompt prefix is unaffected turn to turn.
-pub(crate) fn with_guidance(state: &AppState, system: String) -> String {
-    let s = settings(state);
-    let mut parts: Vec<&str> = Vec::new();
-    if s.handoff_cards {
-        parts.push(HANDOFF_GUIDANCE);
-    }
-    if s.marks_in_context {
-        parts.push(MARK_GUIDANCE);
-    }
-    if parts.is_empty() {
-        system
-    } else {
-        format!("{system}\n\n{}", parts.join("\n"))
-    }
-}
-
-/// The desktop's own directive guidance (removed from a turn that has the
-/// Ligus tools instead).
-pub(crate) fn directive_guidance() -> [&'static str; 2] {
-    [HANDOFF_GUIDANCE, MARK_GUIDANCE]
-}
-
-const HANDOFF_GUIDANCE: &str = r#"When you hand work to another agent with an @mention, give it a compact context parcel so it starts primed instead of rereading the chat: end the reply with [[handoff: {"keyFiles": ["path", …], "decisions": ["…"], "ruledOut": ["…"], "notes": "…"}]]. Keep it short; it is stripped from the visible reply. If you receive a hand-off, its card and parcel appear under "[Ligus flow context]" in the latest message."#;
-
-const MARK_GUIDANCE: &str = r#"Coordinate through workspace marks rather than mentions when you only need to signal: before working on a file, claim it with [[mark: {"kind": "claim", "path": "src/x.rs", "note": "…"}]]; lock a file or range you are mid-way through with [[mark: {"kind": "lock", "path": "src/x.rs", "lines": [10, 40]}]]; flag something for a reviewer with [[mark: {"kind": "review", "path": "…", "note": "…"}]]; clear yours with [[unmark: {"path": "src/x.rs"}]]. Respect other agents' locks and don't redo claimed work. Active marks appear under "[Ligus flow context]"."#;
-
-/// The most marks shown in an agent's context.
-const MARKS_IN_CONTEXT: usize = 15;
-/// Other agents' task-state slots put in a turn's context, at most.
-const TASK_STATE_IN_CONTEXT: usize = 8;
-
-/// What [`prime_turns`] added.
-#[derive(Debug, Default, Clone)]
-pub(crate) struct Primed {
-    pub parcel: bool,
-    /// The stop-upstream note was in the context.
-    pub upstream_note: bool,
-}
-
-/// Append the flow context block to the turn's last user message: the
-/// hand-off card (and context parcel) waiting for this responder. Kept out of
-/// the system prompt so the prompt prefix stays byte-stable for caching.
-pub(crate) fn prime_turns(
-    state: &AppState,
-    session: &ChatSession,
-    responder: &Responder,
-    turns: &mut [ChatTurn],
-) -> Primed {
-    let s = settings(state);
-    let me = flow::agent_key(responder.agent_id);
-    let mut blocks: Vec<String> = Vec::new();
-    let mut primed = Primed::default();
-    if s.handoff_cards {
-        if let Some(card) = session.flow.pending_handoff_for(&me) {
-            primed.parcel = card.parcel.as_ref().is_some_and(|p| !p.is_empty());
-            blocks.push(card.render());
-            // How long the hand-off waited for its receiver.
-            let wait = flow::now_ms() - card.at_ms;
-            record(
-                state,
-                session.id,
-                session.workspace_id,
-                FlowRecord::EdgeWait(flow::EdgeWait {
-                    edge: "handoff".into(),
-                    reference: card.id.to_string(),
-                    wait_ms: wait.max(0),
-                    host_id: String::new(),
-                    at_ms: flow::now_ms(),
-                }),
-            );
-        }
-    }
-    if s.marks_in_context {
-        let config = state.service.lock().unwrap().flow_config(session.workspace_id).unwrap_or_default();
-        if let Some(block) = flow::marks::context_block(config.marks.values(), flow::now_ms(), MARKS_IN_CONTEXT) {
-            blocks.push(block);
-        }
-    }
-    // Live task state: what the other agents on this chat report, as
-    // untrusted, delimited data (ligus_core::memory).
-    if let Some(block) = ligus_core::memory::task_context_block(
-        &session.flow.tasks,
-        &me,
-        flow::now_ms(),
-        TASK_STATE_IN_CONTEXT,
-        &ligus_core::memory::fresh_nonce(),
-    ) {
-        blocks.push(block);
-    }
-    let (note_on, _) = s.upstream_note(session.id);
-    if note_on {
-        let view = workspace_view(state, session.workspace_id);
-        let gate = flow::tremble::gate_queue(&view.sessions, &s.tremble_policy(), flow::now_ms());
-        if gate.over_limit {
-            blocks.push(flow::tremble::stop_upstream_note(&gate));
-            primed.upstream_note = true;
-        }
-    }
-    if blocks.is_empty() {
-        return primed;
-    }
-    if let Some(last) = turns.iter_mut().rev().find(|t| t.role == "user") {
-        last.content.push_str("\n\n[Ligus flow context]\n");
-        last.content.push_str(&blocks.join("\n"));
-    }
-    primed
-}
+// Before a turn, the shared turn engine primes the context on every host
+// (`ligus_runtime::turn_engine::prime`) with this device's settings
+// ([`FlowSettings::priming`]).
 
 // ---------------------------------------------------------------------------
 // After a turn: tag it, record hand-offs and marks.
@@ -1161,15 +1066,16 @@ pub(crate) struct TurnFacts<'a> {
     pub message_id: Option<Uuid>,
     pub started_ms: i64,
     pub error: Option<&'a str>,
-    pub primed: Primed,
+    pub primed: ligus_runtime::turn_engine::prime::Primed,
 }
 
 /// Tag a finished turn and record what it handed on. Best effort.
 pub(crate) fn after_turn(app: &AppHandle, state: &AppState, session_id: Uuid, workspace_id: Uuid, facts: TurnFacts<'_>) {
     let _ = app;
     // Sync this device's bounded daily outcome summaries for any finished
-    // day (at most one per agent, per day, per host).
-    {
+    // day (at most one per agent, per day, per host). They only feed
+    // automatic assignment: nothing is logged while it is off.
+    if settings(state).assigning() {
         let mut svc = state.service.lock().unwrap();
         let host = svc.device_id().to_string();
         let _ = THIS_HOST.set(host.clone());
@@ -1250,11 +1156,11 @@ pub(crate) fn after_turn(app: &AppHandle, state: &AppState, session_id: Uuid, wo
         );
     }
 
-    if let Some(err) = facts.error {
+    if let Some(err) = facts.error.filter(|_| settings(state).assigning()) {
         stop_route_after_failure(state, &session, responder, &me, err, now);
     }
     if !filed.is_empty() {
-        backpressure_after_filing(state, &session, &reply.author, now);
+        backpressure_after_filing(state, &session, now);
     }
 
     let directives = take_stashed(message_id);
@@ -1274,23 +1180,19 @@ fn recently_fired(view: &WorkspaceView, action: &str, now: i64) -> bool {
         .any(|r| r.action == action && now - r.at_ms < RECRUIT_EVERY_MS)
 }
 
-/// After a turn filed a proposal: if the review gate is backed up, post the
-/// stop-upstream note (once an hour) and, if opted in, ask more eligible
-/// reviewers. Both are recorded as recruit notices.
-fn backpressure_after_filing(state: &AppState, session: &ChatSession, author: &str, now: i64) {
+/// After a turn filed a proposal: if the review gate is backed up and this
+/// device opted in, ask more eligible reviewers (recorded as a recruit
+/// notice, at most hourly). Agents feeding a full queue get the note in
+/// their context instead (the turn engine's priming); nothing is posted in
+/// the chat.
+fn backpressure_after_filing(state: &AppState, session: &ChatSession, now: i64) {
     let s = settings(state);
+    if !s.recruit_approvers {
+        return;
+    }
     let view = workspace_view(state, session.workspace_id);
     let policy = s.tremble_policy();
     let gate = flow::tremble::gate_queue(&view.sessions, &policy, now);
-    let (note_on, _) = s.upstream_note(session.id);
-    if gate.over_limit && note_on && !recently_fired(&view, "stop_upstream", now) {
-        let _ = state.service.lock().unwrap().post_system_note(
-            session.id,
-            session.workspace_id,
-            format!("\u{1f6a6} {author} filed into a full review queue. {}", flow::tremble::stop_upstream_note(&gate)),
-        );
-        record(state, session.id, session.workspace_id, FlowRecord::Recruit(recruit("stop_upstream", &gate, now)));
-    }
     let backed_up = gate.over_limit || gate.oldest_wait_ms > policy.long_wait_ms;
     if s.recruit_approvers && backed_up && !recently_fired(&view, "approvers", now) {
         let mut r = recruit("approvers", &gate, now);
@@ -1299,6 +1201,39 @@ fn backpressure_after_filing(state: &AppState, session: &ChatSession, author: &s
             record(state, session.id, session.workspace_id, FlowRecord::Recruit(r));
         }
     }
+}
+
+/// "Ask reviewers" (the Review pane's one-shot button): record one recruit
+/// notice naming the members who could approve a waiting proposal and
+/// haven't, so their devices and phones tell them. At most hourly per
+/// workspace. Returns how many were asked (0: asked within the hour, or
+/// nobody eligible).
+pub(crate) fn ask_reviewers(state: &AppState, workspace_id: Uuid) -> Result<u32, String> {
+    let now = flow::now_ms();
+    let view = workspace_view(state, workspace_id);
+    if recently_fired(&view, "approvers", now) {
+        return Ok(0);
+    }
+    let gate = flow::tremble::gate_queue(&view.sessions, &settings(state).tremble_policy(), now);
+    let mut r = recruit("approvers", &gate, now);
+    r.member_ids = flow::tremble::eligible_approvers(&view.sessions);
+    if r.member_ids.is_empty() {
+        return Ok(0);
+    }
+    let asked = r.member_ids.len() as u32;
+    let sid = view.sessions.iter().filter(|s| !s.archived).max_by_key(|s| s.last_activity_at()).map(|s| s.id).ok_or("no chat to record it in")?;
+    state.service.lock().unwrap().record_flow(sid, workspace_id, FlowRecord::Recruit(r)).map_err(map_err)?;
+    Ok(asked)
+}
+
+#[tauri::command]
+pub(crate) async fn flow_ask_reviewers(ligus_app: tauri::AppHandle) -> Result<u32, String> {
+    crate::off_main(ligus_app, move |ligus_app| {
+        let state = tauri::Manager::state::<AppState>(ligus_app);
+        let wid = state.active_workspace_id();
+        ask_reviewers(&state, wid)
+    })
+    .await
 }
 
 fn recruit(action: &str, gate: &flow::tremble::GateQueue, now: i64) -> flow::RecruitNotice {
@@ -1355,72 +1290,11 @@ pub(crate) async fn run_tick(app: AppHandle) {
     }
 }
 
-/// How long a remote workflow stage may sit unclaimed before an idle device
-/// offers to take it.
-pub(crate) const IDLE_OFFER_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
-
 /// Whether this device can run `agent`'s runtime itself (configured here,
 /// not a fallback).
 pub(crate) fn can_run_here(state: &AppState, agent: &ligus_core::WorkspaceAgent) -> bool {
     let Some(rt) = state.combined_runtimes().into_iter().find(|r| r.id == agent.runtime_id) else { return false };
     state.resolve_runtime(&agent.runtime_id).provider == rt.provider_kind
-}
-
-/// Opt-in: take a workflow stage that has waited [`IDLE_OFFER_AFTER`] for its
-/// host. Only when this device is idle (no other chat responding), can run
-/// the agent's runtime, and wins the stage prompt's turn claim — the host's
-/// worker claims the same prompt when it starts, so whoever claims first runs
-/// it and the other backs off. Returns whether it claimed the stage.
-pub(crate) fn offer_stage_here(state: &AppState, session_id: Uuid, prompt_id: Uuid, agent_name: &str) -> Option<crate::Responder> {
-    let s = settings(state);
-    if !s.offer_idle_host {
-        return None;
-    }
-    if state.responding.lock().unwrap().len() > 1 {
-        return None;
-    }
-    let svc = state.service.lock().unwrap();
-    let session = svc.load_resolving(session_id).ok().flatten()?;
-    if session.turn_claims.contains_key(&prompt_id) {
-        return None;
-    }
-    // The host already began answering (a placeholder replying to the prompt).
-    if session.messages.iter().any(|m| m.reply_to_message_id == Some(prompt_id)) {
-        return None;
-    }
-    let agent = session.workspace_agents.iter().find(|a| a.name == agent_name)?.clone();
-    if !can_run_here(state, &agent) {
-        return None;
-    }
-    // A chat with a repo: offer only with this device's own checkout of it.
-    if !crate::repos_ui::runs_here(state, &svc, &session) {
-        return None;
-    }
-    let workspace_id = session.workspace_id;
-    drop(svc);
-    // Agent access controls before claiming: the stage's agent must be open
-    // to the person who started the run.
-    if !crate::agent_turn_allowed(state, session_id, workspace_id, prompt_id, &crate::responder_for(state, &session, Some(&agent)), false) {
-        return None;
-    }
-    // Through the dispatcher (design repos-and-checkouts 11.5): the claim
-    // carries this device's signed coverage of the chat's repo, and the
-    // host's worker claims the same prompt key, so whoever folds first runs
-    // it and the other watches.
-    if crate::dispatch_here(state, session_id, workspace_id, prompt_id, None, true, std::time::Duration::ZERO).ok()? != ligus_core::dispatch::Step::Run {
-        return None;
-    }
-    let from_host = agent.host_id.clone();
-    let now = flow::now_ms();
-    let mut r = recruit("idle_host", &flow::tremble::GateQueue::default(), now);
-    r.from_host = from_host;
-    r.to_host = state.local_host_id();
-    r.reference = prompt_id.to_string();
-    record(state, session_id, workspace_id, FlowRecord::Recruit(r));
-    let mut responder = crate::responder_for(state, &session, Some(&agent));
-    // It runs here now.
-    responder.host_id = String::new();
-    Some(responder)
 }
 
 /// Record how long a workflow stage waited for its host: prompt posted →
@@ -1552,47 +1426,6 @@ fn apply_mark_directives(
             }
         }
     }
-}
-
-/// Before a turn's diff is filed for review: flag other agents' locks and
-/// claims on the files it touches (the proposal still goes up; a person
-/// decides).
-pub(crate) fn before_file_proposal(state: &AppState, session_id: Uuid, workspace_id: Uuid, agent: Option<Uuid>, proposal: &mut ligus_core::ActionProposal) {
-    let (config, protected) = {
-        let svc = state.service.lock().unwrap();
-        let config = svc.flow_config(workspace_id).unwrap_or_default();
-        // A change under a workspace guard's human gate (dearth brood paths, a
-        // lockdown) keeps the strictest bar: a low-bar zone can't lower it.
-        let protected = svc
-            .load_in(workspace_id, session_id)
-            .ok()
-            .flatten()
-            .is_some_and(|s| ligus_core::guard::guards_protect(&s, &proposal.changed_files));
-        (config, protected)
-    };
-    // Path zones: the review bar comes from where the change lands.
-    if let Some(kind) = flow::zones::apply_review_bar(proposal, &config.zones, protected) {
-        let why = match kind {
-            flow::ZoneKind::Core => "it touches core paths",
-            flow::ZoneKind::LowBar => "every file is in a low-bar path",
-        };
-        proposal.body.push_str(&format!(
-            "\n\n_Review bar: {} approval(s) from {:?} or above, because {why}._",
-            proposal.required_approvals, proposal.approval_role_floor
-        ));
-    }
-    let me = flow::agent_key(agent);
-    let hits = flow::marks::conflicts(config.marks.values(), &proposal.changed_files, &me, flow::now_ms());
-    if hits.is_empty() {
-        return;
-    }
-    let lines: Vec<String> = hits.iter().map(|m| format!("- {}", m.describe())).collect();
-    proposal.body.push_str(&format!("\n\n**Touches files others marked:**\n{}", lines.join("\n")));
-    let _ = state.service.lock().unwrap().post_system_note(
-        session_id,
-        workspace_id,
-        format!("\u{26a0}\u{fe0f} “{}” touches files others have marked:\n{}", proposal.title, lines.join("\n")),
-    );
 }
 
 /// The files a unified diff changes, with how (`create`, `delete`, `edit`).
@@ -2014,6 +1847,46 @@ pub(crate) fn flow_handoffs_sync(state: State<'_, AppState>, session_id: String)
 }
 
 
+/// A reply automatic assignment picked: the chat shows one quiet "picked
+/// automatically" line under it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RoutedReply {
+    pub message_id: Uuid,
+    pub trigger_id: Uuid,
+    pub agent_id: Uuid,
+    pub agent_name: String,
+}
+
+/// The replies in `session` that answered a live routing decision's pick (an
+/// agent, not the primary): the decision linked to the reply it produced.
+pub(crate) fn routed_replies(session: &ChatSession) -> Vec<RoutedReply> {
+    let mut out = Vec::new();
+    for d in session.flow.route_decisions.values().filter(|d| d.mode.is_live() && d.chosen != flow::PRIMARY) {
+        let Some(agent_id) = flow::agent_from_key(&d.chosen) else { continue };
+        let reply = session
+            .messages
+            .iter()
+            .find(|m| m.reply_to_message_id == Some(d.trigger_id) && m.responder_id == Some(agent_id) && m.role != MessageRole::User && !m.superseded);
+        let Some(reply) = reply else { continue };
+        let agent_name = session.workspace_agents.iter().find(|a| a.id == agent_id).map(|a| crate::shown(&a.name)).unwrap_or_default();
+        out.push(RoutedReply { message_id: reply.id, trigger_id: d.trigger_id, agent_id, agent_name });
+    }
+    out
+}
+
+/// Replies picked by automatic assignment in a chat, for the transcript.
+#[tauri::command]
+pub(crate) async fn flow_routed_replies(ligus_app: tauri::AppHandle, session_id: String) -> Result<Vec<RoutedReply>, String> {
+    crate::off_main(ligus_app, move |ligus_app| {
+        let state = tauri::Manager::state::<AppState>(ligus_app);
+        let sid = Uuid::parse_str(&session_id).map_err(map_err)?;
+        let svc = state.service.lock().unwrap();
+        Ok(svc.load_resolving(sid).map_err(map_err)?.map(|s| routed_replies(&s)).unwrap_or_default())
+    })
+    .await
+}
+
 /// Display names for agent keys across a workspace.
 fn agent_names(view: &WorkspaceView) -> HashMap<String, String> {
     let mut out = HashMap::new();
@@ -2425,10 +2298,55 @@ mod tests {
         let s: FlowSettings = serde_json::from_str("{}").unwrap();
         assert_eq!(s, FlowSettings::default());
         assert!(s.handoff_cards);
-        // Routing ships in shadow mode.
-        assert_eq!(s.route_mode, RouteMode::Shadow);
+        // Automatic assignment is experimental and off by default.
+        assert_eq!(s.route_mode, RouteMode::Off);
+        assert!(!s.assigning());
         let live: FlowSettings = serde_json::from_str(r#"{"routeMode":"live"}"#).unwrap();
         assert_eq!(live.route_mode, RouteMode::Live);
+        assert!(live.assigning());
+        // The retired shadow mode reads as off; removed and ignored keys
+        // still parse.
+        let old: FlowSettings =
+            serde_json::from_str(r#"{"routeMode":"shadow","offerIdleHost":true,"reuseWorktrees":false,"boardAutoPickup":true}"#).unwrap();
+        assert_eq!(old.route_mode, RouteMode::Off);
+        assert!(old.offer_idle_host && !old.reuse_worktrees && !old.assigning());
+        assert_eq!(serde_json::to_value(&old).unwrap()["routeMode"], "off");
+    }
+
+    /// A live decision's pick links to the reply it produced (the chat's
+    /// "picked automatically" line); a shadow one, or the primary, never.
+    #[test]
+    fn routed_replies_link_a_live_pick_to_its_reply() {
+        let mut s = session_with(&["coder"]);
+        let coder = s.workspace_agents[0].id;
+        let ask = ChatMessage::new(MessageRole::User, "Mike", "tidy the parser");
+        let mut reply = ChatMessage::new(MessageRole::Agent, "coder", "done");
+        reply.reply_to_message_id = Some(ask.id);
+        reply.responder_id = Some(coder);
+        let (ask_id, reply_id) = (ask.id, reply.id);
+        s.messages = vec![ask, reply];
+        let mut d = ligus_core::flow::RouteDecision {
+            trigger_id: ask_id,
+            task_class: "refactor".into(),
+            chosen: flow::agent_key(Some(coder)),
+            preferred: flow::agent_key(Some(coder)),
+            explore: false,
+            mode: RouteMode::Shadow,
+            shadow_choice: flow::agent_key(Some(coder)),
+            reason: flow::route::RouteReason::Sampled,
+            epsilon: 0.1,
+            scores: Default::default(),
+            excluded: vec![],
+            at_ms: 1,
+        };
+        s.flow.apply(&FlowRecord::RouteDecision(d.clone()));
+        assert!(routed_replies(&s).is_empty(), "shadow decisions never show");
+        s.flow.route_decisions.clear();
+        d.mode = RouteMode::Live;
+        s.flow.apply(&FlowRecord::RouteDecision(d));
+        let r = routed_replies(&s);
+        assert_eq!(r.len(), 1);
+        assert_eq!((r[0].message_id, r[0].trigger_id, r[0].agent_id, r[0].agent_name.as_str()), (reply_id, ask_id, coder, "coder"));
     }
 
     #[test]
@@ -2514,13 +2432,13 @@ diff --git a/old.txt b/old.txt\ndeleted file mode 100644\n";
         p.created_at = ligus_core::Timestamp::from_unix_seconds(1_000);
         s.proposals.push(p);
         let view = WorkspaceView { sessions: Arc::new(vec![s]), config: Arc::new(FlowState::default()) };
-        let rows = board(&view, 1_000_000 + 8 * 3_600_000);
+        let rows = board(&view, 1_000_000 + 8 * 3_600_000, true);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].item.kind, flow::BoardItemKind::UnreviewedProposal);
         // The agent on probation takes review work first; the author never reviews its own.
         assert_eq!(rows[0].suggested.as_deref(), Some(newbie.as_str()));
         // A fresh item calls less strongly.
-        let fresh = board(&view, 1_000_000);
+        let fresh = board(&view, 1_000_000, true);
         assert!(fresh[0].item.stimulus < rows[0].item.stimulus);
         assert!(fresh[0].nearest_threshold.is_some());
     }

@@ -944,3 +944,49 @@ fn forms_offer_choices_and_flag_names() {
     let blocked = super::form(FlowId::Invite, &Fake { role: Some(WorkspaceRole::Viewer), ..Fake::default() }, &Inputs::new());
     assert!(blocked.blocked);
 }
+
+/// Rules 4: an agent added on a host carries its own run spec, so no
+/// workspace runtime is written first: one passkey, not two.
+#[test]
+fn on_rules_4_an_agent_on_a_host_asks_for_one_passkey() {
+    let mut f = Fake { rules: 4, ..with_gateway_box() };
+    let i = inputs(&[("name", "coder"), ("source", "gateway:gw-home"), ("model", "auto")]);
+    assert_eq!(super::form(FlowId::Agent, &f, &i).confirmations, 1);
+    let o = run_(FlowId::Agent, &mut f, &[("name", "coder"), ("source", "gateway:gw-home"), ("model", "auto")]);
+    assert_eq!(o.exit, exit::OK, "{:?}", ids(&o));
+    assert_eq!(f.writes, ["add_agent_run coder on box-1-id /gw-home/auto"], "no runtime first");
+    assert!(f.runtimes.is_empty(), "{:?}", f.runtimes);
+    assert_eq!(f.confirms, ["1 of 1: Add @coder"]);
+    assert_eq!(o.results.get("confirmations").map(String::as_str), Some("1"));
+}
+
+/// agy on a box with "May run local servers": the grant is its own signed
+/// write, so it is counted and announced like the others, never a surprise
+/// third prompt. Rules 3: the runtime, the agent, the grant; rules 4: the
+/// agent and the grant.
+#[test]
+fn the_local_servers_grant_is_counted_with_the_others() {
+    let agy_box = || Fake {
+        surface: Surface::Desktop,
+        passkey_writes: true,
+        host_sources: vec![super::fake::offer("box-1-id", "box-1", "cli", "antigravity", "", Some(true), &[])],
+        ..Fake::default()
+    };
+    let args = [("name", "agy"), ("source", "antigravity"), ("runs-on", "box-1-id"), ("local-servers", "on")];
+    let mut f = agy_box();
+    assert_eq!(super::form(FlowId::Agent, &f, &inputs(&args)).confirmations, 3);
+    let o = run_(FlowId::Agent, &mut f, &args);
+    assert_eq!(o.exit, exit::OK, "{:?}", ids(&o));
+    assert_eq!(f.confirms.len(), 3, "{:?}", f.confirms);
+    assert!(f.confirms[0].starts_with("1 of 3: Define "), "{:?}", f.confirms);
+    assert_eq!(&f.confirms[1..], ["2 of 3: Add @agy", "3 of 3: Let @agy run local servers"]);
+    assert_eq!(f.writes.last().map(String::as_str), Some("set_local_servers agy true"));
+
+    let mut f = Fake { rules: 4, ..agy_box() };
+    assert_eq!(super::form(FlowId::Agent, &f, &inputs(&args)).confirmations, 2);
+    let o = run_(FlowId::Agent, &mut f, &args);
+    assert_eq!(o.exit, exit::OK, "{:?}", ids(&o));
+    assert_eq!(f.confirms, ["1 of 2: Add @agy", "2 of 2: Let @agy run local servers"]);
+    assert!(f.writes[0].starts_with("add_agent_run agy on box-1-id "), "{:?}", f.writes);
+    assert_eq!(f.writes.len(), 2, "{:?}", f.writes);
+}

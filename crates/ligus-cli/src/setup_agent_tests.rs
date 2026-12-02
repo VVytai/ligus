@@ -1,17 +1,17 @@
 //! The one-step agent end to end (workspace model v3, 17.4 and H4): on a
-//! real rules-3 workspace on the in-process test relay, Alex's desk adds
-//! @coder on a model gateway his laptop offers, placed on the laptop, in one
-//! run of `ligus setup agent`. It writes one workspace runtime (whose client
-//! follows the gateway's wire) and one agent record carrying its host, asks
-//! for the passkey twice (Confirm 1 of 2), and the laptop's own fold accepts
-//! both. A second agent on the same model reuses the runtime: one event, one
+//! real workspace (rules 4, as new ones are) on the in-process test relay,
+//! Alex's desk adds @coder on a model gateway his laptop offers, placed on
+//! the laptop, in one run of `ligus setup agent`. It writes one agent
+//! record carrying its own run spec (the gateway and model) and its host,
+//! with no workspace runtime first, asks for the passkey once, and the
+//! laptop's own fold accepts it. A second agent is the same: one event, one
 //! passkey.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use ligus_core::agent_run::Placement;
-use ligus_core::{workspace_config_session_id, HostKind, HostModelGateway, HostOffer, ModelProviderKind, OfferKind, SessionEvent, WorkspaceHost};
+use ligus_core::{workspace_config_session_id, HostKind, HostModelGateway, HostOffer, OfferKind, SessionEvent, WorkspaceHost};
 use ligus_runtime::chat_service::{PresenceProvider, PresenceRequest};
 use ligus_runtime::setup::{self, FlowId, Inputs, RunOpts, Secrets};
 
@@ -71,27 +71,27 @@ async fn coder_on_a_gateway_model_placed_on_a_host_in_one_step() {
     };
 
     let before = config_events(&w.desk, ws).len();
-    assert_eq!(run("coder", &ceremonies), 2, "the form said Confirm 1 of 2");
+    assert_eq!(run("coder", &ceremonies), 1, "the form said one passkey");
     let new: Vec<SessionEvent> = config_events(&w.desk, ws).split_off(before);
-    assert_eq!(new.len(), 2, "one runtime, one agent: {new:?}");
-    let SessionEvent::WorkspaceRuntimeUpserted { runtime } = &new[0] else { panic!("{:?}", new[0]) };
-    assert_eq!((runtime.gateway.as_str(), runtime.model.as_str(), runtime.provider), ("gw-home", "auto", ModelProviderKind::Custom));
-    assert!(runtime.endpoint.is_empty(), "no address on the log");
-    let SessionEvent::AgentUpserted { agent } = &new[1] else { panic!("{:?}", new[1]) };
-    assert_eq!((agent.name.as_str(), agent.runtime_id.as_str(), agent.host_id.as_str()), ("coder", runtime.id.as_str(), lap_id.as_str()));
+    assert_eq!(new.len(), 1, "one agent record, no workspace runtime first: {new:?}");
+    let SessionEvent::AgentUpserted { agent } = &new[0] else { panic!("{:?}", new[0]) };
+    let run_spec = agent.run.as_ref().expect("the agent carries its run spec");
+    assert_eq!((run_spec.source.as_str(), run_spec.model.as_str()), ("gw-home", "auto"));
+    assert_eq!((agent.name.as_str(), agent.host_id.as_str()), ("coder", lap_id.as_str()));
+    assert!(agent.runtime_id.starts_with("run:"), "{}", agent.runtime_id);
     assert_eq!(agent.placement, Some(Placement::Host { host_id: lap_id.clone() }));
-    assert_eq!(ceremonies.load(Ordering::SeqCst), 2, "two passkey confirmations, one per event");
+    assert_eq!(ceremonies.load(Ordering::SeqCst), 1, "one passkey confirmation");
 
-    // The laptop's own fold accepts both.
+    // The laptop's own fold accepts it.
     sync_once(&w.desk).await.unwrap();
     sync_once(&lap).await.unwrap();
     let svc = open_service(&lap).unwrap();
     let cfg = svc.workspace_config(ws).unwrap().unwrap();
     let a = cfg.agents().iter().find(|a| a.name == "coder").expect("@coder on the laptop's fold");
     assert_eq!(a.host_id, lap_id);
-    assert!(svc.list_workspace_runtimes(ws).unwrap().iter().any(|r| r.id == a.runtime_id));
+    assert_eq!(a.run.as_ref().map(|r| r.source.as_str()), Some("gw-home"));
 
-    // A second agent on the same model: the runtime is reused.
+    // A second agent on the same model: one event, one passkey too.
     let c2 = Arc::new(AtomicUsize::new(0));
     let before = config_events(&w.desk, ws).len();
     assert_eq!(run("reviewer", &c2), 1);

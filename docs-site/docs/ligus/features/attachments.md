@@ -10,7 +10,7 @@ File sharing is **off** in a new workspace. An Admin turns it on in
 your device: the message records its path, your own agents can read it, and
 other members see only its name.
 
-## Turning it on (Admins)
+## Turning it on (Admins) {#turning-it-on-admins}
 
 **Settings → File attachments** holds the workspace's attachment policy. It is
 part of the signed workspace rules, so changing it needs an Admin and a
@@ -42,7 +42,7 @@ A policy change also applies to files shared before it: once sharing is off,
 or a type is blocked, or the size cap is lowered, no device fetches, previews
 or saves a file the new policy refuses, and agents no longer get it.
 
-### Blocked files
+### Blocked files {#blocked-files}
 
 **Settings → File attachments → Blocked files** lists files that are refused
 by the SHA-256 of their content. An Admin can block a file without a passkey,

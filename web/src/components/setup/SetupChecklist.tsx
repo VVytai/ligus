@@ -141,7 +141,7 @@ export function SetupChecklistPane({ initial }: { initial?: Checklist } = {}) {
   return (
     <Section
       title="Set up Ligus"
-      info="One line for each part of your setup, the same on this desktop, in ligus setup, lt and your phone's Health. Grey means you haven't set it up (some parts are optional); a dot means it wants a look. Clean up lists what's left over and removes nothing until you confirm."
+      help="setup.checklist" info="One line for each part of your setup, the same on this desktop, in ligus setup, lt and your phone's Health. Grey means you haven't set it up (some parts are optional); a dot means it wants a look. Clean up lists what's left over and removes nothing until you confirm."
     >
       {q.isError && <p className="text-[13px] text-ink-soft">Couldn't read your setup: {errMsg(q.error)}</p>}
       {!q.data && !q.isError && <p className="text-[13px] text-ink-soft">Reading your setup…</p>}

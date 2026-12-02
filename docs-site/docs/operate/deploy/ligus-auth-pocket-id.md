@@ -25,7 +25,7 @@ the relay, while Ligus presence will gate admin events in a workspace.
 cd deploy/compose/langstroth-auth-pocket-id
 mkdir -p secrets && chmod 700 secrets
 docker run --rm -v "$PWD/secrets:/out" --user "$(id -u)" \
-  ghcr.io/langstroth-ai/langstroth-auth:0.3.0 keygen --out /out/signing-key
+  ghcr.io/langstroth-ai/langstroth-auth:0.5.0 keygen --out /out/signing-key
 # public_key=3b6a27bc…
 echo "LANGSTROTH_RELAY_TOKEN_PUBKEY=3b6a27bc…" > .env
 ```

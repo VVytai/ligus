@@ -28,8 +28,8 @@ AC_TOOL=ligus-k8s
 # The relay chart the ligus chart depends on (optional dependency, but Helm
 # needs it present to render). Same pin as .github/workflows/kind-e2e.yml.
 RELAY_REPO_URL=${LIGUS_RELAY_REPO_URL:-https://github.com/langstroth-ai/langstroth-relay.git}
-RELAY_REF=${LIGUS_RELAY_REF:-c01534a1699fbb9d479bb544f79c70d4737cafc7}
-RELAY_CHART_VERSION=0.3.0
+RELAY_REF=${LIGUS_RELAY_REF:-be28f5dff482284cb5ec641f4f690042437d01e1}
+RELAY_CHART_VERSION=0.5.0
 MANAGED_LABEL=ligus.ai/managed-by
 MANAGED_VALUE=ligus-k8s
 RELEASE_LABEL=ligus.ai/release
@@ -188,7 +188,7 @@ FLAGS
                            --image-digest sha256:... (a digest overrides the tag)
   --relay-image-repository R, --relay-image-tag T
                            trial: the in-release relay's image (default
-                           ghcr.io/langstroth-ai/langstroth-relay:0.3.0)
+                           ghcr.io/langstroth-ai/langstroth-relay:0.5.0)
   --relay-url URL          team-external-relay: the relay, https:// only (required there)
   --relay-namespace NS     team-in-cluster-relay: where the relay runs (default langstroth-relay)
   --workspace-secret NAME  the workspace Secret (default <release>-workspace)

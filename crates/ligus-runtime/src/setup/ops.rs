@@ -393,6 +393,13 @@ pub trait SetupOps {
             Err(OpsError::Unsupported)
         }
     }
+    /// Add an agent that carries its own run spec (rules 4): `run` is
+    /// (harness, source, model), `host_id` where it runs (empty: its owner's
+    /// own devices). One record, one event, and no workspace runtime first.
+    fn add_agent_run(&mut self, name: &str, run: &(String, String, String), host_id: &str) -> OpsResult<Uuid> {
+        let _ = (name, run, host_id);
+        Err(OpsError::Unsupported)
+    }
     /// Change an existing agent in one record (Change model…, Runs on…).
     fn change_agent(&mut self, agent_id: Uuid, edit: &AgentEdit) -> OpsResult<()> {
         Err(OpsError::Unsupported)

@@ -22,7 +22,7 @@ Step-by-step skills: [`.claude/skills/ligus-deploy-k8s`](.claude/skills/ligus-de
 
 Kubernetes is a **preview**. The `ligus` chart and image are not published:
 build the image from `deploy/container/Dockerfile` and install the chart from
-this checkout. The relay chart and image (0.3.0) are published to
+this checkout. The relay chart and image (0.5.0) are published to
 `ghcr.io/langstroth-ai`; install pulls the relay chart from there, or from a
 relay checkout (`--relay-chart`) or a pinned fetch (`--fetch-relay-chart`).
 

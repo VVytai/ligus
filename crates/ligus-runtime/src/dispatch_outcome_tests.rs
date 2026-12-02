@@ -86,6 +86,24 @@ fn route_seen(svc: &ChatService, fx: &Fx, trigger: Uuid, now: Timestamp) -> Opti
     tr::pending_route(&s, &m, &links, false, &here, &view, now).map(|p| p.route)
 }
 
+/// [`route_seen`] with every host online.
+fn route_seen_online(svc: &ChatService, fx: &Fx, trigger: Uuid, now: Timestamp) -> Option<TurnRoute> {
+    let s = svc.load_in(fx.wid, fx.chat).unwrap().unwrap();
+    let m = s.messages.iter().find(|m| m.id == trigger).unwrap().clone();
+    let facts = HostFacts::load(svc, fx.wid);
+    let online = |_: &WorkspaceHost| true;
+    let status = |_: &str| None;
+    let view = facts.view(&online, &status);
+    let links = svc.device_links(fx.wid).unwrap_or_default();
+    let me = svc.author().id.clone();
+    let here_dev = svc.device_id().to_string();
+    let here = |a: Option<&WorkspaceAgent>| {
+        let (owner, host) = a.map(|a| (a.owner_actor_id.clone(), a.as_judged().host_id.clone())).unwrap_or_default();
+        Here { eligible: runs_here_linked(false, &links, &s, &me, &owner, host_binding(&host, &here_dev)), resolves: Ok(()) }
+    };
+    tr::pending_route(&s, &m, &links, false, &here, &view, now).map(|p| p.route)
+}
+
 fn after(trigger_at: Timestamp, secs: i64) -> Timestamp {
     Timestamp::from_unix_seconds(trigger_at.inner().unix_timestamp() + secs)
 }
@@ -143,6 +161,32 @@ fn an_offline_hosts_turn_waits_then_runs_here_once_on_request() {
     assert_eq!((o.status, o.model.as_str(), o.host.as_str()), (ReplyStatus::Ok, "opus", desk_dev.as_str()));
     let t = s.turn(trigger.id, None).unwrap();
     assert_eq!(t.state, ligus_core::turn::TurnState::Posted);
+}
+
+/// An agent on another of the sender's devices that is online but never
+/// takes the turn (an older build, or stuck): past the claim timeout the
+/// sender's chat says so, with "Run here this time", instead of nothing.
+/// Once that device claims it, the line goes.
+#[test]
+fn an_online_host_that_doesnt_pick_the_turn_up_gets_a_line() {
+    let mut fx = fixture();
+    let box_id = fx.boxed.device_id().to_string();
+    let trigger = fx.desk.post_user_message(fx.chat, fx.wid, "@coder you there").unwrap();
+    let at = trigger.created_at;
+    // A healthy host claims well within the timeout: no row meanwhile.
+    assert_eq!(route_seen_online(&fx.desk, &fx, trigger.id, after(at, 5)), None);
+    let late = route_seen_online(&fx.desk, &fx, trigger.id, after(at, tr::OWNER_GRACE_SECS + 1)).expect("a line once the wait is over");
+    assert_eq!(late, TurnRoute::NotPickedUp { host: box_id.clone(), since: route_since(&fx, trigger.id) });
+    assert_eq!(late.state(), Some("queued"));
+    let facts = HostFacts::load(&fx.desk, fx.wid);
+    let label = |h: &str| facts.label(h);
+    assert_eq!(tr::line(&late, &tr::Names { agent: "coder", owner: "Ana", host: &label }), "@coder runs on box-1, which is online but hasn't picked this up yet.");
+    let links = fx.desk.device_links(fx.wid).unwrap_or_default();
+    tr::run_here_allowed(Some(&fx.coder), &late, links.person("u1"), &links, &Ok(())).expect("Ana may run it here this time");
+    // The box takes it: no line.
+    let live = |_: Uuid| true;
+    assert_eq!(fx.boxed.dispatch_turn(fx.chat, fx.wid, trigger.id, None, DispatchCtx::plain(&live)).unwrap(), ligus_core::dispatch::Step::Run);
+    assert_eq!(route_seen_online(&fx.desk, &fx, trigger.id, after(at, tr::OWNER_GRACE_SECS + 1)), None);
 }
 
 fn route_since(fx: &Fx, trigger: Uuid) -> Timestamp {

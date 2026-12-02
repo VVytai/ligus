@@ -337,6 +337,7 @@ fn handle(host: &Arc<TunnelHost>, router: &session::Routers, v: &Value, stop: wa
             let admissible = match &mode {
                 Mode::Session { pid } => host.registry.is_active(pid),
                 Mode::Enroll { eid } => host.window_psk(eid).is_some(),
+                Mode::Direct => false,
             };
             if !admissible || host.sessions.load(Ordering::SeqCst) >= host.max_sessions.load(Ordering::SeqCst) {
                 reject(host, &sid);

@@ -125,7 +125,7 @@ function DearthPanel({ d, onChanged, onOpenPeople }: { d: DearthStateDto; onChan
   const fieldStyle = { borderColor: "var(--ligus-line)", background: "var(--ligus-panel)", color: "var(--ligus-ink)" };
   return (
     <>
-      <Section id="guarded-mode" title="Guarded mode" info={GUARDED_INFO}>
+      <Section id="guarded-mode" title="Guarded mode" help="guards.dearth-mode" info={GUARDED_INFO}>
         <div
           className="rounded-xl border p-3"
           data-testid="guarded-card"
@@ -281,7 +281,7 @@ function HygienePanel() {
   return (
     <Section
       title="Hygiene"
-      info="Every few hours Ligus removes worktrees agents left behind (saving any unfinished edits as a patch), removes the checkouts of deleted or archived chats (their branches are kept), and sets aside proposals whose changes no longer apply to their chat's branch."
+      help="guards.hygiene" info="Every few hours Ligus removes worktrees agents left behind (saving any unfinished edits as a patch), removes the checkouts of deleted or archived chats (their branches are kept), and sets aside proposals whose changes no longer apply to their chat's branch."
       action={
         <Button disabled={run.isPending} onClick={() => run.mutate()}>
           Sweep now
@@ -324,7 +324,7 @@ function ThrottlePanel() {
   return (
     <Section
       title="Plan windows"
-      info={`Near a subscription's usage limit, agents back off in steps instead of all stopping at once: scheduled runs pause from about ${t.backgroundPct}%, workflow stages and agent hand-offs from about ${t.workflowPct}% (each agent at a slightly different point). Your own requests always run.`}
+      help="guards.plan-windows" info={`Near a subscription's usage limit, agents back off in steps instead of all stopping at once: scheduled runs pause from about ${t.backgroundPct}%, workflow stages and agent hand-offs from about ${t.workflowPct}% (each agent at a slightly different point). Your own requests always run.`}
     >
       {t.windows.length === 0 ? (
         <div data-testid="no-windows">

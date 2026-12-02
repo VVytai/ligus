@@ -107,7 +107,7 @@ a chat by hand.
 The detectors only record what kind of thing they found (a credential type, a
 marker name, a count), never the content.
 
-## Hygiene
+## Hygiene {#hygiene}
 
 Agents leave things behind: a turn interrupted by a crash leaves its git
 worktree, a deleted chat leaves its checkout, a proposal waits for review
@@ -126,7 +126,7 @@ repository (**Sweep now** in Settings → Guards runs it at once):
   marked **stale** and taken out of the Review inbox (you can still restore
   it), instead of sitting there forever.
 
-## Plan windows: staggered throttles
+## Plan windows: staggered throttles {#plan-windows-staggered-throttles}
 
 Subscription runtimes (Claude Code, Codex, Copilot, Antigravity) have usage
 windows, such as Claude's five-hour and weekly limits. Instead of every agent
@@ -173,7 +173,7 @@ loops and are not affected.
 A workspace starts with one agent on your device, and a quiet tip in the
 status bar at the foot of the window suggests growing it only when the
 workspace's occupancy says so (the one banner at the top is kept for states
-that block work, like lockdown and dearth mode):
+that block work, like a lockdown and Guarded mode):
 
 - **Add an always-on host** when requests keep waiting for an agent whose
   machine is offline (a `ligus serve` box answers while laptops sleep);
