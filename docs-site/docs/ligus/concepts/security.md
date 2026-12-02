@@ -197,7 +197,8 @@ turns refused, where neither is available. The table shows the first.
 - **Egress proxy.** Each turn gets its own HTTP `CONNECT` proxy on
   `127.0.0.1`, with a random credential in the child's `HTTPS_PROXY`. It
   allows exactly the runtime's model endpoints (Claude Code:
-  `api.anthropic.com`, `console.anthropic.com`, `claude.ai`; Codex:
+  `api.anthropic.com`, `platform.claude.com` (where its sign-in token is
+  refreshed), `console.anthropic.com`, `claude.ai`; Codex:
   `api.openai.com`, `chatgpt.com`, `auth.openai.com`; Copilot:
   `api.githubcopilot.com`, `github.com`, `api.github.com`; Antigravity: the
   Google endpoints; an API runtime: its base URL) plus the hosts of the MCP
@@ -955,6 +956,15 @@ it. So the changes that decide who can do what in a workspace also need a
   the iPhone app asks directly.
 - **Agents never count as you.** An agent's output can't vote, approve or
   administer, whatever it says.
+
+### The recovery key {#recovery-key}
+
+The **recovery key** is 24 words that stand in for a lost passkey: with it,
+you confirm in the same sheet and register a new passkey. Without it, someone
+who loses every passkey can't make those changes again. Ligus shows it once,
+when you create your first workspace; see it again or make a new one in
+**Settings → Passkeys & keys**. See
+[Recovery key](../../operate/security/runbooks.md#recovery-key).
 
 Every device checks these assertions itself, offline. The full list of
 events, what exactly is signed and how it is verified are in

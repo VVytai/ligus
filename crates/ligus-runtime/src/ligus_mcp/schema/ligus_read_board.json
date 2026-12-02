@@ -1,5 +1,5 @@
 {
-  "description": "Read the workspace flow board: marks, hand-offs and open asks.",
+  "description": "Read the workspace's working notes (marks: files someone is working on, asked not to be touched, or wants reviewed), recent hand-offs in this chat, and its open questions to people.",
   "inputSchema": {
     "additionalProperties": false,
     "properties": {},

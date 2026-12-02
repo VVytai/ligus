@@ -33,10 +33,10 @@ concurrency:
 
 env:
   # Repository and commit holding the langstroth-relay chart and image: pinned to
-  # a tested commit (relay v0.3.0), never a moving branch. Bump it together
+  # a tested commit (relay v0.5.0), never a moving branch. Bump it together
   # with the ligus chart's langstroth-relay dependency.
   RELAY_REPO: langstroth-ai/langstroth-relay
-  RELAY_REF: c01534a1699fbb9d479bb544f79c70d4737cafc7
+  RELAY_REF: be28f5dff482284cb5ec641f4f690042437d01e1
 
 jobs:
   e2e:

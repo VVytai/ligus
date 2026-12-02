@@ -3474,6 +3474,7 @@ const VALUE_FLAGS: &[&str] = &[
     "--url",
     "--reach",
     "--code",
+    "--every",
 ];
 
 /// The positional arguments: everything that is not a flag or a flag's value.
@@ -3507,9 +3508,11 @@ const DRY_RUN_COMMANDS: &[&str] = &["add-runtime", "rm-runtime", "add-agent", "s
 fn dry_run_supported(args: &[String]) -> Result<()> {
     let cmd = args.first().map(String::as_str).unwrap_or("");
     let asked = args.iter().skip(1).take_while(|a| *a != "--").any(|a| a == "--dry-run");
-    if asked && !DRY_RUN_COMMANDS.contains(&cmd) {
+    // `ligus repos sync-fork --dry-run` (no other `repos` subcommand has one).
+    let sub_ok = cmd == "repos" && args.get(1).map(String::as_str) == Some("sync-fork");
+    if asked && !DRY_RUN_COMMANDS.contains(&cmd) && !sub_ok {
         return Err(help::usage_error(format!(
-            "`ligus {cmd}` has no --dry-run (only {} do); nothing was run",
+            "`ligus {cmd}` has no --dry-run (only {} and repos sync-fork do); nothing was run",
             DRY_RUN_COMMANDS.join(", ")
         )));
     }

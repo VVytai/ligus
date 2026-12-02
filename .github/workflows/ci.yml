@@ -152,7 +152,10 @@ jobs:
         # ubuntu-24.04, not ubuntu-latest: -latest moves to 26.04 this month,
         # which ships an AppArmor profile for bwrap and would silently change
         # the sandbox tier under test.
-        os: [ubuntu-24.04, macos-latest]
+        # MERGE_QUEUE_SKIP_MACOS=on (a repo variable) drops macOS from
+        # merge-queue runs only, for when macOS runners are backed up. Every PR
+        # still runs it, and so do pushes to main and the release workflow.
+        os: ${{ (github.event_name == 'merge_group' && vars.MERGE_QUEUE_SKIP_MACOS == 'on') && fromJSON('["ubuntu-24.04"]') || fromJSON('["ubuntu-24.04","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -271,17 +274,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: macos-latest
-            target: aarch64-apple-darwin
-          - runner: macos-latest
-            target: x86_64-apple-darwin
-          - runner: ubuntu-24.04
-            target: x86_64-unknown-linux-musl
-          - runner: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-musl
-          - runner: windows-latest
-            target: x86_64-pc-windows-msvc
+        # See MERGE_QUEUE_SKIP_MACOS above.
+        include: ${{ (github.event_name == 'merge_group' && vars.MERGE_QUEUE_SKIP_MACOS == 'on') && fromJSON('[{"runner":"ubuntu-24.04","target":"x86_64-unknown-linux-musl"},{"runner":"ubuntu-24.04-arm","target":"aarch64-unknown-linux-musl"},{"runner":"windows-latest","target":"x86_64-pc-windows-msvc"}]') || fromJSON('[{"runner":"macos-latest","target":"aarch64-apple-darwin"},{"runner":"macos-latest","target":"x86_64-apple-darwin"},{"runner":"ubuntu-24.04","target":"x86_64-unknown-linux-musl"},{"runner":"ubuntu-24.04-arm","target":"aarch64-unknown-linux-musl"},{"runner":"windows-latest","target":"x86_64-pc-windows-msvc"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:

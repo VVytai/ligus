@@ -18,7 +18,7 @@ Kubernetes, always-on `ligus serve` hosts) is in
 
 ---
 
-## Why Ligus
+## Why Ligus {#why-ligus}
 
 Most "AI for code" tools assume one developer, one model, one
 machine. Ligus flips that:

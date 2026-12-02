@@ -887,9 +887,13 @@ impl ApproverSession {
 
     /// The person declined: a `declined` result and a `cancelled` abort.
     pub async fn decline(&mut self) -> Result<(), ApproverError> {
+        use super::presence_ask::declined_anyway;
         self.offered = None;
-        self.post_result(Outcome::Declined, None).await?;
-        post_abort(&self.client, &self.keys, &self.request, &self.signer, AbortReason::Cancelled).await
+        // The requester deletes the request once it reads the result: a
+        // post that finds it gone is the decline done.
+        declined_anyway(self.post_result(Outcome::Declined, None).await)?;
+        self.ended = true;
+        declined_anyway(post_abort(&self.client, &self.keys, &self.request, &self.signer, AbortReason::Cancelled).await)
     }
 
     /// **End this request** from the contested sheet.

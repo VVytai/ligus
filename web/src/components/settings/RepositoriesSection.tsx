@@ -13,7 +13,9 @@ import {
   setHostAlias,
   setRepoAliases,
   setRepoCoverageReporting,
+  syncForkCheckout,
   unbindRepoCheckout,
+  type ForkSyncDto,
   type HostAliasDto,
   type RepoHostCoverage,
   type WorkspaceRepoDto,
@@ -129,6 +131,20 @@ function AliasChip({ alias, accepted, onToggle }: { alias: string; accepted: boo
   );
 }
 
+/// One line for what Sync my fork did.
+export function forkSyncMessage(r: ForkSyncDto): string {
+  switch (r.state) {
+    case "updated":
+      return `${r.fork} ${r.branch} is now up to date with ${r.upstream} (${r.behind} commit${r.behind === 1 ? "" : "s"})`;
+    case "wouldUpdate":
+      return `${r.fork} ${r.branch} is ${r.behind} commit${r.behind === 1 ? "" : "s"} behind ${r.upstream}`;
+    case "forkAhead":
+      return `${r.fork} ${r.branch} has commits ${r.upstream} doesn't: nothing to sync`;
+    default:
+      return `${r.fork} ${r.branch} is already up to date with ${r.upstream}`;
+  }
+}
+
 function RepoRow({ r, data, refresh }: { r: WorkspaceRepoDto; data: WorkspaceReposDto; refresh: () => void }) {
   const [cloning, setCloning] = useState(false);
   const [keeping, setKeeping] = useState(false);
@@ -144,6 +160,15 @@ function RepoRow({ r, data, refresh }: { r: WorkspaceRepoDto; data: WorkspaceRep
   const admin = data.canAdmin && !r.removed;
   const rm = useRowMenu(`Actions for ${r.name}`, [
     ...(scratchInfo ? [{ label: "Keep it as a repo…", onSelect: () => setKeeping(true) }] : []),
+    ...(!r.removed && r.here.path && r.here.fork
+      ? [
+          {
+            label: "Sync my fork",
+            onSelect: () =>
+              void run("Couldn't sync your fork", async () => toast.success(forkSyncMessage(await syncForkCheckout(r.id)))),
+          },
+        ]
+      : []),
     ...(!r.removed && r.here.path
       ? [{ label: "Unbind", onSelect: () => void run("Couldn't unbind it", () => unbindRepoCheckout(r.id, r.here.path!)) }]
       : []),
@@ -211,7 +236,7 @@ function RepoRow({ r, data, refresh }: { r: WorkspaceRepoDto; data: WorkspaceRep
             <>
               <span>
                 ✓ <code className="text-xs">{r.here.path}</code>
-                {r.here.viaFork ? " (via a fork)" : ""}
+                {r.here.fork ? ` (fork of ${r.here.fork.upstream})` : r.here.viaFork ? " (via a fork)" : ""}
                 {r.here.viaAlias ? " (via alias)" : ""}
               </span>
               {r.here.state === "error" && <span className="text-xs">now points elsewhere; it no longer counts as {r.name}</span>}
@@ -319,7 +344,7 @@ export function RepositoriesSection() {
             </Button>
           ) : undefined
         }
-        info="The workspace's repositories are shared with every member. Where each one lives on a device stays on that device; other hosts show only whether they have it checked out."
+        help="repos.checkouts" info="The workspace's repositories are shared with every member. Where each one lives on a device stays on that device; other hosts show only whether they have it checked out."
       >
         {data && data.repos.length === 0 && <EmptyHint text="No repositories yet" />}
         {data?.repos.map((r) => <RepoRow key={r.id} r={r} data={data} refresh={refresh} />)}
@@ -437,7 +462,7 @@ export function HostAliasesSection({ data, refresh }: { data: WorkspaceReposDto;
           </Button>
         ) : undefined
       }
-      info="Another name for a repository host, such as the SSH host a self-hosted forge uses. It changes only how this workspace recognizes checkouts, never where git connects, and each device uses it only after someone there accepts it."
+      help="repos.aliases" info="Another name for a repository host, such as the SSH host a self-hosted forge uses. It changes only how this workspace recognizes checkouts, never where git connects, and each device uses it only after someone there accepts it."
     >
       <RowList label="Host aliases">
         {list.map((h) => (

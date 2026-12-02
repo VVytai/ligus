@@ -52,7 +52,8 @@ pub async fn serve(listener: TcpListener, app: Router, header_read: Duration, id
         tokio::spawn(async move {
             let mut b = hyper::server::conn::http1::Builder::new();
             b.timer(TokioTimer::new()).header_read_timeout(header_read).keep_alive(true);
-            let conn = b.serve_connection(io, svc);
+            // Upgrades: the phone's encrypted direct path is a WebSocket.
+            let conn = b.serve_connection(io, svc).with_upgrades();
             let mut conn = std::pin::pin!(conn);
             tokio::select! {
                 _ = conn.as_mut() => {}

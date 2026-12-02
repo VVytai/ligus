@@ -60,7 +60,7 @@ export function FolderGitSection() {
     <Section title="Folder & Git">
       <div className="flex items-center gap-1.5">
         <label className="block text-sm text-ink-soft">Root path</label>
-        <InfoTip label="Root path" text="The folder the Diff canvas and git work in." />
+        <InfoTip label="Root path" help="settings.folder" text="The folder the Diff canvas and git work in." />
       </div>
       <div className="flex gap-2">
         <input

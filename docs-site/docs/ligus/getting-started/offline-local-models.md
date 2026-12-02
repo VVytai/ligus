@@ -198,7 +198,7 @@ Ligus sends these fields only to `custom` and `ligus-daemon` runtimes,
 because hosted APIs reject fields they don't know. If a server rejects
 them anyway, Ligus retries the request without them.
 
-## Tools and MCP
+## Tools and MCP {#tools-and-mcp}
 
 Local models do much better with tools than without them. Turn on
 **Supports tools** for the runtime (the gateway preset already does).
@@ -290,7 +290,7 @@ Streamable HTTP. Add it as an `http` MCP server; see
     **Set token** on an existing HTTP server. The token stays on this
     device; see [MCP servers](../addons/mcp.md#static-bearer-tokens).
 
-## Quick tasks model
+## Quick tasks model {#quick-tasks-model}
 
 **Settings → Models → Quick tasks model** chooses the runtime used for
 chat titles. Point it at a small, fast model that doesn't reason (LFM2
@@ -330,7 +330,7 @@ chats that run long, and check recall on your own chats: in Ligus's eval,
 gemma4 12B kept all five planted facts through compaction (3 of 3 runs),
 while gpt-oss 20B dropped one of the five in every run.
 
-## Retrieval
+## Retrieval {#retrieval}
 
 Retrieval gave the model the same answer quality as handing it the
 right file, at **1/5 of the tokens** and **3× faster**. Pasting about 26k
