@@ -46,8 +46,9 @@ export function rowActionTarget(id: string): RowActionTarget {
       return { kind: "settings", tab: "account" };
     case "passkey":
     case "recovery":
-    case "upgradeRules":
       return { kind: "settings", tab: "passkeys" };
+    case "upgradeRules":
+      return { kind: "settings", tab: "rules" };
     case "deviceName":
     case "devices":
       return { kind: "devices", open: "list" };

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { DecisionCard, HOLD_MS, settledLine, waitingOn } from "./DecisionCard";
 import type { AskDto } from "@/lib/ipc";
+import { cancelAskReply, currentAskReply } from "@/lib/askReply";
 
 vi.mock("@/lib/ipc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/ipc")>()),
@@ -106,9 +107,12 @@ describe("DecisionCard", () => {
     mount(ask());
     await userEvent.click(screen.getByRole("button", { name: "SQLite" }));
     expect(ipc.answerAsk).toHaveBeenCalledWith("c1", "a1", { optionIndex: 1 });
+    // Reply is written in the chat's composer: the card never grows a text box.
     await userEvent.click(screen.getByRole("button", { name: "Reply…" }));
-    await userEvent.type(screen.getByRole("textbox", { name: "Your reply" }), "keep the dev db{Enter}");
-    expect(ipc.answerAsk).toHaveBeenCalledWith("c1", "a1", { text: "keep the dev db" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(currentAskReply()).toEqual({ sessionId: "c1", askId: "a1", agentName: "Builder" });
+    expect(screen.getByRole("button", { name: "Reply…" })).toHaveAttribute("aria-pressed", "true");
+    cancelAskReply();
     await userEvent.click(screen.getByRole("button", { name: "Not now" }));
     expect(ipc.answerAsk).toHaveBeenCalledWith("c1", "a1", { decline: true });
   });
@@ -181,6 +185,10 @@ describe("DecisionCard", () => {
     const done = ask({ live: false, open: false, answer: "Postgres", answeredBy: [{ memberId: "a", name: "Ana", atMs: 0, deviceId: "d1" }] });
     expect(settledLine(done)).toBe("Ana answered Postgres");
     expect(settledLine(ask({ live: false, open: true }))).toBe("Builder stopped waiting.");
+    // A free-text answer shows its words, as a choice does.
+    const by = [{ memberId: "a", name: "Ana", atMs: 0, deviceId: "d1" }];
+    expect(settledLine(ask({ live: false, open: false, answer: "", answerText: "keep the dev db", answeredBy: by }))).toBe("Ana answered “keep the dev db”");
+    expect(settledLine(ask({ live: false, open: false, answer: "Postgres", answerText: "but only for CI", answeredBy: by }))).toBe("Ana answered Postgres: “but only for CI”");
   });
 
   it("tags where a card came from", () => {
