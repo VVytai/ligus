@@ -8,11 +8,15 @@ import type { SetupConfirming, SetupField, SetupForm, SetupOutcome } from "@/lib
 
 let confirmingCb: ((e: SetupConfirming) => void) | null = null;
 
+const AGY_FIX = "Place it on a Linux host with bubblewrap, or pick another harness.";
+const LANDLOCK_FIX = "To fix it on that host: install bubblewrap (bwrap). Or place it on a Linux host with bubblewrap, or pick another harness.";
+
 /// The engine's agent form, shaped like setup_form's JSON for these inputs.
 function agentForm(inputs: Record<string, string>): SetupForm {
   const source = inputs.source ?? "claude-code";
   const gateway = source === "gateway:gw-home";
-  const runsOn = inputs["runs-on"] ?? (gateway ? "box-1-id" : "here");
+  const agy = source === "antigravity";
+  const runsOn = inputs["runs-on"] ?? (gateway ? "box-1-id" : agy ? "" : "here");
   const name = inputs.name ?? "";
   const who = name ? `@${name}` : "the agent";
   const f = (x: Partial<SetupField> & { id: string; label: string; type: SetupField["type"] }): SetupField => ({ required: false, ...x });
@@ -37,6 +41,7 @@ function agentForm(inputs: Record<string, string>): SetupForm {
             default: "claude-code",
             options: [
               { value: "claude-code", label: "Claude Code", hint: "signed in · this Mac" },
+              { value: "antigravity", label: "Google Antigravity CLI", hint: "signed in · this Mac · also mac-mini, home-server, build-1" },
               { value: "gateway:gw-home", label: "gw-home (OpenAI API)", hint: "offered by box-1" },
               { value: "key:anthropic", label: "Anthropic API key", hint: "the key stays on this Mac" },
             ],
@@ -71,8 +76,22 @@ function agentForm(inputs: Record<string, string>): SetupForm {
             type: "choice",
             required: true,
             default: runsOn,
-            note: runsOn === "here" ? "Turns run on this device while Ligus is open." : `Turns run on box-1. When it's offline, ${who} waits.`,
-            options: gateway
+            note: agy
+              ? runsOn
+                ? `Turns run on build-1. When it's offline, ${who} waits.`
+                : "2 hosts offer Google Antigravity CLI: pick where turns run."
+              : runsOn === "here"
+                ? "Turns run on this device while Ligus is open."
+                : `Turns run on box-1. When it's offline, ${who} waits.`,
+            options: agy
+              ? [
+                  { value: "here", label: "This device", hint: "agy can't run on macOS", disabled: true, fix: AGY_FIX },
+                  { value: "mini-id", label: "mac-mini", hint: "agy can't run on macOS", disabled: true, fix: AGY_FIX },
+                  { value: "home-id", label: "home-server", hint: "agy needs bubblewrap: Landlock only here", disabled: true, fix: LANDLOCK_FIX },
+                  { value: "build-1-id", label: "build-1", hint: "signed in" },
+                  { value: "box-2-id", label: "box-2", hint: "doesn't offer Google Antigravity CLI", disabled: true },
+                ]
+              : gateway
               ? [
                   { value: "box-1-id", label: "box-1", hint: "ready" },
                   { value: "here", label: "This device", hint: "gw-home runs only on a host that offers it", disabled: true },
@@ -169,6 +188,50 @@ describe("Add an agent", () => {
     expect(secrets).toEqual({});
     expect(await screen.findByText("@coder created, runs on box-1")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
+  });
+
+  it("agy: places it can't run are dimmed with why, and the fix shows until one that can is picked", async () => {
+    renderSheet({ initialName: "gem" });
+    await userEvent.click(await screen.findByRole("radio", { name: /Google Antigravity CLI/ }));
+    await waitFor(() => expect(lastFormInputs().source).toBe("antigravity"));
+    const here = await screen.findByRole("radio", { name: /This device/ });
+    expect(here).toBeDisabled();
+    expect(here).toHaveTextContent("agy can't run on macOS");
+    expect(here).toHaveAttribute("data-tip", AGY_FIX);
+    expect(screen.getByRole("radio", { name: /^mac-mini/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /^home-server/ })).toHaveTextContent("Landlock only here");
+    // A host that doesn't offer it at all stays hidden, as before.
+    expect(screen.queryByRole("radio", { name: /box-2/ })).toBeNull();
+    const fix = screen.getByTestId("runs-on-fix");
+    expect(fix).toHaveTextContent(AGY_FIX);
+    expect(fix).toHaveTextContent("install bubblewrap");
+    const build = screen.getByRole("radio", { name: /^build-1/ });
+    expect(build).toBeEnabled();
+    await userEvent.click(build);
+    await waitFor(() => expect(screen.queryByTestId("runs-on-fix")).toBeNull());
+    await waitFor(() => expect(screen.getByTestId("note-runs-on")).toHaveTextContent("Turns run on build-1."));
+  });
+
+  it("agy with nowhere to run: the picker says so and suggests another harness", async () => {
+    const nowhere = "Nowhere here can run Google Antigravity CLI: it needs a Linux host with bubblewrap. Pick another harness, or set up such a host.";
+    (ipc.setupForm as ReturnType<typeof vi.fn>).mockImplementation(async (_flow: string, inputs: Record<string, string>) => {
+      const form = agentForm(inputs);
+      if (inputs.source !== "antigravity") return form;
+      for (const st of form.steps)
+        for (const f of st.fields ?? [])
+          if (f.id === "runs-on") {
+            f.options = (f.options ?? []).filter((o) => o.value !== "build-1-id");
+            f.note = nowhere;
+          }
+      return form;
+    });
+    renderSheet({ initialName: "gem" });
+    await userEvent.click(await screen.findByRole("radio", { name: /Google Antigravity CLI/ }));
+    await waitFor(() => expect(screen.getByTestId("note-runs-on")).toHaveTextContent(nowhere));
+    expect(screen.getByRole("radio", { name: /This device/ })).toBeDisabled();
+    expect(screen.queryByTestId("runs-on-fix")).toBeNull();
+    expect(screen.getByRole("button", { name: "Add @gem" })).toBeDisabled();
+    (ipc.setupForm as ReturnType<typeof vi.fn>).mockImplementation(async (_flow: string, inputs: Record<string, string>) => agentForm(inputs));
   });
 
   it("says how many passkeys an add asks for when it is three", async () => {

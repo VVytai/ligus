@@ -558,6 +558,12 @@ pub struct WorkspaceAgentDto {
     /// Whether this device's person may change who may use it, its budgets,
     /// and see its usage (its owner; an Admin on a shared agent).
     pub can_manage_access: bool,
+    /// One calm line when the agent is placed where its harness can't run
+    /// (agy on a Mac or a Landlock-only Linux host), with the fix. Absent
+    /// when it runs there or that isn't known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub placement_note: Option<String>,
 }
 
 /// One member's use of an agent, as the device that runs it counted it.

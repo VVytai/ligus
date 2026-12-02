@@ -5573,7 +5573,7 @@ mod tests {
         let wid = Uuid::new_v4();
         svc.create_chat("A", wid, "anthropic").unwrap();
         svc.ensure_workspace_config(wid).unwrap();
-        let status = ligus_core::HostStatus { build: "0.5.0".into(), offers: vec![ligus_core::OfferStatus { name: "codex".into(), ready: true, models: vec!["gpt-5.3-codex".into()], ..Default::default() }], refuses: vec![], refused_agents: vec![] };
+        let status = ligus_core::HostStatus { build: "0.5.0".into(), offers: vec![ligus_core::OfferStatus { name: "codex".into(), ready: true, models: vec!["gpt-5.3-codex".into()], ..Default::default() }], refuses: vec![], refused_agents: vec![], ..Default::default() };
         crate::host_offers::set_local_status(Some(status.clone()));
         let beat = svc.signed_beat(wid, Vec::new());
         crate::host_offers::set_local_status(None);

@@ -260,11 +260,16 @@ pub struct Choice {
     /// Can't be picked now (`hint` says why).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub disabled: bool,
+    /// What to do instead, for a disabled choice a picker keeps shown
+    /// (dimmed, with `hint`): a host whose OS or sandbox can't run the
+    /// harness at all. Other disabled choices a picker may hide.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fix: Option<String>,
 }
 
 impl Choice {
     pub fn new(value: impl Into<String>, label: impl Into<String>) -> Self {
-        Choice { value: value.into(), label: label.into(), hint: None, disabled: false }
+        Choice { value: value.into(), label: label.into(), hint: None, disabled: false, fix: None }
     }
     pub fn hint(mut self, h: impl Into<String>) -> Self {
         let h = h.into();
@@ -273,6 +278,13 @@ impl Choice {
     }
     pub fn disabled(mut self, d: bool) -> Self {
         self.disabled = d;
+        self
+    }
+    /// Disabled, kept shown, with why and what to do instead.
+    pub fn unfit(mut self, why: impl Into<String>, fix: impl Into<String>) -> Self {
+        self.disabled = true;
+        self.hint = Some(why.into());
+        self.fix = Some(fix.into());
         self
     }
 }

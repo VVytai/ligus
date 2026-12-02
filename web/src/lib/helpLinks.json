@@ -10,6 +10,7 @@
     "account.safety-code": "ligus/concepts/identity/#safety-code",
     "agent.access": "ligus/features/agent-access/#who-can-use-an-agent",
     "agent.daily-cap": "ligus/features/agent-access/#daily-limits-and-a-spending-cap",
+    "agent.placement": "ligus/addons/byo-agents/#where-agy-runs",
     "appearance.custom-themes": "ligus/features/themes/#custom-themes",
     "appearance.density": "ligus/features/settings/#appearance",
     "appearance.mode": "ligus/features/themes/#palettes-and-appearance",

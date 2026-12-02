@@ -161,6 +161,7 @@ fn status() -> HostStatus {
         ],
         refuses: vec![],
         refused_agents: vec![],
+        ..Default::default()
     }
 }
 
@@ -210,6 +211,7 @@ fn an_oversized_status_drops_its_model_lists() {
             .collect(),
         refuses: vec![],
         refused_agents: vec![],
+        ..Default::default()
     }
     .sanitized();
     assert!(big.offers.iter().all(|o| o.models.is_empty() && !o.complete));
@@ -249,6 +251,8 @@ proptest! {
             offers: vec![OfferStatus { name: name.clone(), ready: false, why: bad.clone(), models: vec![bad.clone(), "sonnet".into()], complete: true }],
             refuses: vec![bad.clone()],
             refused_agents: vec![ligus_core::outcome::AgentRefusal { agent_id: uuid::Uuid::nil(), kind: Default::default(), why: bad.clone() }],
+            os: bad.clone(),
+            sandbox: bad.clone(),
         }
         .sanitized();
         let text = serde_json::to_string(&st).unwrap();

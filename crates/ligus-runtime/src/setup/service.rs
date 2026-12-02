@@ -310,6 +310,8 @@ pub fn host_sources(
                 why: st.map(|s| s.why.clone()).unwrap_or_default(),
                 models: st.map(|s| s.models.clone()).unwrap_or_default(),
                 complete: st.is_some_and(|s| s.complete),
+                os: status.as_ref().map(|s| s.os.clone()).unwrap_or_default(),
+                sandbox: status.as_ref().map(|s| s.sandbox.clone()).unwrap_or_default(),
             });
         }
     }

@@ -11,6 +11,7 @@ $ ligus doctor
 agent sandbox: landlock
   Landlock (ABI 8) + seccomp, without namespaces, because bubblewrap can't create a user namespace: AppArmor restricts unprivileged user namespaces on this host (kernel.apparmor_restrict_unprivileged_userns=1) and there is no AppArmor profile for /usr/bin/bwrap (Ubuntu 24.04 ships none)
   - …
+  - agy needs the bubblewrap tier, which this host lacks: add the AppArmor profile for bwrap (https://docs.langstroth.ai/operate/ops/linux-sandbox/#apparmor-profile), then restart Ligus
 warn  AppArmor        AppArmor restricts user namespaces and no profile lets /usr/bin/bwrap create them, so bubblewrap can't run
 …
 ```
