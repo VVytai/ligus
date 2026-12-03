@@ -46,8 +46,8 @@ by `authz::ka_publication_ok`).
 | Key rotation (`WorkspaceKeyRotation::seal_for_devices`, `relay_client.rs`) | the new workspace key | the config log's `ka_keys` | relay, for as long as the log is kept |
 | Box admission (`box_admission.rs:120`) | a workspace invite (carries the key) | the box's signed join request | relay mailbox |
 | Computer link (`computer_link.rs:349`) | a grant (carries the key) | the new computer's signed request | relay mailbox |
-| DM invites (`dm_delivery.rs:368`) | a workspace invite | this device's own key | relay |
-| Contacts drop box (`contacts.rs:513`) | contact drops | the contact record's key publications | relay |
+| DM invites, held copy (`dm_delivery.rs:368`) | a workspace invite | this device's own key | this device's secret store (never the relay) |
+| Contacts drop box (`contacts.rs:513`, used by DM delivery) | a DM invite | the shared config logs' keys (`co_members`), never the record's | relay |
 | Approval mailbox (`approval_mailbox/envelope.rs:248`) | code-match messages and the grant | the request (`Box`/`Computer`) or an exchange's ephemeral key | relay mailbox |
 
 **The phones never hold the workspace key.** The iPhone app uses X25519 for
@@ -141,11 +141,40 @@ A `.` never occurs in base64url, so the two can't be confused.
   for one-shot channels) gets **v2**.
 - Otherwise **v1**, unless the workspace requires post-quantum seals (2.5).
 
-One-shot channels whose request is signed (box join request, computer link
-request) gain an optional `mlkem_public` field, bound into the signed
-preimage under a new preimage version, so a relay can't strip it without
-breaking the signature. The contacts record carries the device's
-`DeviceHybridKeyPublished` envelope next to its `DeviceKeyAgreementPublished`.
+One-shot requests (box join request, computer link request) gain two
+optional fields, `mlkem_public` and `mlkem_signature`: Ed25519 by the
+requesting device's key over `"ligus-mlkem-binding-v1\0" ‖ device_id ‖
+len‖ka_public ‖ len‖mlkem_public` (`hybrid_binding.rs`). The fingerprint,
+the request's own signature and its digest are unchanged, so older desktops
+read and verify new requests and both sides show the same fingerprint across
+versions. A key without its binding, or a binding without its key, is
+refused; swapping in another ML-KEM key needs an Ed25519 forgery **today**,
+which a harvest-now attacker doesn't have.
+
+Removing both fields is still possible on the paste path (a request carried
+by a person or a chat): the request then looks like an older build's and is
+sealed v1. Through the approval mailbox it isn't, since the mailbox request
+signs the whole code with the device key. A requester that offered an ML-KEM
+key and gets a v1 seal back logs a warning (an older approver, or an altered
+request); phase 4 refuses such requests in a workspace that requires
+quantum-safe delivery, and the approver's dialog should show whether a
+request carries a quantum-safe key.
+
+DM invites are sealed per device to the keys on the **shared config logs**
+(`directory_trust::co_members`), which carry each device's
+`DeviceHybridKeyPublished`; a device's hybrid key on any shared log counts,
+since it publishes on each log separately. Contact records stay X25519-only:
+drops never seal to a record's keys, and `directory_trust::plan` drops any
+ML-KEM key it can't vouch for. The held copy of a DM invite stays sealed
+X25519-only to the device itself: it lives in the local secret store next to
+both seeds and never reaches a relay, and a hybrid seal there would only make
+it unreadable when the ML-KEM seed can't be loaded.
+
+**Open for phase 4:** a DM is a fresh workspace with no "require" setting of
+its own, and a relay serving a stale view of the shared logs can still get a
+DM invite sealed v1. Phase 4 needs a device-level rule for DM drops, and a
+sticky local memory (like `contact_newest_seen`) so a device once seen with
+a hybrid key is never sealed to classically again.
 
 ### 2.5 Requiring it, and the rotation that makes it count
 
@@ -281,8 +310,8 @@ final FIPS 203 rather than depend on a draft.
 
 1. **Primitive**: hybrid keygen, seal/open, compact form, golden vectors.
 2. **Publication and rotation**: the event, the fold, sealing rotations v2.
-3. **One-shot channels**: admission, computer link, contacts, DM invites,
-   approval-mailbox grants.
+3. **One-shot channels**: admission, computer link, DM invite drops,
+   approval-mailbox grants (done; see 2.4 for what stays open).
 4. **The setting** and its rotation; the Devices & keys row.
 5. **Tunnel PSK**: host (`ligus serve`) and the iPhone app; Android when its
    work resumes.

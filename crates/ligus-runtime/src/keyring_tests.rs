@@ -1044,7 +1044,7 @@ fn pinned_store(w: &World) -> crate::EventStore {
 }
 
 fn recipient(id: &str, ka: [u8; 32]) -> crate::directory_trust::Recipient {
-    crate::directory_trust::Recipient { device_id: id.into(), ka_public: ka }
+    crate::directory_trust::Recipient { device_id: id.into(), ka_public: ka, mlkem_public: None }
 }
 
 /// A co-member's key counts as verified only when a device certified for
@@ -1446,4 +1446,45 @@ fn an_unusable_published_key_is_left_out_not_blocking() {
     let (r, _) = w.rotate("owner");
     assert!(!r.sealed.contains_key(&eve.to_string()));
     assert!(r.sealed.contains_key(&w.people["owner"].device_id.to_string()));
+}
+
+/// A device publishes its hybrid key on each shared log separately: a log
+/// that doesn't have it yet doesn't hide another's, so DM invites to that
+/// device go out hybrid (`docs/design/hybrid-key-seal.md` phase 3).
+#[test]
+fn co_members_take_a_hybrid_key_from_any_shared_log() {
+    let plain = World::new();
+    let copy = |p: &Person| Person {
+        account_id: p.account_id,
+        account: SigningKeypair::from_seed(&p.account.seed_bytes()).unwrap(),
+        device_id: p.device_id,
+        device: SigningKeypair::from_seed(&p.device.seed_bytes()).unwrap(),
+        ka_seed: p.ka_seed,
+        pq_seed: p.pq_seed,
+    };
+    let mut hybrid = World::new_with(|p| {
+        for n in ["ada", "mara"] {
+            p.insert(n, copy(&plain.people[n]));
+        }
+    });
+    hybrid.publish_hybrid("ada");
+    let ada = &plain.people["ada"];
+    let want = ada.ka().mlkem_public_key_bytes().unwrap().to_vec();
+    for order in [[&plain, &hybrid], [&hybrid, &plain]] {
+        let mut store = crate::EventStore::open_in_memory().unwrap();
+        for w in order {
+            for env in &w.cfg {
+                store.ingest(env).unwrap();
+            }
+            let f = &w.people["owner"];
+            let fk = crate::envelope_verifier::FounderPin::fingerprint_hex(&f.account.public_key_bytes());
+            store.set_workspace_pin(w.wid, &f.account_id.to_string(), &fk).unwrap();
+        }
+        let listed = crate::directory_trust::co_members(&store, plain.people["mara"].account_id);
+        let entry = listed.iter().find(|c| c.account_id == ada.account_id).unwrap();
+        let dev = entry.devices.iter().find(|r| r.ka_public == ada.ka().public_key_bytes()).unwrap();
+        assert_eq!(dev.mlkem_public.as_ref(), Some(&want));
+        let v = crate::directory_trust::verified_recipients(&store, ada.account_id);
+        assert_eq!(v.iter().find(|r| r.ka_public == ada.ka().public_key_bytes()).unwrap().mlkem_public.as_ref(), Some(&want));
+    }
 }

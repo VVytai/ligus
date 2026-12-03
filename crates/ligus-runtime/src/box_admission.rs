@@ -46,9 +46,26 @@ pub struct JoinRequest {
     pub ka_public: Vec<u8>,
     #[serde(default)]
     pub label: String,
+    /// The box's ML-KEM-768 key (`docs/design/hybrid-key-seal.md` 2.4): with
+    /// it the code is sealed hybrid. Optional, so an older desktop still
+    /// reads the request (and seals X25519-only), and outside the
+    /// fingerprint, so both sides show the same one across versions. Bound
+    /// to the box by [`Self::mlkem_signature`] ([`crate::hybrid_binding`]).
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "ligus_core::b64_serde::opt")]
+    pub mlkem_public: Option<Vec<u8>>,
+    /// Ed25519 by the box's device key over its ML-KEM key.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "ligus_core::b64_serde::opt")]
+    pub mlkem_signature: Option<Vec<u8>>,
 }
 
 impl JoinRequest {
+    /// This request with the box's ML-KEM key, signed by its device key.
+    pub fn with_mlkem(mut self, device: &ligus_core::crypto::SigningKeypair, mlkem_public: Option<[u8; ligus_core::e2ee::MLKEM768_PUBLIC_LEN]>) -> Self {
+        self.mlkem_signature = mlkem_public.map(|m| crate::hybrid_binding::sign(device, self.device_id, &self.ka_public, &m));
+        self.mlkem_public = mlkem_public.map(|m| m.to_vec());
+        self
+    }
+
     pub fn new(account_id: Uuid, device_id: Uuid, device_public_key: &[u8], ka_public: &[u8], label: &str) -> Self {
         Self {
             v: 1,
@@ -57,6 +74,8 @@ impl JoinRequest {
             device_public_key: device_public_key.to_vec(),
             ka_public: ka_public.to_vec(),
             label: clamp_label(label),
+            mlkem_public: None,
+            mlkem_signature: None,
         }
     }
 
@@ -102,6 +121,9 @@ impl JoinRequest {
         if r.device_public_key.len() != 32 || r.ka_public.len() != 32 {
             return Err("the join request's keys are malformed".into());
         }
+        if !crate::hybrid_binding::check(&r.device_public_key, r.device_id, &r.ka_public, r.mlkem_public.as_deref(), r.mlkem_signature.as_deref()) {
+            return Err("the join request's keys are malformed".into());
+        }
         // Every surface shows the label: one that isn't its own clamp (too
         // long, or with controls, bidi or invisible characters) is refused.
         if r.label != clamp_label(&r.label) {
@@ -117,7 +139,8 @@ impl JoinRequest {
 
     /// Seal `invite` (a `hivews1:` code) to this box: `ligusadmit1:…`.
     pub fn seal(&self, invite: &str) -> Result<String, String> {
-        let blob = ligus_core::e2ee::seal(&self.ka_public, invite.as_bytes()).map_err(|e| e.to_string())?;
+        let blob = ligus_core::e2ee::seal_for(&self.ka_public, self.mlkem_public.as_deref(), invite.as_bytes())
+            .map_err(|e| e.to_string())?;
         let json = serde_json::to_vec(&blob).map_err(|e| e.to_string())?;
         Ok(format!("{SEALED_PREFIX}{}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(json)))
     }
@@ -151,6 +174,7 @@ pub fn open_admission(code: &str, ka: &ligus_core::KeyAgreementKeypair) -> Resul
         .decode(body.trim().as_bytes())
         .map_err(|_| "the admission code isn't valid base64url")?;
     let blob: ligus_core::SealedBlob = serde_json::from_slice(&bytes).map_err(|_| "the admission code is malformed")?;
+    crate::hybrid_binding::note_if_downgraded(ka, &blob, "admission code");
     let plain = zeroize::Zeroizing::new(
         ligus_core::e2ee::open(ka, &blob).map_err(|_| "this admission code was sealed to another box".to_string())?,
     );

@@ -142,8 +142,9 @@ pub(crate) fn result_more(v: &Verified) -> Vec<String> {
     parsed.more_grants.iter().take(MAX_MORE).filter_map(|c| expand(c)).collect()
 }
 
-/// A `ligusgrant1:` text's compact form: `b64u(ephemeralPublic(32) ‖
-/// ciphertext)`. `None` for anything else.
+/// A `ligusgrant1:` text's compact form: the sealed blob's
+/// [`ligus_core::SealedBlob::to_compact`] (`b64u(eph ‖ ct)`, or `"2." +
+/// b64u(eph ‖ ct_m ‖ ct)` for a hybrid grant). `None` for anything else.
 pub(crate) fn compact(grant: &str) -> Option<String> {
     use base64::Engine as _;
     let body = grant.trim().strip_prefix(crate::computer_link::GRANT_PREFIX)?;
@@ -152,10 +153,8 @@ pub(crate) fn compact(grant: &str) -> Option<String> {
     if blob.ephemeral_public.len() != 32 {
         return None;
     }
-    let mut out = blob.ephemeral_public;
-    out.extend_from_slice(&blob.ciphertext);
+    let c = blob.to_compact();
     // Only a form that comes back as exactly this text.
-    let c = super::b64::enc(&out);
     (expand(&c).as_deref() == Some(grant.trim())).then_some(c)
 }
 
@@ -163,11 +162,10 @@ pub(crate) fn compact(grant: &str) -> Option<String> {
 /// [`crate::computer_link::Grant::seal`] writes).
 pub(crate) fn expand(compact: &str) -> Option<String> {
     use base64::Engine as _;
-    let b = super::b64::dec(compact)?;
-    if b.len() <= 32 || b.len() > crate::computer_link::MAX_CODE_LEN {
+    if compact.len() > crate::computer_link::MAX_CODE_LEN {
         return None;
     }
-    let blob = ligus_core::SealedBlob { ephemeral_public: b[..32].to_vec(), ciphertext: b[32..].to_vec(), mlkem_ciphertext: None };
+    let blob = ligus_core::SealedBlob::from_compact(compact)?;
     let json = serde_json::to_vec(&blob).ok()?;
     Some(format!("{}{}", crate::computer_link::GRANT_PREFIX, base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(json)))
 }

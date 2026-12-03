@@ -131,6 +131,15 @@ pub struct LinkRequest {
     /// Ed25519 by the device key over [`LinkRequest::preimage`].
     #[serde(with = "b64")]
     pub signature: Vec<u8>,
+    /// The computer's ML-KEM-768 key: with it the grant is sealed hybrid
+    /// (`docs/design/hybrid-key-seal.md` 2.4). Optional and outside
+    /// [`Self::preimage`], so older desktops still verify the request; bound
+    /// to the device by [`Self::mlkem_signature`] ([`crate::hybrid_binding`]).
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "ligus_core::b64_serde::opt")]
+    pub mlkem_public: Option<Vec<u8>>,
+    /// Ed25519 by the device key over its ML-KEM key.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "ligus_core::b64_serde::opt")]
+    pub mlkem_signature: Option<Vec<u8>>,
 }
 
 fn previous_preimage(device_id: Uuid, key: &[u8], ka: &[u8], created_at: i64) -> Vec<u8> {
@@ -149,6 +158,14 @@ fn put(out: &mut Vec<u8>, bytes: &[u8]) {
 }
 
 impl LinkRequest {
+    /// This request with the computer's ML-KEM key, signed by `device` (the
+    /// key the request is from).
+    pub fn with_mlkem(mut self, device: &SigningKeypair, mlkem_public: Option<[u8; ligus_core::e2ee::MLKEM768_PUBLIC_LEN]>) -> Self {
+        self.mlkem_signature = mlkem_public.map(|m| crate::hybrid_binding::sign(device, self.device_id, &self.ka_public, &m));
+        self.mlkem_public = mlkem_public.map(|m| m.to_vec());
+        self
+    }
+
     /// A request for the device whose key is `device`, sealed-to key
     /// `ka_public`, made at `created_at` (unix ms). With `previous`, the
     /// request also carries that account's proof (see [`PreviousMember`]).
@@ -174,6 +191,8 @@ impl LinkRequest {
             created_at,
             previous,
             signature: Vec::new(),
+            mlkem_public: None,
+            mlkem_signature: None,
         };
         r.signature = device.sign(&r.preimage()).to_vec();
         r
@@ -222,6 +241,9 @@ impl LinkRequest {
             return Err(LinkError::Version(r.v));
         }
         if r.device_public_key.len() != 32 || r.ka_public.len() != 32 || r.signature.len() != 64 {
+            return Err(LinkError::Malformed);
+        }
+        if !crate::hybrid_binding::check(&r.device_public_key, r.device_id, &r.ka_public, r.mlkem_public.as_deref(), r.mlkem_signature.as_deref()) {
             return Err(LinkError::Malformed);
         }
         if r.label != crate::phone_enroll::clamp_label(&r.label) {
@@ -346,7 +368,8 @@ impl Grant {
         };
         body.signature = approver.sign(&body.preimage()).to_vec();
         let plain = zeroize::Zeroizing::new(serde_json::to_vec(&body).map_err(|_| LinkError::Malformed)?);
-        let blob = ligus_core::e2ee::seal(&request.ka_public, &plain).map_err(|_| LinkError::Malformed)?;
+        let blob = ligus_core::e2ee::seal_for(&request.ka_public, request.mlkem_public.as_deref(), &plain)
+            .map_err(|_| LinkError::Malformed)?;
         let json = serde_json::to_vec(&blob).map_err(|_| LinkError::Malformed)?;
         Ok(format!("{GRANT_PREFIX}{}", URL_SAFE_NO_PAD.encode(json)))
     }
@@ -362,6 +385,7 @@ impl Grant {
         let body = compact.strip_prefix(GRANT_PREFIX).ok_or(LinkError::NotAGrant)?;
         let bytes = URL_SAFE_NO_PAD.decode(body.as_bytes()).map_err(|_| LinkError::Malformed)?;
         let blob: ligus_core::SealedBlob = serde_json::from_slice(&bytes).map_err(|_| LinkError::Malformed)?;
+        crate::hybrid_binding::note_if_downgraded(ka, &blob, "link grant");
         let plain = zeroize::Zeroizing::new(ligus_core::e2ee::open(ka, &blob).map_err(|_| LinkError::NotForThisDevice)?);
         let g: GrantBody = serde_json::from_slice(&plain).map_err(|_| LinkError::Malformed)?;
         if g.v != VERSION {

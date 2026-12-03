@@ -26,6 +26,9 @@ mod agent_access_tests;
 mod dispatch_outcome_tests;
 pub mod author_gate;
 pub mod box_admission;
+pub mod hybrid_binding;
+#[cfg(test)]
+mod hybrid_channels_tests;
 pub mod builtin_tools;
 pub mod chat_service;
 pub mod checks;

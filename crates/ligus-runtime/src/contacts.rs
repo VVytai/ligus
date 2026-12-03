@@ -440,7 +440,9 @@ pub fn verify_record(
         match &env.payload {
             ligus_core::SessionEvent::DeviceKeyAgreementPublished { device_id, ka_public } if *device_id == d.certificate.device_id => {
                 let k: [u8; 32] = ka_public.as_slice().try_into().map_err(|_| "a key-agreement key is malformed".to_string())?;
-                devices.push(crate::directory_trust::Recipient { device_id: device_id.to_string(), ka_public: k });
+                // X25519 only: drops are sealed to the keys on the shared
+                // logs (hybrid there), never to a record's.
+                devices.push(crate::directory_trust::Recipient { device_id: device_id.to_string(), ka_public: k, mlkem_public: None });
             }
             _ => return Err("a key publication names another device".into()),
         }
@@ -510,7 +512,7 @@ pub fn accept_contact_record(
 pub fn seal_drop(plaintext: &[u8], recipients: &[crate::directory_trust::Recipient]) -> Result<serde_json::Value, String> {
     let mut parts = Vec::new();
     for r in recipients {
-        let blob = ligus_core::e2ee::seal(&r.ka_public, plaintext).map_err(|e| e.to_string())?;
+        let blob = ligus_core::e2ee::seal_for(&r.ka_public, r.mlkem_public.as_deref(), plaintext).map_err(|e| e.to_string())?;
         parts.push(serde_json::to_value(blob).map_err(|e| e.to_string())?);
     }
     if parts.is_empty() {
@@ -957,7 +959,7 @@ mod tests {
         use ligus_core::e2ee::KeyAgreementKeypair;
         let bob = KeyAgreementKeypair::generate().unwrap();
         let eve = KeyAgreementKeypair::generate().unwrap();
-        let r = crate::directory_trust::Recipient { device_id: "b".into(), ka_public: bob.public_key_bytes() };
+        let r = crate::directory_trust::Recipient { device_id: "b".into(), ka_public: bob.public_key_bytes(), mlkem_public: None };
         let blob = seal_drop(b"hivews1:abc", &[r]).unwrap();
         assert!(!blob.to_string().contains("\"b\""), "the blob names no device");
         assert_eq!(open_drop(&blob, &bob).as_deref(), Some(&b"hivews1:abc"[..]));

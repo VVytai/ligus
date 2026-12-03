@@ -20314,7 +20314,7 @@ mod settings_secret_tests {
         let ka = ligus_core::e2ee::KeyAgreementKeypair::generate().unwrap();
         let drop_blob = ligus_runtime::contacts::seal_drop(
             invite.as_bytes(),
-            &[ligus_runtime::directory_trust::Recipient { device_id: "d".into(), ka_public: ka.public_key_bytes() }],
+            &[ligus_runtime::directory_trust::Recipient { device_id: "d".into(), ka_public: ka.public_key_bytes(), mlkem_public: None }],
         )
         .unwrap();
         let record = ligus_runtime::contacts::build_record(&ligus_runtime::contacts::new_cid(), Uuid::new_v4(), &[7u8; 32], Vec::new(), ligus_core::Timestamp::now());

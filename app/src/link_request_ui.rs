@@ -338,7 +338,7 @@ fn make_request<H: LinkHost>(host: &H) -> Result<(LinkRequest, ligus_core::crypt
     let (device, ka) = host.keys().map_err(Failed::final_)?;
     let now = now_ms();
     link.prune_expired(now);
-    let request = LinkRequest::new(&device, &ka.public_key_bytes(), &host.label(), now, None);
+    let request = LinkRequest::new(&device, &ka.public_key_bytes(), &host.label(), now, None).with_mlkem(&device, ka.mlkem_public_key_bytes());
     link.add_pending(&request, now);
     link.save(&host.data_dir()).map_err(|e| Failed::final_(format!("Couldn't keep the request ({e}).")))?;
     Ok((request, device, ka))

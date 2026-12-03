@@ -55,8 +55,11 @@ pub fn mark_box(cfg: &Config) -> Result<ligus_runtime::StoredIdentity> {
 /// This box's join request.
 pub fn join_request(cfg: &Config, label: &str) -> Result<JoinRequest> {
     let stored = mark_box(cfg)?;
-    let ka = identity(cfg).key_agreement(stored.device.id)?;
-    Ok(JoinRequest::new(stored.account.id, stored.device.id, &stored.device.signing_public_key, &ka.public_key_bytes(), label))
+    let ids = identity(cfg);
+    let ka = ids.key_agreement(stored.device.id)?;
+    let device = ids.device_keypair(stored.device.id)?;
+    Ok(JoinRequest::new(stored.account.id, stored.device.id, &stored.device.signing_public_key, &ka.public_key_bytes(), label)
+        .with_mlkem(&device, ka.mlkem_public_key_bytes()))
 }
 
 /// Print the join request an Admin approves.

@@ -51,6 +51,9 @@ pub const MLKEM768_CIPHERTEXT_LEN: usize = 1088;
 pub struct KeyAgreementKeypair {
     secret: StaticSecret,
     mlkem_seed: Option<Zeroizing<[u8; 32]>>,
+    /// The ML-KEM public key, derived once with the seed: publishing it or
+    /// putting it in a request then doesn't regenerate the private key.
+    mlkem_public: Option<Box<[u8; MLKEM768_PUBLIC_LEN]>>,
 }
 
 impl KeyAgreementKeypair {
@@ -58,14 +61,14 @@ impl KeyAgreementKeypair {
     pub fn generate() -> Result<Self, CryptoError> {
         let mut seed = Zeroizing::new([0u8; 32]);
         getrandom::fill(&mut seed[..]).map_err(|_| CryptoError::Random)?;
-        Ok(Self { secret: StaticSecret::from(*seed), mlkem_seed: Some(Self::generate_mlkem_seed()?) })
+        Self { secret: StaticSecret::from(*seed), mlkem_seed: None, mlkem_public: None }.with_mlkem_seed(&Self::generate_mlkem_seed()?[..])
     }
 
     /// The X25519 key alone, from its stored seed. Add the ML-KEM seed with
     /// [`Self::with_mlkem_seed`].
     pub fn from_seed(seed: &[u8]) -> Result<Self, CryptoError> {
         let seed: [u8; 32] = seed.try_into().map_err(|_| CryptoError::BadKey)?;
-        Ok(Self { secret: StaticSecret::from(seed), mlkem_seed: None })
+        Ok(Self { secret: StaticSecret::from(seed), mlkem_seed: None, mlkem_public: None })
     }
 
     /// A fresh ML-KEM seed, for a device that has only an X25519 key (one
@@ -81,6 +84,7 @@ impl KeyAgreementKeypair {
     pub fn with_mlkem_seed(mut self, seed: &[u8]) -> Result<Self, CryptoError> {
         let seed: [u8; 32] = seed.try_into().map_err(|_| CryptoError::BadKey)?;
         self.mlkem_seed = Some(Zeroizing::new(seed));
+        self.mlkem_public = self.mlkem_keypair().map(|kp| Box::new(*kp.pk()));
         Ok(self)
     }
 
@@ -100,8 +104,9 @@ impl KeyAgreementKeypair {
     /// This device's ML-KEM-768 key pair from its own ML-KEM seed (design
     /// section 2.1): `(d ‖ z) = HKDF-SHA256(mlkem_seed, info =
     /// "ligus-mlkem768-seed-v1", 64)`, then FIPS 203 `KeyGen_internal(d, z)`.
-    /// libcrux's key types don't wipe themselves; the pair lives only for
-    /// the call that needs it.
+    /// libcrux's key types don't wipe themselves and expose no way to: the
+    /// pair is made only when the seed is attached (for the public key) and
+    /// for each open, and dropped at once.
     fn mlkem_keypair(&self) -> Option<libcrux_ml_kem::mlkem768::MlKem768KeyPair> {
         let seed = self.mlkem_seed.as_ref()?;
         Some(libcrux_ml_kem::mlkem768::generate_key_pair(*mlkem_dz(seed)))
@@ -110,7 +115,7 @@ impl KeyAgreementKeypair {
     /// The ML-KEM-768 public key this device publishes with its X25519 key
     /// (`DeviceHybridKeyPublished`), if it has an ML-KEM seed.
     pub fn mlkem_public_key_bytes(&self) -> Option<[u8; MLKEM768_PUBLIC_LEN]> {
-        self.mlkem_keypair().map(|kp| *kp.pk())
+        self.mlkem_public.as_deref().copied()
     }
 }
 
@@ -281,6 +286,16 @@ pub fn seal_hybrid(x25519_public: &[u8], mlkem_public: &[u8], plaintext: &[u8]) 
     let mut encaps = Zeroizing::new([0u8; 32]);
     getrandom::fill(&mut encaps[..]).map_err(|_| CryptoError::Random)?;
     seal_hybrid_with(x25519_public, mlkem_public, plaintext, *eph_seed, *encaps)
+}
+
+/// Seal to a recipient that may have a hybrid key: the hybrid (v2) seal when
+/// `mlkem_public` is given, the X25519-only (v1) seal when not (a recipient
+/// on an older build, which couldn't open v2).
+pub fn seal_for(x25519_public: &[u8], mlkem_public: Option<&[u8]>, plaintext: &[u8]) -> Result<SealedBlob, CryptoError> {
+    match mlkem_public {
+        Some(m) => seal_hybrid(x25519_public, m, plaintext),
+        None => seal(x25519_public, plaintext),
+    }
 }
 
 /// [`seal_hybrid`] with its randomness given. Private: the same randomness
