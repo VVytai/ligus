@@ -429,6 +429,11 @@ struct LiveSettings {
     /// this device when revoking a member. Distinct from `p2p_secret` (iroh).
     #[serde(default)]
     ka_secret: Option<String>,
+    /// Hex seed of this device's ML-KEM-768 key, the other half of its hybrid
+    /// key (`docs/design/hybrid-key-seal.md` 2.1). Independent of `ka_secret`
+    /// on purpose: never derive one from the other.
+    #[serde(default)]
+    ka_pq_secret: Option<String>,
     /// Per-provider API keys, keyed by provider name (see `provider_config_name`):
     /// "anthropic", "openAI", "openRouter", "custom". Lets multiple providers
     /// have distinct keys (vs the single legacy `api_key`).
@@ -697,6 +702,7 @@ impl Default for LiveSettings {
             git_email: None,
             p2p_secret: None,
             ka_secret: None,
+            ka_pq_secret: None,
             provider_keys: std::collections::HashMap::new(),
             provider_base_urls: std::collections::HashMap::new(),
             workspaces: Vec::new(),
@@ -1043,6 +1049,7 @@ const SETTINGS_SECRETS: ligus_runtime::secret_store::SecretPaths = &[
     "api_key",
     "p2p_secret",
     "ka_secret",
+    "ka_pq_secret",
     "provider_keys/*",
     "mcp_oauth/*/accessToken",
     "mcp_oauth/*/refreshToken",
@@ -6256,11 +6263,7 @@ async fn rotate_workspace_key(state: State<'_, AppState>) -> Result<RevokeResult
 fn key_source_for(state: &AppState, conn: Option<&WorkspaceConn>) -> ligus_runtime::keyring::KeySource {
     let device_id = state.service.lock().unwrap().device_id();
     let s = state.settings.lock().unwrap();
-    let ka = s
-        .ka_secret
-        .as_deref()
-        .and_then(parse_hex32)
-        .and_then(|seed| ligus_core::e2ee::KeyAgreementKeypair::from_seed(&seed).ok());
+    let ka = ka_keypair_from(&s);
     ligus_runtime::keyring::KeySource {
         device_id: Some(device_id),
         ka,
@@ -13575,6 +13578,7 @@ fn build_state_in(app: &AppHandle, data_dir: PathBuf) -> Result<AppState, String
         git_email: None,
         p2p_secret: None,
         ka_secret: None,
+        ka_pq_secret: None,
         provider_keys: std::collections::HashMap::new(),
         provider_base_urls: std::collections::HashMap::new(),
         workspaces: Vec::new(),
@@ -13658,9 +13662,18 @@ fn build_state_in(app: &AppHandle, data_dir: PathBuf) -> Result<AppState, String
         let kp = kp.unwrap_or_else(|| {
             let kp = ligus_core::e2ee::KeyAgreementKeypair::generate().expect("ka keypair");
             s.ka_secret = Some(hex32(&kp.seed_bytes()));
+            if let Some(pq) = kp.mlkem_seed_bytes() {
+                s.ka_pq_secret = Some(hex32(&pq));
+            }
             save_settings(&data_dir, &s);
             kp
         });
+        // A device from before the hybrid seal: give it its own ML-KEM seed.
+        if s.ka_pq_secret.as_deref().and_then(parse_hex32).is_none() {
+            let pq = ligus_core::e2ee::KeyAgreementKeypair::generate_mlkem_seed().expect("ml-kem seed");
+            s.ka_pq_secret = Some(hex32(&pq));
+            save_settings(&data_dir, &s);
+        }
         service.set_author_key_agreement_public(Some(kp.public_key_bytes().to_vec()));
         // This device's contact id rides on what it stamps once a relay holds
         // its record, so co-members can deliver invites to its drop box.
@@ -14380,18 +14393,10 @@ async fn run_sync_loop(app: AppHandle, settings: Arc<Mutex<LiveSettings>>, db_pa
                 // log once (B1), so the next rotation seals to it.
                 if ka_published.as_deref() != Some(room.as_str()) {
                     let st = app.state::<AppState>();
-                    let ka_pub = st
-                        .settings
-                        .lock()
-                        .unwrap()
-                        .ka_secret
-                        .as_deref()
-                        .and_then(parse_hex32)
-                        .and_then(|seed| ligus_core::e2ee::KeyAgreementKeypair::from_seed(&seed).ok())
-                        .map(|kp| kp.public_key_bytes());
+                    let ka_pub = ka_keypair_from(&st.settings.lock().unwrap());
                     if let Some(ka_pub) = ka_pub {
                         let ws = room_workspace_id(&room);
-                        match st.service.lock().unwrap().publish_key_agreement(ws, ka_pub) {
+                        match st.service.lock().unwrap().publish_key_agreement(ws, &ka_pub) {
                             Ok(_) => ka_published = Some(room.clone()),
                             Err(e) => tracing::debug!(target: "sync", "key-agreement key not published yet: {e}"),
                         }
@@ -15562,6 +15567,17 @@ fn parse_hex32(s: &str) -> Option<[u8; 32]> {
         *byte = u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).ok()?;
     }
     Some(out)
+}
+
+/// This device's key-agreement keys from settings: the X25519 key, with the
+/// ML-KEM key of the hybrid seal when its seed is there (it is from first
+/// start on; see the key setup in `build_state`).
+pub(crate) fn ka_keypair_from(s: &LiveSettings) -> Option<ligus_core::e2ee::KeyAgreementKeypair> {
+    let kp = ligus_core::e2ee::KeyAgreementKeypair::from_seed(&s.ka_secret.as_deref().and_then(parse_hex32)?).ok()?;
+    match s.ka_pq_secret.as_deref().and_then(parse_hex32) {
+        Some(pq) => kp.with_mlkem_seed(&pq).ok(),
+        None => Some(kp),
+    }
 }
 
 /// Get-or-create this device's stable 32-byte P2P secret (persisted in settings).

@@ -32,10 +32,15 @@ impl ChatService {
     }
 
     /// Publish this device's own X25519 key-agreement key on `workspace_id`'s
-    /// config log, unless the log already carries exactly that key for this
-    /// device. Rotations seal only to keys published this way. Returns whether
-    /// it published.
-    pub fn publish_key_agreement(&mut self, workspace_id: Uuid, ka_public: [u8; 32]) -> Result<bool> {
+    /// config log, and its hybrid key (the same key with the ML-KEM-768 key
+    /// derived from its seed, `docs/design/hybrid-key-seal.md` 2.2), unless
+    /// the log already carries exactly those for this device. Rotations seal
+    /// only to keys published this way, with the hybrid seal where there is a
+    /// hybrid key. Returns whether it published.
+    pub fn publish_key_agreement(&mut self, workspace_id: Uuid, ka: &ligus_core::KeyAgreementKeypair) -> Result<bool> {
+        let ka_public = ka.public_key_bytes();
+        let mlkem_public = ka.mlkem_public_key_bytes();
+        let mlkem_public = mlkem_public.as_ref().map(|m| m.as_slice());
         if self.local_workspace_id == Some(workspace_id) {
             return Ok(false);
         }
@@ -43,7 +48,12 @@ impl ChatService {
         if config.is_none() {
             return Ok(false);
         }
-        if timeline.current().ka_keys.get(&self.device_id).is_some_and(|k| k.as_slice() == ka_public) {
+        let roster = timeline.current();
+        let need_ka = !roster.ka_keys.get(&self.device_id).is_some_and(|k| k.as_slice() == ka_public);
+        let need_hybrid = mlkem_public.is_some_and(|mlkem| {
+            !roster.pq_keys.get(&self.device_id).is_some_and(|(k, m)| k.as_slice() == ka_public && m.as_slice() == mlkem)
+        });
+        if !need_ka && !need_hybrid {
             return Ok(false);
         }
         // The config log's roster must certify this device (a joiner may have
@@ -63,11 +73,25 @@ impl ChatService {
                 ));
             }
         }
-        self.append_signed(
-            workspace_config_session_id(workspace_id),
-            workspace_id,
-            SessionEvent::DeviceKeyAgreementPublished { device_id: self.device_id, ka_public: ka_public.to_vec() },
-        )?;
+        if need_ka {
+            self.append_signed(
+                workspace_config_session_id(workspace_id),
+                workspace_id,
+                SessionEvent::DeviceKeyAgreementPublished { device_id: self.device_id, ka_public: ka_public.to_vec() },
+            )?;
+        }
+        // After the X25519 key, so the fold already has the key it names.
+        if let (true, Some(mlkem)) = (need_hybrid, mlkem_public) {
+            self.append_signed(
+                workspace_config_session_id(workspace_id),
+                workspace_id,
+                SessionEvent::DeviceHybridKeyPublished {
+                    device_id: self.device_id,
+                    ka_public: ka_public.to_vec(),
+                    mlkem_public: mlkem.to_vec(),
+                },
+            )?;
+        }
         Ok(true)
     }
 

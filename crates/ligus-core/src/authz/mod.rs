@@ -808,6 +808,12 @@ pub fn authorize(env: &SessionEventEnvelope, ctx: &Ctx<'_>) -> Decision {
             Err(why) => Decision::deny(why),
         };
     }
+    if let SessionEvent::DeviceHybridKeyPublished { device_id, ka_public, mlkem_public } = &env.payload {
+        return match hybrid_publication_ok(env, *device_id, ka_public, mlkem_public, on_config, ctx.running) {
+            Ok(()) => Decision::Allow,
+            Err(why) => Decision::deny(why),
+        };
+    }
 
     if requires_projection_authz(&env.payload) {
         let mut role = fold.role_of(author);
@@ -1374,6 +1380,28 @@ fn ka_publication_ok(
         return Err("malformed key-agreement key".into());
     }
     certified_signer(env, roster).map(|_| ())
+}
+
+/// `DeviceHybridKeyPublished` (`docs/design/hybrid-key-seal.md` 2.2): what
+/// [`ka_publication_ok`] requires, plus a valid ML-KEM-768 key, and an
+/// X25519 half equal to the key the device already published, so one
+/// publication binds both halves.
+fn hybrid_publication_ok(
+    env: &SessionEventEnvelope,
+    device_id: Uuid,
+    ka_public: &[u8],
+    mlkem_public: &[u8],
+    on_config: bool,
+    roster: &RosterState,
+) -> Result<(), String> {
+    ka_publication_ok(env, device_id, ka_public, on_config, roster)?;
+    if !crate::e2ee::mlkem_public_key_valid(mlkem_public) {
+        return Err("malformed hybrid key".into());
+    }
+    if roster.ka_keys.get(&device_id).map(Vec::as_slice) != Some(ka_public) {
+        return Err("a hybrid key names the device's current key-agreement key".into());
+    }
+    Ok(())
 }
 
 /// `WorkspaceKeyRotated`: on the config log, from a certified device, and the

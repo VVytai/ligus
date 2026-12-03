@@ -87,6 +87,7 @@ fn tag(e: &SessionEvent) -> &'static str {
         E::AgentKeyCertified { .. } => "agentKeyCertified",
         E::WorkspaceKeyRotated { .. } => "workspaceKeyRotated",
         E::DeviceKeyAgreementPublished { .. } => "deviceKeyAgreementPublished",
+        E::DeviceHybridKeyPublished { .. } => "deviceHybridKeyPublished",
         E::PasskeyRegistered { .. } => "passkeyRegistered",
         E::PasskeyRemoved { .. } => "passkeyRemoved",
         E::IdentityLinkPublished { .. } => "identityLinkPublished",
@@ -136,7 +137,7 @@ const ALL: &[&str] = &[
     "workspaceRepoUpdated", "workspaceRepoRemoved", "chatRepoSet", "chatBasePinned", "proposalApplyFailed",
     "profileUpdated", "deviceLabelSet", "memberRetired", "memberLeft", "turnDelegated",
     "proposalApplyWithdrawn", "workspaceSandboxSet", "workspaceRepoAliasesSet", "workspaceHostAliasSet", "chatBaseRepinned", "attachmentPolicySet", "attachmentHashBlocked", "attachmentHashUnblocked", "attachmentShared",
-    "attachmentDeleted", "proposalArchivePolicySet",
+    "attachmentDeleted", "proposalArchivePolicySet", "deviceHybridKeyPublished",
 ];
 
 #[test]
@@ -294,6 +295,7 @@ fn cases() -> Vec<(&'static str, Uuid, SessionEvent)> {
             certificate: DeviceCertificate::issue_p256_for_id(&acct_kp, u(9), u(0x52), &ligus_core::crypto::p256_public_key(&phone_key), Timestamp::epoch()),
         }),
         ("memberRemoved/watermark-gaps", cfg, SessionEvent::MemberRemoved { member_id: u(9).to_string(), watermark: wm_gaps }),
+        ("deviceHybridKeyPublished", cfg, SessionEvent::DeviceHybridKeyPublished { device_id: u(1), ka_public: vec![9; 32], mlkem_public: vec![10; 1184] }),
     ]
 }
 

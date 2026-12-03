@@ -347,17 +347,36 @@ impl<V: KeyVault> IdentityStore<V> {
         Ok(SigningKeypair::from_seed(&seed)?)
     }
 
-    /// This device's X25519 key-agreement keypair (B1), generated and kept in
-    /// the vault on first use. Rotations seal the workspace key to its public
-    /// half once the device publishes it on the config log.
+    /// This device's key-agreement keys (B1): the X25519 key (`ka:<device>`)
+    /// and the ML-KEM-768 key of the hybrid seal (`kapq:<device>`, an
+    /// independent random seed; `docs/design/hybrid-key-seal.md` 2.1), each
+    /// generated and kept in the vault on first use. A device set up before
+    /// the hybrid seal gets its ML-KEM seed the first time this runs.
+    /// Rotations seal the workspace key to the public halves once the device
+    /// publishes them on the config log.
     pub fn key_agreement(&self, device_id: Uuid) -> Result<ligus_core::KeyAgreementKeypair, IdentityError> {
         let id = format!("ka:{device_id}");
-        if let Some(seed) = self.vault.load_seed(&id)? {
-            return Ok(ligus_core::KeyAgreementKeypair::from_seed(&seed)?);
-        }
-        let kp = ligus_core::KeyAgreementKeypair::generate()?;
-        self.vault.store_seed(&id, &kp.seed_bytes())?;
-        Ok(kp)
+        let pq_id = format!("kapq:{device_id}");
+        let kp = match self.vault.load_seed(&id)? {
+            Some(seed) => ligus_core::KeyAgreementKeypair::from_seed(&seed)?,
+            None => {
+                let kp = ligus_core::KeyAgreementKeypair::generate()?;
+                self.vault.store_seed(&id, &kp.seed_bytes())?;
+                kp
+            }
+        };
+        let pq_seed = match self.vault.load_seed(&pq_id)? {
+            Some(seed) => seed,
+            None => {
+                let seed = match kp.mlkem_seed_bytes() {
+                    Some(s) => *s,
+                    None => *ligus_core::KeyAgreementKeypair::generate_mlkem_seed()?,
+                };
+                self.vault.store_seed(&pq_id, &seed)?;
+                seed
+            }
+        };
+        Ok(kp.with_mlkem_seed(&pq_seed)?)
     }
 }
 

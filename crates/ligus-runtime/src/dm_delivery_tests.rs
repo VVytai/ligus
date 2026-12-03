@@ -70,7 +70,7 @@ impl Host for Fake {
         self.dm
     }
     fn own_ka(&self) -> Option<KeyAgreementKeypair> {
-        KeyAgreementKeypair::from_seed(&self.ka.seed_bytes()).ok()
+        Some(self.ka.clone())
     }
     fn deliver(&self, _person: &CoMember, plan: &SealPlan, invite: &str) -> impl Future<Output = Delivery> + Send {
         let out = self.outcome.lock().unwrap().clone();

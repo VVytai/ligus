@@ -557,6 +557,19 @@ pub enum SessionEvent {
     /// signed by that device, `signer_device_id == device_id`). Rotations
     /// seal only to keys published this way, never to a relay directory entry.
     DeviceKeyAgreementPublished { device_id: Uuid, ka_public: Vec<u8> },
+    /// A device publishes its hybrid key (`docs/design/hybrid-key-seal.md`
+    /// 2.2): its current X25519 key again (`ka_public`, which must match its
+    /// `DeviceKeyAgreementPublished`) and the ML-KEM-768 key derived from the
+    /// same seed. Config log; signed by that device. Rotations seal to it
+    /// with the hybrid (v2) seal. Additive: an older build decodes it as
+    /// `Unknown` and keeps sealing to the X25519 key alone.
+    DeviceHybridKeyPublished {
+        device_id: Uuid,
+        ka_public: Vec<u8>,
+        /// Base64url on the wire (1184 bytes as a number array would be ~4 KB).
+        #[serde(with = "crate::b64_serde")]
+        mlkem_public: Vec<u8>,
+    },
     /// A passkey (or recovery key) for one account (Phase 0, B3; config log).
     /// Signed by a certified, non-delegated device of that account. The
     /// account's first carries its own proof (an assertion by the new
@@ -707,6 +720,7 @@ impl SessionEvent {
             SessionEvent::AgentKeyCertified { .. } => "agentKeyCertified",
             SessionEvent::WorkspaceKeyRotated { .. } => "workspaceKeyRotated",
             SessionEvent::DeviceKeyAgreementPublished { .. } => "deviceKeyAgreementPublished",
+            SessionEvent::DeviceHybridKeyPublished { .. } => "deviceHybridKeyPublished",
             SessionEvent::PasskeyRegistered { .. } => "passkeyRegistered",
             SessionEvent::PasskeyRemoved { .. } => "passkeyRemoved",
             SessionEvent::IdentityLinkPublished { .. } => "identityLinkPublished",
@@ -767,6 +781,7 @@ impl SessionEvent {
             | SessionEvent::AgentKeyCertified { .. }
             | SessionEvent::WorkspaceKeyRotated { .. }
             | SessionEvent::DeviceKeyAgreementPublished { .. }
+            | SessionEvent::DeviceHybridKeyPublished { .. }
             | SessionEvent::PasskeyRegistered { .. }
             | SessionEvent::PasskeyRemoved { .. }
             | SessionEvent::IdentityLinkPublished { .. }
@@ -1216,6 +1231,7 @@ impl ChatSession {
             | SessionEvent::AgentKeyCertified { .. }
             | SessionEvent::WorkspaceKeyRotated { .. }
             | SessionEvent::DeviceKeyAgreementPublished { .. }
+            | SessionEvent::DeviceHybridKeyPublished { .. }
             | SessionEvent::PasskeyRegistered { .. }
             | SessionEvent::PasskeyRemoved { .. }
             | SessionEvent::IdentityLinkPublished { .. }

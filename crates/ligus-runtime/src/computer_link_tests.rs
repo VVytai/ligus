@@ -230,7 +230,7 @@ async fn a_linked_computer_is_the_persons_own_device_until_revoked() {
     assert!(lt.redeem(&grant).await.unwrap_err().contains("doesn't answer a request"));
     // Its key-agreement key, so later rotations reach it.
     let lt_ka = lt.ids().key_agreement(lt.svc.device_id()).unwrap();
-    assert!(lt.svc.publish_key_agreement(ws, lt_ka.public_key_bytes()).unwrap());
+    assert!(lt.svc.publish_key_agreement(ws, &lt_ka).unwrap());
     // Never an account key of its own under Alex's id (M3).
     assert!(!lt.svc.publish_identity(cfg, ws).unwrap());
 

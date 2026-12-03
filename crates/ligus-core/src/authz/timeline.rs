@@ -145,6 +145,10 @@ pub struct RosterState {
     /// Each device's own published X25519 key-agreement key (B1): the only
     /// keys a rotation seals to.
     pub ka_keys: BTreeMap<Uuid, Vec<u8>>,
+    /// Each device's published hybrid key: the X25519 key it was published
+    /// with, and its ML-KEM-768 key. Used only while that X25519 key is still
+    /// the device's current one ([`RosterState::hybrid_key`]).
+    pub pq_keys: BTreeMap<Uuid, (Vec<u8>, Vec<u8>)>,
     /// Each account's registered passkeys and recovery keys, by credential
     /// id (B3).
     pub passkeys: BTreeMap<Uuid, BTreeMap<String, crate::presence::PasskeyKey>>,
@@ -318,6 +322,14 @@ impl RosterState {
             })
             .map(|(d, k)| (*d, k.clone()))
             .collect()
+    }
+
+    /// `device`'s ML-KEM-768 key, if it published a hybrid key for the
+    /// X25519 key it has now. A hybrid key published with an older X25519
+    /// key is stale and never used.
+    pub fn hybrid_key(&self, device: &Uuid) -> Option<&[u8]> {
+        let (ka, mlkem) = self.pq_keys.get(device)?;
+        (self.ka_keys.get(device) == Some(ka)).then_some(mlkem.as_slice())
     }
 
     fn fingerprint(&self) -> u64 {
@@ -622,6 +634,9 @@ impl RosterTracker {
             }
             SessionEvent::DeviceKeyAgreementPublished { device_id, ka_public } if allowed => {
                 self.state.ka_keys.insert(*device_id, ka_public.clone());
+            }
+            SessionEvent::DeviceHybridKeyPublished { device_id, ka_public, mlkem_public } if allowed => {
+                self.state.pq_keys.insert(*device_id, (ka_public.clone(), mlkem_public.clone()));
             }
             SessionEvent::PasskeyRegistered { credential } if allowed => {
                 self.state.passkey_grants.remove(&credential.account_id);

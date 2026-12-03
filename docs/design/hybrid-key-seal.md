@@ -65,18 +65,27 @@ in the QR code. Both sides keep `push_key = HKDF(h_enroll, "push-key", 32)`
 
 ### 2.1 The recipient's hybrid key
 
-A device's ML-KEM-768 key pair is **derived from its existing X25519 seed**,
-so no platform stores a new secret and no secret store migrates:
+Each device keeps a second secret, an **independent random 32-byte ML-KEM
+seed**, next to its X25519 seed (the CLI and `ligus serve` vault entry
+`kapq:<device>`; the desktop's `ka_pq_secret`, in the same secret store as
+`ka_secret`). A device set up before this change gets one the first time it
+starts with it.
 
 ```text
-(d ‖ z) = HKDF-SHA256(ikm = ka_seed, salt = "", info = "ligus-mlkem768-keygen-v1", L = 64)
+(d ‖ z)  = HKDF-SHA256(ikm = mlkem_seed, salt = "", info = "ligus-mlkem768-seed-v1", L = 64)
 (ek, dk) = ML-KEM-768.KeyGen_internal(d, z)          FIPS 203 §6.1; ek is 1184 bytes
 ```
 
-The derivation is deterministic, so `(ek, dk)` can be recomputed whenever the
-seed is loaded. Compromising the seed compromises both halves, as it already
-compromises X25519: the hybrid defends against a quantum attacker on
-*recorded* data, not against a stolen device.
+**Never derive the ML-KEM key from the X25519 seed.** A first draft did, to
+avoid storing a new secret, and review showed it worthless: solving the
+X25519 key's discrete log (what a quantum computer does) gives the clamped
+scalar, which is the seed up to its 5 clamped bits, so 32 guesses rederive
+the ML-KEM key and open every recorded v2 seal. The two halves of a hybrid
+must not share a secret. `hybrid_tests::an_x25519_break_gives_nothing_on_mlkem`
+keeps that from coming back. (Nothing derived that way was ever published.)
+
+A stolen device still loses both halves; the hybrid defends recorded data
+against an attacker who can break X25519 or ML-KEM, not against theft.
 
 ### 2.2 Publication
 
@@ -84,7 +93,7 @@ A new config-log event, additive (an older build decodes it as `Unknown` and
 keeps sealing v1):
 
 ```text
-DeviceHybridKeyPublished { device_id, ka_public (32), mlkem_public (1184) }
+DeviceHybridKeyPublished { device_id, ka_public (32), mlkem_public (1184, base64url) }
 ```
 
 The fold accepts it on the workspace config log, signed by the device it
@@ -105,7 +114,7 @@ seal(recipient = (pk_x, ek), plaintext):
                     info = "ligus-hybrid-seal-v2", L = 44)
   key = okm[0..32], nonce = okm[32..44]
   ct  = ChaCha20-Poly1305(key, nonce, plaintext, ad = "")
-  → SealedBlob { ephemeralPublic: eph_pub, mlkemCiphertext: ct_m, ciphertext: ct }
+  → SealedBlob { ephemeralPublic: eph_pub, mlkemCiphertext: b64u(ct_m), ciphertext: ct }
 ```
 
 A blob with `mlkemCiphertext` is v2; a v1 blob has no such field and
@@ -165,6 +174,17 @@ fact.
 - A mixed workspace (some devices on an older build) works; only the setting
   in 2.5 waits for every device.
 - The phones are unaffected by section 2.
+- **Kubernetes.** Serve and worker pods keep their seeds through the
+  `K8sSecretFile` backend (owner-only files on the pod's PVC), so the ML-KEM
+  seed needs no chart, RBAC or Secret change. Two things for the deploy docs:
+  the `ligus` image isn't published, so whoever runs the cluster rebuilds it
+  and rolls the pods **before** turning on the setting in 2.5 (it refuses
+  while a pod lacks a hybrid key, and names it); and a pod that loses its
+  PVC comes back with new keys and can't read anything sealed after the last
+  rotation until another rotation includes it. The workspace Secret's `key`
+  (the epoch-0 passphrase) reaches the cluster from a person, not through the
+  relay, so it isn't harvestable there; after the rotation in 2.5 it opens
+  only what came before.
 
 ## 4. The tunnel: a session PSK from enrollment
 
@@ -202,6 +222,13 @@ secret comes from.
   separate change with its own build-size and platform trade-offs.
 - **Signatures**, see "Why".
 
+- **The epoch-0 key.** Every workspace's first key is
+  `Argon2id(passphrase)` (`keyring.rs`, `derive_workspace_key`) with one fixed
+  salt for all workspaces and light parameters (19 MiB, 2 passes). Fine for
+  the random passphrases invites and the chart's examples generate, and not a
+  quantum concern; weak only if a person can choose a short passphrase. A
+  separate item.
+
 ## 5.1 Library
 
 ML-KEM-768 from `libcrux-ml-kem` (Cryspen): formally verified for
@@ -210,24 +237,26 @@ behind OpenSSH's `mlkem768x25519-sha256`. RustCrypto's `x-wing` crate
 implements an older X-Wing draft, so this design uses its own combiner over
 final FIPS 203 rather than depend on a draft.
 
-## 5.2 To check before phase 2
+## 5.2 Checked during phase 2
 
-- **Signed rotations read by older builds.** A rotation is signed and carries
-  one `SealedBlob` per device. If an older build verifies it over its own
-  re-serialization, it drops `mlkemCiphertext` from the v2 entries and the
-  signature fails, so the older device never gets the new key even though
-  its own entry is v1. Phase 2 checks how rotations and envelopes are
-  verified (raw bytes or re-serialized) before sealing any rotation entry v2.
+- **Signed rotations read by older builds: fine.** Envelopes are verified over
+  the bytes received (`envelope_wire.rs`), so a rotation with v2 entries
+  verifies on an older build, which opens its own v1 entry and ignores the
+  rest.
+- **Size.** The ML-KEM fields are base64url strings on the wire (a 1088-byte
+  ciphertext is about 1.45 KB instead of about 4 KB as a number array), so a
+  rotation grows by about 1.5 KB per hybrid recipient.
 - `approval_mailbox::more::expand` caps a grant at `MAX_CODE_LEN`; a v2 grant
-  is about 1.1 KB longer.
-- A new event kind needs its golden `hive-envelope-v3` vector
-  (`tests/golden_coverage.rs`).
+  is about 1.1 KB longer (phase 3).
 
 ## 6. Tests
 
 - Golden vectors `crates/ligus-core/tests/golden/hybrid_seal_v2.jsonl`:
-  seed → `ek`; fixed randomness → `eph_pub`, `ct_m`, `ct` and plaintext, so
-  any other implementation can check itself byte for byte.
+  seeds → keys; fixed randomness → `eph_pub`, `ct_m`, `ct` and plaintext, so
+  any other implementation can check itself byte for byte. The combiner is
+  recomputed from those bytes with independent code (RustCrypto's ML-KEM, a
+  hand-written HKDF), and libcrux is checked against RustCrypto for key
+  generation and decapsulation.
 - Round trip; wrong recipient; each of `eph_pub`, `ct_m`, `ct` tampered;
   low-order X25519 point; v2 blob to a v1-only opener; truncated compact form.
 - Fold: publication by another device, wrong lengths, `ka_public` not the

@@ -328,6 +328,7 @@ pub fn min_role_for(event: &SessionEvent) -> WorkspaceRole {
         // A device's own key-agreement key: self-validating (signed by that
         // device, see `authz::authorize`), like its certificate.
         SessionEvent::DeviceKeyAgreementPublished { .. } => WorkspaceRole::Viewer,
+        SessionEvent::DeviceHybridKeyPublished { .. } => WorkspaceRole::Viewer,
         // Passkeys: an account's own (self-validating, see `authz::passkeys`);
         // removing someone else's is an Admin's.
         SessionEvent::PasskeyRegistered { .. } => WorkspaceRole::Viewer,

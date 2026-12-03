@@ -643,7 +643,7 @@ fn my_relays(s: &LiveSettings) -> Vec<String> {
 
 fn ka_keypair(state: &AppState) -> Option<ligus_core::e2ee::KeyAgreementKeypair> {
     let s = state.settings.lock().unwrap();
-    s.ka_secret.as_deref().and_then(parse_hex32).and_then(|seed| ligus_core::e2ee::KeyAgreementKeypair::from_seed(&seed).ok())
+    crate::ka_keypair_from(&s)
 }
 
 /// This device's record for `cid`, or `None` on a device that can't speak

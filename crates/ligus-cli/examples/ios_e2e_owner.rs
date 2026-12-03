@@ -67,7 +67,7 @@ async fn main() -> Result<()> {
             svc.ensure_self_member(workspace_config_session_id(ws), ws)?;
             let _ = svc.ensure_default_channel(ws, "");
             let ka = ids.key_agreement(stored.device.id)?;
-            let _ = svc.publish_key_agreement(ws, ka.public_key_bytes());
+            let _ = svc.publish_key_agreement(ws, &ka);
             let inv = svc.issue_invite(ws)?;
             let ak: String = svc.take_invite_redeem_seed(ws, inv)?.map(|s| s.iter().map(|b| format!("{b:02x}")).collect()).unwrap_or_default();
             drop(svc);

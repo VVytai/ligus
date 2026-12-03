@@ -173,6 +173,7 @@ pub fn requires_presence(event: &SessionEvent, author: &str, roster: &RosterStat
         | SessionEvent::ProposalMarkedStale { .. }
         | SessionEvent::AgentKeyCertified { .. }
         | SessionEvent::DeviceKeyAgreementPublished { .. }
+        | SessionEvent::DeviceHybridKeyPublished { .. }
         | SessionEvent::Unknown => false,
     }
 }

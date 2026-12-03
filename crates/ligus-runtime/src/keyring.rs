@@ -361,7 +361,14 @@ pub fn new_rotation(workspace_id: Uuid, cfg: &ConfigTimeline) -> Result<(SignedR
     let version = prev.checked_add(1).ok_or(RotateError::Exhausted)?;
     let mut sealed = BTreeMap::new();
     for (device, ka) in &recipients {
-        let blob = ligus_core::e2ee::seal(ka, &key).map_err(|e| RotateError::Crypto(e.to_string()))?;
+        // The hybrid (v2) seal to a device that published a hybrid key for
+        // its current X25519 key; the X25519-only seal to one that hasn't
+        // (an older build, which couldn't open v2).
+        let blob = match roster.hybrid_key(device) {
+            Some(mlkem) => ligus_core::e2ee::seal_hybrid(ka, mlkem, &key),
+            None => ligus_core::e2ee::seal(ka, &key),
+        }
+        .map_err(|e| RotateError::Crypto(e.to_string()))?;
         sealed.insert(device.to_string(), blob);
     }
     let rotation =

@@ -782,7 +782,7 @@ async fn spawn_relay() -> String {
 }
 
 fn engine(relay: &str, room: &str, device: Uuid, ka: &KeyAgreementKeypair, delivered: &[crate::keyring::DeliveredKey]) -> crate::SyncEngine {
-    let src = KeySource::for_device(device, KeyAgreementKeypair::from_seed(&ka.seed_bytes()).unwrap(), Some(PASSPHRASE), delivered);
+    let src = KeySource::for_device(device, ka.clone(), Some(PASSPHRASE), delivered);
     crate::SyncEngine::new(crate::RelayClient::new(relay), room).with_key_source(src)
 }
 
@@ -822,7 +822,7 @@ async fn cli_host_reads_and_seals_after_rotation() {
     let (mut desk, desk_ka, desk_dev) = service(&desk_db, "owner");
     desk.ensure_workspace_config(wid).unwrap();
     let chat = desk.create_chat("Home", wid, "anthropic").unwrap().id;
-    desk.publish_key_agreement(wid, desk_ka.public_key_bytes()).unwrap();
+    desk.publish_key_agreement(wid, &desk_ka).unwrap();
     let invite = desk.issue_invite(wid).unwrap();
     let mut desk_sync = engine(&relay, room, desk_dev, &desk_ka, &[]);
     round(&mut desk_sync, &desk_db).await;
@@ -835,7 +835,7 @@ async fn cli_host_reads_and_seals_after_rotation() {
     let mut serve_sync = engine(&relay, room, serve_dev, &serve_ka, &[]);
     round(&mut serve_sync, &serve_db).await;
     serve.ensure_self_member(chat, wid).unwrap();
-    serve.publish_key_agreement(wid, serve_ka.public_key_bytes()).unwrap();
+    serve.publish_key_agreement(wid, &serve_ka).unwrap();
     round(&mut serve_sync, &serve_db).await;
     round(&mut desk_sync, &desk_db).await;
 
@@ -843,6 +843,9 @@ async fn cli_host_reads_and_seals_after_rotation() {
     let issued = desk.rotate_workspace_key(wid).unwrap();
     assert_eq!(issued.rotation.version, 1);
     assert!(issued.rotation.sealed.contains_key(&serve_dev.to_string()), "serve is a recipient");
+    // Both published hybrid keys, so both entries are hybrid seals (and serve
+    // opens its own below, through its keyring).
+    assert!(issued.rotation.sealed.values().all(|b| b.is_hybrid()), "every recipient published a hybrid key");
     crate::keyring::publish_rotation(&crate::RelayClient::new(&relay), room, &issued.rotation).await.unwrap();
     desk.post_user_message(chat, wid, "after the rotation").unwrap();
     round(&mut desk_sync, &desk_db).await;
@@ -862,7 +865,7 @@ async fn cli_host_reads_and_seals_after_rotation() {
     // A worker joins later with an invite that delivers the epoch keys: it
     // reads the whole history and seals at the head before any rotation
     // names it.
-    let src = KeySource::for_device(desk_dev, KeyAgreementKeypair::from_seed(&desk_ka.seed_bytes()).unwrap(), Some(PASSPHRASE), &[]);
+    let src = KeySource::for_device(desk_dev, desk_ka.clone(), Some(PASSPHRASE), &[]);
     let delivered = desk.delivered_epoch_keys(wid, &src).unwrap();
     assert_eq!(delivered.iter().map(|d| d.v).collect::<Vec<_>>(), vec![1]);
     let invite = desk.issue_invite(wid).unwrap();
@@ -1194,7 +1197,7 @@ async fn forged_dm_founder_never_gets_writes() {
     let (mut mal, mal_ka, mal_dev) = service(&mal_db, "mallory");
     mal.ensure_workspace_config(wid).unwrap();
     let chat = mal.create_chat("DM", wid, "anthropic").unwrap().id;
-    mal.publish_key_agreement(wid, mal_ka.public_key_bytes()).unwrap();
+    mal.publish_key_agreement(wid, &mal_ka).unwrap();
     let invite = mal.issue_invite(wid).unwrap();
     let mut mal_sync = engine(&relay, room, mal_dev, &mal_ka, &[]);
     round(&mut mal_sync, &mal_db).await;
@@ -1354,7 +1357,7 @@ async fn genuine_founder_verifies_and_joiner_writes() {
     let (mut bob, bob_ka, bob_dev) = service(&bob_db, "bob");
     bob.ensure_workspace_config(wid).unwrap();
     let chat = bob.create_chat("DM", wid, "anthropic").unwrap().id;
-    bob.publish_key_agreement(wid, bob_ka.public_key_bytes()).unwrap();
+    bob.publish_key_agreement(wid, &bob_ka).unwrap();
     let invite = bob.issue_invite(wid).unwrap();
     let mut bob_sync = engine(&relay, room, bob_dev, &bob_ka, &[]);
     round(&mut bob_sync, &bob_db).await;

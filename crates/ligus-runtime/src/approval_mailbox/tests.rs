@@ -55,7 +55,7 @@ async fn env() -> Env {
 }
 
 fn clone_ka(ka: &KeyAgreementKeypair) -> KeyAgreementKeypair {
-    KeyAgreementKeypair::from_seed(&ka.seed_bytes()).unwrap()
+    ka.clone()
 }
 
 struct BoxDev {
