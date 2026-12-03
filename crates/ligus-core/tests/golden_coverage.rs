@@ -211,7 +211,7 @@ fn cases() -> Vec<(&'static str, Uuid, SessionEvent)> {
     let agent_kp = SigningKeypair::from_seed(&[0x7c; 32]).unwrap();
     let phone_key = p256::ecdsa::SigningKey::from_slice(&[0x11; 32]).unwrap();
     let mut sealed = std::collections::BTreeMap::new();
-    sealed.insert(u(1).to_string(), ligus_core::SealedBlob { ephemeral_public: vec![7; 32], ciphertext: vec![8; 48] });
+    sealed.insert(u(1).to_string(), ligus_core::SealedBlob { ephemeral_public: vec![7; 32], ciphertext: vec![8; 48], mlkem_ciphertext: None });
     vec![
         ("workspaceRulesSet", cfg, SessionEvent::WorkspaceRulesSet { version: 2, presence: Some(PresencePolicy::ligus()) }),
         ("workspaceRulesSet/self-hosted", cfg, SessionEvent::WorkspaceRulesSet {

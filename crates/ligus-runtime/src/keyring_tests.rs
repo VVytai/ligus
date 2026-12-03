@@ -496,7 +496,7 @@ impl Junk {
             Junk::Huge => json!({
                 "version": u32::MAX,
                 "prevVersion": u32::MAX - 1,
-                "sealed": { "x": SealedBlob { ephemeral_public: vec![0; 32], ciphertext: vec![1; 64] } },
+                "sealed": { "x": SealedBlob { ephemeral_public: vec![0; 32], ciphertext: vec![1; 64], mlkem_ciphertext: None } },
                 "keyCommitment": "zz",
             }),
         }

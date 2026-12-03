@@ -61,6 +61,7 @@ fn sealed_blob_from_before_the_upgrade_opens() {
     let blob = SealedBlob {
         ephemeral_public: unhex("425cad310abcf98fcd72bfda58f799c6570b9ffe7998f469f7a42f2ad46c0a30"),
         ciphertext: unhex("768d7ff499b5c5099aa43ea4f932aeaf9d829ef984a8907d979b90d27a3f987f95fa6475b55f86c3684de9eaefbe26"),
+        mlkem_ciphertext: None,
     };
     assert_eq!(e2ee::open(&a, &blob).unwrap(), b"ligus kat: sealed workspace key");
     let mut bad = blob.clone();

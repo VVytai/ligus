@@ -167,7 +167,7 @@ pub(crate) fn expand(compact: &str) -> Option<String> {
     if b.len() <= 32 || b.len() > crate::computer_link::MAX_CODE_LEN {
         return None;
     }
-    let blob = ligus_core::SealedBlob { ephemeral_public: b[..32].to_vec(), ciphertext: b[32..].to_vec() };
+    let blob = ligus_core::SealedBlob { ephemeral_public: b[..32].to_vec(), ciphertext: b[32..].to_vec(), mlkem_ciphertext: None };
     let json = serde_json::to_vec(&blob).ok()?;
     Some(format!("{}{}", crate::computer_link::GRANT_PREFIX, base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(json)))
 }

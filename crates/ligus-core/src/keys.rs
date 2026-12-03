@@ -158,7 +158,7 @@ mod tests {
         let rot = |v: u32| SignedRotation {
             version: v,
             prev_version: v - 1,
-            sealed: BTreeMap::from([("d".into(), SealedBlob { ephemeral_public: vec![], ciphertext: vec![] })]),
+            sealed: BTreeMap::from([("d".into(), SealedBlob { ephemeral_public: vec![], ciphertext: vec![], mlkem_ciphertext: None })]),
             key_commitment: "a".repeat(64),
         };
         assert!(k.check_next(&rot(1)).is_ok());

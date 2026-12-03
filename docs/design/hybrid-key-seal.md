@@ -1,0 +1,251 @@
+# Quantum-safe key delivery: the hybrid seal and tunnel PSK (design note)
+
+Status: design, implementation in progress. Target: the next minor release.
+Ligus is short for *ligustica*, the Italian honeybee.
+
+## Why
+
+Everything Ligus syncs is encrypted with ChaCha20-Poly1305 under a 256-bit
+workspace key. Symmetric encryption at that size is not threatened by a
+quantum computer. **How the key reaches each device is:** it is sealed to the
+device's X25519 key, and those sealed copies are stored on the relay. Anyone
+who keeps a copy (the relay's operator, a backup, a breach) can open them
+once X25519 falls to a large quantum computer, and with them every message
+written under that key. This is "harvest now, decrypt later": the damage is
+done when the copy is taken, not when it is opened.
+
+The phone tunnel has the same shape: `Noise_IK_25519` sessions forwarded by
+the relay can be recorded today and decrypted later.
+
+The fix is a **hybrid**: X25519 *and* ML-KEM-768 (FIPS 203) together, so a
+seal stays closed while either holds. Hybrid rather than ML-KEM alone because
+lattice schemes are young: if a weakness is found in ML-KEM, X25519 still
+protects the seal against everyone without a quantum computer.
+
+Signatures (Ed25519 device and account keys, passkeys, SSH signatures on
+identity links) are out of scope: a recorded signature can't be forged later,
+so they don't share the harvest problem. They are revisited when the
+platforms (WebAuthn, CryptoKit, OpenSSH) offer post-quantum signatures.
+
+## 1. What exists today (code-verified, `origin/main` at `8815b2030`)
+
+**The seal (v1)**, `ligus_core::e2ee::{seal, open}` (`crates/ligus-core/src/e2ee.rs`):
+ephemeral X25519, ECDH with the recipient's static X25519 key,
+`HKDF-SHA256(salt = eph_pub ‖ recipient_pub, info = "hive-workspace-key-seal-v1")`
+→ ChaCha20-Poly1305 key and nonce. Wire: `SealedBlob { ephemeralPublic, ciphertext }`.
+
+**Each device's X25519 key** comes from a 32-byte seed in the device's secret
+store (`identity_store.rs:356`) and is published on the workspace config log
+as `DeviceKeyAgreementPublished { device_id, ka_public }` (32 bytes, checked
+by `authz::ka_publication_ok`).
+
+**What is sealed with it, and where the recipient key comes from:**
+
+| Site | Sealed | Recipient key from | Stored |
+|---|---|---|---|
+| Key rotation (`WorkspaceKeyRotation::seal_for_devices`, `relay_client.rs`) | the new workspace key | the config log's `ka_keys` | relay, for as long as the log is kept |
+| Box admission (`box_admission.rs:120`) | a workspace invite (carries the key) | the box's signed join request | relay mailbox |
+| Computer link (`computer_link.rs:349`) | a grant (carries the key) | the new computer's signed request | relay mailbox |
+| DM invites (`dm_delivery.rs:368`) | a workspace invite | this device's own key | relay |
+| Contacts drop box (`contacts.rs:513`) | contact drops | the contact record's key publications | relay |
+| Approval mailbox (`approval_mailbox/envelope.rs:248`) | code-match messages and the grant | the request (`Box`/`Computer`) or an exchange's ephemeral key | relay mailbox |
+
+**The phones never hold the workspace key.** The iPhone app uses X25519 for
+the tunnel (Noise) and for approval-mailbox messages only. So the hybrid seal
+is Rust-only (desktop, `ligus serve`, workers, CLI all use `ligus-core`); the
+phones change only for the tunnel (section 4).
+
+**The tunnel** (`docs/relay-tunnel.md` §7): sessions are
+`Noise_IK_25519_ChaChaPoly_SHA256`; enrollment is `Noise_IKpsk1_…` with
+`psk = HKDF(ps, "noise-psk")` from the pairing secret `ps`, which travels only
+in the QR code. Both sides keep `push_key = HKDF(h_enroll, "push-key", 32)`
+(§14), where `h_enroll` is the enrollment handshake hash.
+
+## 2. The hybrid seal (v2)
+
+### 2.1 The recipient's hybrid key
+
+A device's ML-KEM-768 key pair is **derived from its existing X25519 seed**,
+so no platform stores a new secret and no secret store migrates:
+
+```text
+(d ‖ z) = HKDF-SHA256(ikm = ka_seed, salt = "", info = "ligus-mlkem768-keygen-v1", L = 64)
+(ek, dk) = ML-KEM-768.KeyGen_internal(d, z)          FIPS 203 §6.1; ek is 1184 bytes
+```
+
+The derivation is deterministic, so `(ek, dk)` can be recomputed whenever the
+seed is loaded. Compromising the seed compromises both halves, as it already
+compromises X25519: the hybrid defends against a quantum attacker on
+*recorded* data, not against a stolen device.
+
+### 2.2 Publication
+
+A new config-log event, additive (an older build decodes it as `Unknown` and
+keeps sealing v1):
+
+```text
+DeviceHybridKeyPublished { device_id, ka_public (32), mlkem_public (1184) }
+```
+
+The fold accepts it on the workspace config log, signed by the device it
+names, from a certified signer, with exact lengths, and **only if `ka_public`
+equals that device's current `DeviceKeyAgreementPublished` key**, so one
+publication binds both halves. The fold keeps `pq_keys: device → mlkem_public`.
+A device publishes it once, the first time it runs a build with this change.
+
+### 2.3 Seal and open
+
+```text
+seal(recipient = (pk_x, ek), plaintext):
+  e ← random X25519;     eph_pub = X25519(e, 9)
+  ss_x = X25519(e, pk_x)                     reject all-zero (low-order point)
+  (ct_m, ss_m) = ML-KEM-768.Encaps(ek)       ct_m is 1088 bytes
+  okm = HKDF-SHA256(ikm  = ss_m ‖ ss_x,
+                    salt = eph_pub ‖ pk_x ‖ SHA-256(ek) ‖ SHA-256(ct_m),
+                    info = "ligus-hybrid-seal-v2", L = 44)
+  key = okm[0..32], nonce = okm[32..44]
+  ct  = ChaCha20-Poly1305(key, nonce, plaintext, ad = "")
+  → SealedBlob { ephemeralPublic: eph_pub, mlkemCiphertext: ct_m, ciphertext: ct }
+```
+
+A blob with `mlkemCiphertext` is v2; a v1 blob has no such field and
+serializes exactly as before, so v1 blobs inside signed rotations keep their
+bytes. `open` with `(x25519 seed, dk)` recomputes the same. The combiner follows
+X-Wing's shape (both shared secrets plus the X25519 transcript), and binds
+the ML-KEM key and ciphertext too: they cost nothing to hash. A fresh key per
+seal makes the derived nonce safe, as in v1.
+
+**No fallback inside a blob.** A v2 blob is opened only as v2; a damaged or
+forged v2 blob is "not for me", never retried as v1. A v1 build that receives
+a v2 blob fails the AEAD and reports "not for me", which is why senders seal
+v2 only to recipients that published a hybrid key (2.4).
+
+**Compact form** (the approval mailbox's `b64u(…)` strings): v1 is
+`b64u(eph_pub(32) ‖ ct)`; v2 is `"2." + b64u(eph_pub(32) ‖ ct_m(1088) ‖ ct)`.
+A `.` never occurs in base64url, so the two can't be confused.
+
+### 2.4 Who gets which seal
+
+- A recipient with a hybrid key in the fold (or in the signed request it sent,
+  for one-shot channels) gets **v2**.
+- Otherwise **v1**, unless the workspace requires post-quantum seals (2.5).
+
+One-shot channels whose request is signed (box join request, computer link
+request) gain an optional `mlkem_public` field, bound into the signed
+preimage under a new preimage version, so a relay can't strip it without
+breaking the signature. The contacts record carries the device's
+`DeviceHybridKeyPublished` envelope next to its `DeviceKeyAgreementPublished`.
+
+### 2.5 Requiring it, and the rotation that makes it count
+
+A classical seal of the **current** key undoes the hybrid for everything
+under that key. So protection only starts with a key no classical seal ever
+carried. A workspace setting, **Require quantum-safe key delivery**
+(`PostQuantumSealsRequired { on }`, config log, Admin with a passkey like
+other key settings):
+
+1. Turning it on is refused while any device in the roster lacks a hybrid
+   key; the dialog names them ("update or remove: Ana's old laptop").
+2. Turning it on **rotates the workspace key in the same step**; the new
+   epoch is sealed v2 only.
+3. From then on every seal site refuses a recipient without a hybrid key
+   (admission, link and contact requests without `mlkem_public` are declined
+   with "this device needs an update before it can join").
+
+Without the setting, seals are hybrid wherever the recipient allows, and the
+desktop's Devices & keys page shows which devices still receive classical
+seals. History before the rotation stays readable to anyone who already
+harvested a classical seal of its key; nothing can change that after the
+fact.
+
+## 3. Ordering and compatibility
+
+- Additive everywhere: older builds ignore the new event and fields and keep
+  working, sealing v1. Nothing renames a wire id.
+- A mixed workspace (some devices on an older build) works; only the setting
+  in 2.5 waits for every device.
+- The phones are unaffected by section 2.
+
+## 4. The tunnel: a session PSK from enrollment
+
+Sessions become `Noise_IKpsk2_25519_ChaChaPoly_SHA256` with
+
+```text
+session_psk = HKDF-SHA256(ikm = push_key, salt = "", info = "ligus-tunnel-session-psk-v1", L = 32)
+```
+
+`push_key` comes from the enrollment handshake, which mixed in the pairing
+secret that never crossed the network, so a recording of the enrollment and
+every later session gives a quantum attacker nothing: each session key
+depends on the PSK. Already-paired phones derive it from the push key they
+already store, **with no re-pairing**. (This is the same idea as WireGuard's
+optional pre-shared key.) Noise's X25519 still authenticates both ends.
+
+**Choosing the pattern without a downgrade.** The phone says which pattern it
+starts in the connect request (`proto=psk2`); the relay passes it through. The
+host records, per phone, that it has completed a psk2 session, and from then
+on refuses `IK` from that phone. The phone never offers `IK` once its build
+supports psk2. A phone whose push key is missing (if any; to be checked per
+platform) re-pairs.
+
+Enrollment (`IKpsk1` from the pairing secret) is already safe against a
+recording and doesn't change. The E3b provisional enrollment
+(`relay-tunnel.md` §7.2.1) is checked during implementation for where its
+secret comes from.
+
+## 5. Not in this change
+
+- **TLS to the relay.** The Rust clients use rustls with the `ring` provider,
+  which can't negotiate `X25519MLKEM768`. TLS here carries end-to-end
+  encrypted content, relay access tokens and metadata; moving to a provider
+  with hybrid key exchange (`aws-lc-rs`, or `rustls-post-quantum`) is a
+  separate change with its own build-size and platform trade-offs.
+- **Signatures**, see "Why".
+
+## 5.1 Library
+
+ML-KEM-768 from `libcrux-ml-kem` (Cryspen): formally verified for
+correctness, panic freedom and secret independence, and the implementation
+behind OpenSSH's `mlkem768x25519-sha256`. RustCrypto's `x-wing` crate
+implements an older X-Wing draft, so this design uses its own combiner over
+final FIPS 203 rather than depend on a draft.
+
+## 5.2 To check before phase 2
+
+- **Signed rotations read by older builds.** A rotation is signed and carries
+  one `SealedBlob` per device. If an older build verifies it over its own
+  re-serialization, it drops `mlkemCiphertext` from the v2 entries and the
+  signature fails, so the older device never gets the new key even though
+  its own entry is v1. Phase 2 checks how rotations and envelopes are
+  verified (raw bytes or re-serialized) before sealing any rotation entry v2.
+- `approval_mailbox::more::expand` caps a grant at `MAX_CODE_LEN`; a v2 grant
+  is about 1.1 KB longer.
+- A new event kind needs its golden `hive-envelope-v3` vector
+  (`tests/golden_coverage.rs`).
+
+## 6. Tests
+
+- Golden vectors `crates/ligus-core/tests/golden/hybrid_seal_v2.jsonl`:
+  seed → `ek`; fixed randomness → `eph_pub`, `ct_m`, `ct` and plaintext, so
+  any other implementation can check itself byte for byte.
+- Round trip; wrong recipient; each of `eph_pub`, `ct_m`, `ct` tampered;
+  low-order X25519 point; v2 blob to a v1-only opener; truncated compact form.
+- Fold: publication by another device, wrong lengths, `ka_public` not the
+  current key, off the config log; all refused.
+- Required setting: refused with a classical device in the roster; turning it
+  on rotates; a v1 recipient is then refused at every seal site.
+- Tunnel: psk2 interop vectors for the iPhone app; IK refused after a psk2
+  session from the same phone.
+
+## 7. Phases
+
+1. **Primitive**: hybrid keygen, seal/open, compact form, golden vectors.
+2. **Publication and rotation**: the event, the fold, sealing rotations v2.
+3. **One-shot channels**: admission, computer link, contacts, DM invites,
+   approval-mailbox grants.
+4. **The setting** and its rotation; the Devices & keys row.
+5. **Tunnel PSK**: host (`ligus serve`) and the iPhone app; Android when its
+   work resumes.
+
+Phases 1–4 ship together; a release with only some of them is still better
+than today but must not claim protection before phase 4.

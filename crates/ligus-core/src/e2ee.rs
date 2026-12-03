@@ -15,6 +15,7 @@ use hkdf::Hkdf;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use x25519_dalek::{PublicKey, StaticSecret};
+use zeroize::Zeroizing;
 
 use crate::crypto::CryptoError;
 
@@ -26,6 +27,18 @@ const HKDF_INFO: &[u8] = b"hive-workspace-key-seal-v1";
 // re-derives every passphrase workspace key, so every existing encrypted
 // workspace becomes unreadable. Never rename it with the product.
 const ARGON2_SALT: &[u8] = b"hive-workspace-key-argon2id";
+
+// FROZEN, the hybrid seal (docs/design/hybrid-key-seal.md section 2): the
+// derivation of a device's ML-KEM-768 key pair from its X25519 seed, and the
+// HKDF info of a v2 seal. Changing either breaks every published hybrid key
+// or every v2 seal. Pinned by `crypto_constants_are_frozen` below.
+const MLKEM_KEYGEN_INFO: &[u8] = b"ligus-mlkem768-keygen-v1";
+const HYBRID_SEAL_INFO: &[u8] = b"ligus-hybrid-seal-v2";
+
+/// An ML-KEM-768 encapsulation (public) key, FIPS 203.
+pub const MLKEM768_PUBLIC_LEN: usize = 1184;
+/// An ML-KEM-768 ciphertext.
+pub const MLKEM768_CIPHERTEXT_LEN: usize = 1088;
 
 /// An X25519 key-agreement keypair for receiving sealed workspace keys.
 pub struct KeyAgreementKeypair {
@@ -55,6 +68,25 @@ impl KeyAgreementKeypair {
     pub fn public_key_bytes(&self) -> [u8; 32] {
         PublicKey::from(&self.secret).to_bytes()
     }
+
+    /// This device's ML-KEM-768 key pair, derived from the X25519 seed
+    /// (design section 2.1), so no new secret is stored anywhere:
+    /// `(d ‖ z) = HKDF-SHA256(seed, info = "ligus-mlkem768-keygen-v1", 64)`,
+    /// then FIPS 203 `KeyGen_internal(d, z)`.
+    fn mlkem_keypair(&self) -> libcrux_ml_kem::mlkem768::MlKem768KeyPair {
+        let seed = Zeroizing::new(self.secret.to_bytes());
+        let mut dz = Zeroizing::new([0u8; 64]);
+        Hkdf::<Sha256>::new(None, &seed[..])
+            .expand(MLKEM_KEYGEN_INFO, &mut dz[..])
+            .expect("hkdf expand");
+        libcrux_ml_kem::mlkem768::generate_key_pair(*dz)
+    }
+
+    /// The ML-KEM-768 public key this device publishes with its X25519 key
+    /// (`DeviceHybridKeyPublished`).
+    pub fn mlkem_public_key_bytes(&self) -> [u8; MLKEM768_PUBLIC_LEN] {
+        *self.mlkem_keypair().pk()
+    }
 }
 
 /// A workspace key sealed for one recipient device.
@@ -64,6 +96,59 @@ pub struct SealedBlob {
     /// Ephemeral X25519 public key for this seal.
     pub ephemeral_public: Vec<u8>,
     pub ciphertext: Vec<u8>,
+    /// The ML-KEM-768 ciphertext of a hybrid (v2) seal; absent on a v1
+    /// seal, which then serializes exactly as before (a v1 blob inside a
+    /// signed rotation keeps its bytes).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mlkem_ciphertext: Option<Vec<u8>>,
+}
+
+impl SealedBlob {
+    /// Whether this is a hybrid (X25519 + ML-KEM-768) seal.
+    pub fn is_hybrid(&self) -> bool {
+        self.mlkem_ciphertext.is_some()
+    }
+
+    /// The compact form the approval mailbox carries: v1 is
+    /// `b64u(eph(32) ‖ ct)`, v2 is `"2." + b64u(eph(32) ‖ ct_m(1088) ‖ ct)`
+    /// (a `.` never occurs in base64url, so the forms can't be confused).
+    pub fn to_compact(&self) -> String {
+        use base64::Engine as _;
+        let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        let mut out = self.ephemeral_public.clone();
+        match &self.mlkem_ciphertext {
+            Some(ct_m) => {
+                out.extend_from_slice(ct_m);
+                out.extend_from_slice(&self.ciphertext);
+                format!("2.{}", b64.encode(out))
+            }
+            None => {
+                out.extend_from_slice(&self.ciphertext);
+                b64.encode(out)
+            }
+        }
+    }
+
+    /// Parse [`Self::to_compact`]. `None` if it is malformed or too short to
+    /// hold a tag.
+    pub fn from_compact(s: &str) -> Option<Self> {
+        use base64::Engine as _;
+        let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        if let Some(rest) = s.strip_prefix("2.") {
+            let b = b64.decode(rest).ok()?;
+            if b.len() < 32 + MLKEM768_CIPHERTEXT_LEN + 16 {
+                return None;
+            }
+            let (eph, rest) = b.split_at(32);
+            let (ct_m, ct) = rest.split_at(MLKEM768_CIPHERTEXT_LEN);
+            return Some(Self { ephemeral_public: eph.to_vec(), ciphertext: ct.to_vec(), mlkem_ciphertext: Some(ct_m.to_vec()) });
+        }
+        let b = b64.decode(s).ok()?;
+        if b.len() < 32 + 16 {
+            return None;
+        }
+        Some(Self { ephemeral_public: b[..32].to_vec(), ciphertext: b[32..].to_vec(), mlkem_ciphertext: None })
+    }
 }
 
 /// Derive a 32-byte key + 12-byte nonce from the ECDH shared secret, bound to
@@ -112,11 +197,111 @@ pub fn seal(recipient_public: &[u8], plaintext: &[u8]) -> Result<SealedBlob, Cry
     Ok(SealedBlob {
         ephemeral_public: ephemeral_pub.to_vec(),
         ciphertext,
+        mlkem_ciphertext: None,
     })
 }
 
+/// The key and nonce of a v2 seal (design section 2.3): both shared secrets,
+/// bound to the X25519 transcript and to the ML-KEM key and ciphertext.
+fn derive_hybrid_key_nonce(
+    ss_m: &[u8],
+    ss_x: &[u8],
+    eph_pub: &[u8; 32],
+    pk_x: &[u8; 32],
+    ek: &[u8],
+    ct_m: &[u8],
+) -> (Zeroizing<[u8; 32]>, [u8; 12]) {
+    use sha2::Digest as _;
+    let mut ikm = Zeroizing::new([0u8; 64]);
+    ikm[..32].copy_from_slice(ss_m);
+    ikm[32..].copy_from_slice(ss_x);
+    let mut salt = Vec::with_capacity(128);
+    salt.extend_from_slice(eph_pub);
+    salt.extend_from_slice(pk_x);
+    salt.extend_from_slice(&Sha256::digest(ek));
+    salt.extend_from_slice(&Sha256::digest(ct_m));
+    let mut okm = Zeroizing::new([0u8; 44]);
+    Hkdf::<Sha256>::new(Some(&salt), &ikm[..]).expand(HYBRID_SEAL_INFO, &mut okm[..]).expect("hkdf expand");
+    let mut key = Zeroizing::new([0u8; 32]);
+    let mut nonce = [0u8; 12];
+    key.copy_from_slice(&okm[..32]);
+    nonce.copy_from_slice(&okm[32..]);
+    (key, nonce)
+}
+
+/// Seal `plaintext` for a recipient's hybrid key: its X25519 public key and
+/// its ML-KEM-768 public key (design section 2.3). The seal stays closed
+/// while either X25519 or ML-KEM holds.
+///
+/// Refused with [`CryptoError::BadKey`]: a malformed or low-order X25519 key,
+/// or an ML-KEM key of the wrong length or failing the FIPS 203 modulus check.
+pub fn seal_hybrid(x25519_public: &[u8], mlkem_public: &[u8], plaintext: &[u8]) -> Result<SealedBlob, CryptoError> {
+    let mut eph_seed = Zeroizing::new([0u8; 32]);
+    getrandom::fill(&mut eph_seed[..]).map_err(|_| CryptoError::Random)?;
+    let mut encaps = Zeroizing::new([0u8; 32]);
+    getrandom::fill(&mut encaps[..]).map_err(|_| CryptoError::Random)?;
+    seal_hybrid_with(x25519_public, mlkem_public, plaintext, *eph_seed, *encaps)
+}
+
+/// [`seal_hybrid`] with its randomness given: for the golden vectors only.
+#[doc(hidden)]
+pub fn seal_hybrid_with(
+    x25519_public: &[u8],
+    mlkem_public: &[u8],
+    plaintext: &[u8],
+    eph_seed: [u8; 32],
+    encaps_randomness: [u8; 32],
+) -> Result<SealedBlob, CryptoError> {
+    use libcrux_ml_kem::mlkem768;
+    let pk_x: [u8; 32] = x25519_public.try_into().map_err(|_| CryptoError::BadKey)?;
+    let ek_bytes: [u8; MLKEM768_PUBLIC_LEN] = mlkem_public.try_into().map_err(|_| CryptoError::BadKey)?;
+    let ek = mlkem768::MlKem768PublicKey::from(ek_bytes);
+    if !mlkem768::validate_public_key(&ek) {
+        return Err(CryptoError::BadKey);
+    }
+
+    let ephemeral = StaticSecret::from(eph_seed);
+    let eph_pub = PublicKey::from(&ephemeral).to_bytes();
+    let ss_x = ephemeral.diffie_hellman(&PublicKey::from(pk_x));
+    if !ss_x.was_contributory() {
+        return Err(CryptoError::BadKey);
+    }
+    let (ct_m, ss_m) = mlkem768::encapsulate(&ek, encaps_randomness);
+    let ct_m = ct_m.as_slice().to_vec();
+
+    let (key, nonce) = derive_hybrid_key_nonce(ss_m.as_ref(), ss_x.as_bytes(), &eph_pub, &pk_x, &ek_bytes, &ct_m);
+    let ciphertext = ChaCha20Poly1305::new(&Key::from(*key))
+        .encrypt(&Nonce::from(nonce), plaintext)
+        .map_err(|_| CryptoError::VerifyFailed)?;
+    Ok(SealedBlob { ephemeral_public: eph_pub.to_vec(), ciphertext, mlkem_ciphertext: Some(ct_m) })
+}
+
+fn open_hybrid(recipient: &KeyAgreementKeypair, blob: &SealedBlob, ct_m: &[u8]) -> Result<Vec<u8>, CryptoError> {
+    use libcrux_ml_kem::mlkem768;
+    let eph: [u8; 32] = blob.ephemeral_public.as_slice().try_into().map_err(|_| CryptoError::BadKey)?;
+    let ct_bytes: [u8; MLKEM768_CIPHERTEXT_LEN] = ct_m.try_into().map_err(|_| CryptoError::BadKey)?;
+    let pk_x = recipient.public_key_bytes();
+    let ss_x = recipient.secret.diffie_hellman(&PublicKey::from(eph));
+    if !ss_x.was_contributory() {
+        return Err(CryptoError::BadKey);
+    }
+    let kp = recipient.mlkem_keypair();
+    // ML-KEM's implicit rejection: a tampered ciphertext gives a pseudo-random
+    // secret, so the AEAD below fails rather than this call.
+    let ss_m = mlkem768::decapsulate(kp.private_key(), &mlkem768::MlKem768Ciphertext::from(ct_bytes));
+    let (key, nonce) = derive_hybrid_key_nonce(ss_m.as_ref(), ss_x.as_bytes(), &eph, &pk_x, kp.pk(), ct_m);
+    ChaCha20Poly1305::new(&Key::from(*key))
+        .decrypt(&Nonce::from(nonce), blob.ciphertext.as_ref())
+        .map_err(|_| CryptoError::VerifyFailed)
+}
+
 /// Open a [`SealedBlob`] with the recipient device's keypair.
+///
+/// A hybrid (v2) blob is opened only as v2, never retried as v1.
 pub fn open(recipient: &KeyAgreementKeypair, blob: &SealedBlob) -> Result<Vec<u8>, CryptoError> {
+    if let Some(ct_m) = &blob.mlkem_ciphertext {
+        return open_hybrid(recipient, blob, ct_m);
+    }
     let eph: [u8; 32] = blob
         .ephemeral_public
         .as_slice()
@@ -316,7 +501,7 @@ mod tests {
             let eph = unhex(p);
             let (key, nonce) = derive_key_nonce(&[0u8; 32], &eph, &recipient);
             let ciphertext = ChaCha20Poly1305::new(&Key::from(key)).encrypt(&Nonce::from(nonce), &b"forged"[..]).unwrap();
-            let blob = SealedBlob { ephemeral_public: eph.to_vec(), ciphertext };
+            let blob = SealedBlob { ephemeral_public: eph.to_vec(), ciphertext, mlkem_ciphertext: None };
             assert!(open(&device, &blob).is_err(), "opened a blob with low-order ephemeral {p}");
         }
     }
@@ -378,6 +563,9 @@ mod tests {
         let (key, nonce) = derive_key_nonce(&[7u8; 32], &[1u8; 32], &[2u8; 32]);
         assert_eq!(hex(&key), "2362b77b54fa70c7b4e1c7db9cb7efdefacc3840aaeee8cd64fd4a0d8f52d58f");
         assert_eq!(hex(&nonce), "642b977119bafd3df8edc1f0");
+        // b"ligus-mlkem768-keygen-v1", b"ligus-hybrid-seal-v2"
+        assert_eq!(hex(MLKEM_KEYGEN_INFO), "6c696775732d6d6c6b656d3736382d6b657967656e2d7631");
+        assert_eq!(hex(HYBRID_SEAL_INFO), "6c696775732d6879627269642d7365616c2d7632");
     }
 
     #[test]
@@ -415,5 +603,199 @@ mod tests {
         assert!(v2.sealed.get("bob").is_none(), "bob must not receive v2");
         assert_eq!(open(&alice, &v2.sealed["alice"]).unwrap(), key_v2);
         assert_ne!(key_v1, key_v2);
+    }
+}
+
+#[cfg(test)]
+mod hybrid_tests {
+    use super::*;
+
+    fn hex(b: &[u8]) -> String {
+        b.iter().map(|x| format!("{x:02x}")).collect()
+    }
+    fn unhex(s: &str) -> Vec<u8> {
+        (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+    }
+
+    fn device() -> KeyAgreementKeypair {
+        KeyAgreementKeypair::generate().unwrap()
+    }
+    fn seal_to(d: &KeyAgreementKeypair, pt: &[u8]) -> SealedBlob {
+        seal_hybrid(&d.public_key_bytes(), &d.mlkem_public_key_bytes(), pt).unwrap()
+    }
+
+    #[test]
+    fn round_trip() {
+        let d = device();
+        let blob = seal_to(&d, b"the-32-byte-symmetric-workspace!");
+        assert!(blob.is_hybrid());
+        assert_eq!(blob.mlkem_ciphertext.as_ref().unwrap().len(), MLKEM768_CIPHERTEXT_LEN);
+        assert_eq!(open(&d, &blob).unwrap(), b"the-32-byte-symmetric-workspace!");
+    }
+
+    #[test]
+    fn the_mlkem_key_is_derived_from_the_seed() {
+        let d = device();
+        let again = KeyAgreementKeypair::from_seed(&d.seed_bytes()).unwrap();
+        assert_eq!(d.mlkem_public_key_bytes(), again.mlkem_public_key_bytes());
+        assert_ne!(d.mlkem_public_key_bytes(), device().mlkem_public_key_bytes());
+    }
+
+    #[test]
+    fn another_device_cannot_open() {
+        let blob = seal_to(&device(), b"k");
+        assert!(open(&device(), &blob).is_err());
+    }
+
+    #[test]
+    fn tampering_with_any_part_fails() {
+        let d = device();
+        let blob = seal_to(&d, b"workspace key");
+        let mut a = blob.clone();
+        a.ephemeral_public[0] ^= 1;
+        let mut b = blob.clone();
+        b.mlkem_ciphertext.as_mut().unwrap()[100] ^= 1;
+        let mut c = blob.clone();
+        c.ciphertext[0] ^= 1;
+        for t in [a, b, c] {
+            assert!(open(&d, &t).is_err());
+        }
+    }
+
+    /// A v2 blob is opened only as v2: dropping the ML-KEM ciphertext (what
+    /// an older build, or a relay downgrading it, would do) doesn't open it.
+    #[test]
+    fn a_stripped_v2_blob_does_not_open_as_v1() {
+        let d = device();
+        let mut blob = seal_to(&d, b"workspace key");
+        blob.mlkem_ciphertext = None;
+        assert!(open(&d, &blob).is_err());
+    }
+
+    /// Mixing a v2 X25519 part with another seal's ML-KEM part fails: the
+    /// key binds the whole transcript.
+    #[test]
+    fn parts_of_two_seals_do_not_combine() {
+        let d = device();
+        let one = seal_to(&d, b"workspace key");
+        let two = seal_to(&d, b"workspace key");
+        let mixed = SealedBlob { mlkem_ciphertext: two.mlkem_ciphertext.clone(), ..one };
+        assert!(open(&d, &mixed).is_err());
+    }
+
+    #[test]
+    fn malformed_keys_are_refused() {
+        let d = device();
+        let pk = d.public_key_bytes();
+        let ek = d.mlkem_public_key_bytes();
+        assert!(matches!(seal_hybrid(&pk[..31], &ek, b"x"), Err(CryptoError::BadKey)));
+        assert!(matches!(seal_hybrid(&pk, &ek[..1183], b"x"), Err(CryptoError::BadKey)));
+        // FIPS 203 modulus check: a coefficient of 0xfff (> q) is not a key.
+        let mut bad = ek;
+        bad[0] = 0xff;
+        bad[1] |= 0x0f;
+        assert!(matches!(seal_hybrid(&pk, &bad, b"x"), Err(CryptoError::BadKey)));
+        // Low-order X25519 recipient keys force a known shared secret.
+        assert!(matches!(seal_hybrid(&[0u8; 32], &ek, b"x"), Err(CryptoError::BadKey)));
+    }
+
+    #[test]
+    fn a_v1_blob_still_opens_and_serializes_as_before() {
+        let d = device();
+        let blob = seal(&d.public_key_bytes(), b"k").unwrap();
+        assert!(!blob.is_hybrid());
+        let json = serde_json::to_value(&blob).unwrap();
+        assert_eq!(json.as_object().unwrap().keys().collect::<Vec<_>>(), ["ciphertext", "ephemeralPublic"]);
+        assert_eq!(open(&d, &blob).unwrap(), b"k");
+        let v2 = serde_json::to_value(seal_to(&d, b"k")).unwrap();
+        assert!(v2.get("mlkemCiphertext").is_some());
+    }
+
+    #[test]
+    fn compact_forms_round_trip_and_are_distinct() {
+        let d = device();
+        let v1 = seal(&d.public_key_bytes(), b"grant").unwrap();
+        let v2 = seal_to(&d, b"grant");
+        let (c1, c2) = (v1.to_compact(), v2.to_compact());
+        assert!(!c1.contains('.'));
+        assert!(c2.starts_with("2."));
+        assert_eq!(SealedBlob::from_compact(&c1).unwrap(), v1);
+        assert_eq!(SealedBlob::from_compact(&c2).unwrap(), v2);
+        assert_eq!(open(&d, &SealedBlob::from_compact(&c2).unwrap()).unwrap(), b"grant");
+        // Truncated, or a v2 body without its prefix: refused or unopenable.
+        assert!(SealedBlob::from_compact(&c2[..c2.len() / 2]).is_none());
+        assert!(SealedBlob::from_compact("2.").is_none());
+        assert!(SealedBlob::from_compact("").is_none());
+        let unprefixed = SealedBlob::from_compact(&c2[2..]).unwrap();
+        assert!(open(&d, &unprefixed).is_err());
+    }
+
+    /// libcrux against RustCrypto's independent ML-KEM-768: the same seed
+    /// gives the same public key, and RustCrypto decapsulates libcrux's
+    /// ciphertext to the same secret, so another FIPS 203 implementation
+    /// (CryptoKit's `MLKEM768`, say) interoperates.
+    #[test]
+    fn libcrux_agrees_with_an_independent_ml_kem() {
+        use ml_kem::kem::{Decapsulate, KeyExport};
+        for _ in 0..8 {
+            let d = device();
+            let seed = Zeroizing::new(d.secret.to_bytes());
+            let mut dz = [0u8; 64];
+            Hkdf::<Sha256>::new(None, &seed[..]).expand(MLKEM_KEYGEN_INFO, &mut dz).unwrap();
+            let rc = ml_kem::DecapsulationKey::<ml_kem::MlKem768>::from_seed(dz.into());
+            assert_eq!(rc.encapsulation_key().to_bytes().as_slice(), &d.mlkem_public_key_bytes()[..]);
+
+            let kp = d.mlkem_keypair();
+            let mut r = [0u8; 32];
+            getrandom::fill(&mut r).unwrap();
+            let (ct, ss) = libcrux_ml_kem::mlkem768::encapsulate(kp.public_key(), r);
+            let rc_ss = rc.decapsulate_slice(ct.as_slice()).unwrap();
+            assert_eq!(rc_ss.as_slice(), ss.as_ref());
+        }
+    }
+
+    const GOLDEN: &str = include_str!("../tests/golden/hybrid_seal_v2.jsonl");
+
+    fn golden_line(i: u8) -> serde_json::Value {
+        let seed = [i; 32];
+        let d = KeyAgreementKeypair::from_seed(&seed).unwrap();
+        let (eph, enc) = ([i.wrapping_add(100); 32], [i.wrapping_add(200); 32]);
+        let pt = format!("ligus golden plaintext {i}").into_bytes();
+        let blob = seal_hybrid_with(&d.public_key_bytes(), &d.mlkem_public_key_bytes(), &pt, eph, enc).unwrap();
+        serde_json::json!({
+            "x25519Seed": hex(&seed),
+            "x25519Public": hex(&d.public_key_bytes()),
+            "mlkemPublic": hex(&d.mlkem_public_key_bytes()),
+            "ephemeralSeed": hex(&eph),
+            "encapsRandomness": hex(&enc),
+            "plaintext": hex(&pt),
+            "ephemeralPublic": hex(&blob.ephemeral_public),
+            "mlkemCiphertext": hex(blob.mlkem_ciphertext.as_ref().unwrap()),
+            "ciphertext": hex(&blob.ciphertext),
+            "compact": blob.to_compact(),
+        })
+    }
+
+    /// Byte-for-byte vectors for any other implementation (design section 6).
+    #[test]
+    fn golden_vectors() {
+        let lines: Vec<&str> = GOLDEN.lines().filter(|l| !l.trim().is_empty()).collect();
+        assert_eq!(lines.len(), 3);
+        for (i, line) in lines.iter().enumerate() {
+            let want: serde_json::Value = serde_json::from_str(line).unwrap();
+            assert_eq!(want, golden_line(i as u8 + 1), "vector {i}");
+            // And it opens from the recorded bytes alone.
+            let d = KeyAgreementKeypair::from_seed(&unhex(want["x25519Seed"].as_str().unwrap())).unwrap();
+            let blob = SealedBlob::from_compact(want["compact"].as_str().unwrap()).unwrap();
+            assert_eq!(open(&d, &blob).unwrap(), unhex(want["plaintext"].as_str().unwrap()));
+        }
+    }
+
+    /// `LIGUS_GOLDEN_OUT=<path> cargo test -p ligus-core hybrid_goldens -- --ignored`
+    #[test]
+    #[ignore]
+    fn hybrid_goldens() {
+        let out: String = (1..=3u8).map(|i| golden_line(i).to_string() + "\n").collect();
+        std::fs::write(std::env::var("LIGUS_GOLDEN_OUT").unwrap(), out).unwrap();
     }
 }
