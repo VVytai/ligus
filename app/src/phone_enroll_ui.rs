@@ -1051,8 +1051,14 @@ pub(crate) fn revoke_replaced(svc: &mut ligus_runtime::ChatService, ws: Uuid, ol
 }
 
 /// **Not my phone**: answer `declined` (or `refused`) and close the offer.
+// Off the main thread: it takes the service lock, which a write holds
+// while it waits for a passkey (command_thread_tests).
 #[tauri::command]
-pub(crate) fn phone_enroll_offer_decline(ligus_app: AppHandle, rid: String) -> Result<(), String> {
+pub(crate) async fn phone_enroll_offer_decline(ligus_app: AppHandle, rid: String) -> Result<(), String> {
+    crate::off_main(ligus_app, move |app| phone_enroll_offer_decline_sync(app.clone(), rid)).await
+}
+
+fn phone_enroll_offer_decline_sync(ligus_app: AppHandle, rid: String) -> Result<(), String> {
     let state = ligus_app.state::<AppState>();
     if let Some(watch) = state.phone_enroll.decline(&rid, &shield_for(&ligus_app))? {
         spawn_watch(ligus_app.clone(), watch);

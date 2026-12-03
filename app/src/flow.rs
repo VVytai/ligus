@@ -1797,9 +1797,11 @@ pub(crate) fn record_stage_handoff(
 // Commands
 // ---------------------------------------------------------------------------
 
+// Off the main thread: it takes the service lock, which a write holds
+// while it waits for a passkey (command_thread_tests).
 #[tauri::command]
-pub(crate) fn flow_get_settings(state: State<'_, AppState>) -> FlowSettings {
-    settings(&state)
+pub(crate) async fn flow_get_settings(ligus_app: tauri::AppHandle) -> FlowSettings {
+    crate::off_main(ligus_app, |app| settings(&tauri::Manager::state::<AppState>(app))).await
 }
 
 #[tauri::command]
