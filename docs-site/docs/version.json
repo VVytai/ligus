@@ -1,6 +1,6 @@
 {
-  "tag": "v0.6.0",
-  "name": "Ligus 0.6.0",
+  "tag": "v0.6.1",
+  "name": "Ligus 0.6.1",
   "url": "https://github.com/langstroth-ai/ligus/releases/latest",
-  "notes": "Ligus (short for ligustica) 0.6.0 smooths the everyday rough edges: the phone's direct path is encrypted, dearth mode is now Guarded mode, Flow lives where you already look, and agents can open the links you send and ask for access on a card. Update the box and every device first. See https://docs.langstroth.ai/ligus/reference/whats-new/."
+  "notes": "Ligus (short for ligustica) 0.6.1 fixes a desktop freeze when a change asks for your passkey, such as adding an agent that runs on your box, and shows which model a gateway's auto picked for each reply. See https://docs.langstroth.ai/ligus/reference/whats-new/."
 }
