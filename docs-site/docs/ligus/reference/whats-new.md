@@ -4,6 +4,26 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
+## 0.6.1
+
+A desktop freeze fixed, and the model a gateway picked shown on each reply.
+Update the desktop app; update a box for the model name on agents that run
+there.
+
+### Fixed
+
+- **No freeze while the desktop waits for your passkey.** Adding an agent
+  that runs on another device, and other changes that ask for your passkey,
+  could lock the window with the passkey dialog stuck on screen until the
+  wait gave up three minutes later. Five small background requests waited
+  on the change in progress on the app's main thread, so the system dialog
+  could never finish. They now run in the background.
+- **A reply shows the model a gateway's `auto` picked.** An agent whose
+  model is a gateway's `auto` (or a router's `…/auto`) showed "auto" under
+  every reply; it now shows the model the gateway says answered. Other
+  models show as before, and older replies keep "auto". See [Model
+  gateways](../../operate/deploy/model-gateways.md).
+
 ## 0.6.0
 
 The everyday rough edges, smoothed. The phone's direct path on your network
