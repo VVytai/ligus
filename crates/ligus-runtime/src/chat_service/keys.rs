@@ -56,6 +56,19 @@ impl ChatService {
         if !need_ka && !need_hybrid {
             return Ok(false);
         }
+        // The same X25519 key with a different ML-KEM key: this device lost
+        // the ML-KEM seed it published (a restored or rolled-back data dir).
+        // Rotations sealed to the old hybrid key can't be opened here; only a
+        // new rotation, after this publication, reaches this device again.
+        if let (Some((k, m)), Some(mlkem)) = (roster.pq_keys.get(&self.device_id), mlkem_public) {
+            if k.as_slice() == ka_public && m.as_slice() != mlkem {
+                tracing::warn!(
+                    target: "keys",
+                    "this device's ML-KEM key changed since it was published; key rotations sealed to the old one \
+                     can't be opened here until an Admin rotates the workspace key again"
+                );
+            }
+        }
         // The config log's roster must certify this device (a joiner may have
         // published its identity on a chat log only). This never asks for a
         // passkey: under rules v2 a new device of an account with one is

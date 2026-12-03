@@ -66,10 +66,12 @@ in the QR code. Both sides keep `push_key = HKDF(h_enroll, "push-key", 32)`
 ### 2.1 The recipient's hybrid key
 
 Each device keeps a second secret, an **independent random 32-byte ML-KEM
-seed**, next to its X25519 seed (the CLI and `ligus serve` vault entry
-`kapq:<device>`; the desktop's `ka_pq_secret`, in the same secret store as
-`ka_secret`). A device set up before this change gets one the first time it
-starts with it.
+seed**, in the identity vault: `kapq:<device>` for the CLI and `ligus serve`,
+`kapq:desktop` for the desktop (keyed by the install, like its X25519 seed). Not a desktop settings secret: an
+older build prunes a settings secret it doesn't know when it saves, so a
+rollback would silently replace the seed. A device set up before this change
+gets one the first time it starts with it, created only if absent (the file
+vault uses create-new), so two processes starting together agree on one.
 
 ```text
 (d ‖ z)  = HKDF-SHA256(ikm = mlkem_seed, salt = "", info = "ligus-mlkem768-seed-v1", L = 64)
@@ -173,6 +175,15 @@ fact.
   working, sealing v1. Nothing renames a wire id.
 - A mixed workspace (some devices on an older build) works; only the setting
   in 2.5 waits for every device.
+- **No downgrade after a device publishes its hybrid key.** From then on
+  rotations seal to it hybrid, and an older build on that device can't open
+  them; it stays locked out of new epochs until it runs a current build
+  again. Release notes and the Kubernetes upgrade notes say so (pods can be
+  rolled back to an older image). If a device does lose its ML-KEM seed, it
+  logs a warning when it publishes the new key, and an Admin's next rotation
+  reaches it again.
+- A device whose published X25519 key nothing can seal to (a low-order point)
+  is left out of a rotation, with a warning, rather than blocking it.
 - The phones are unaffected by section 2.
 - **Kubernetes.** Serve and worker pods keep their seeds through the
   `K8sSecretFile` backend (owner-only files on the pod's PVC), so the ML-KEM

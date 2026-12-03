@@ -1241,7 +1241,7 @@ impl LinkHost for AppHost {
         let st = self.state();
         let device_id = st.service.lock().unwrap().device_id();
         let device = st.identity.device_keypair(device_id).map_err(|e| e.to_string())?;
-        let ka = crate::ka_keypair_from(&st.settings.lock().unwrap())
+        let ka = crate::ka_keypair_from(&st.settings.lock().unwrap(), &st.identity)
             .ok_or("this computer has no key-agreement key yet: restart Ligus and try again")?;
         Ok((device, ka))
     }

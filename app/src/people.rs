@@ -33,7 +33,7 @@ use uuid::Uuid;
 use ligus_runtime::contacts::{self, ContactsError};
 
 use crate::{
-    decode_workspace_invite, encode_workspace_invite, join_workspace_conn, map_err, parse_hex32, random_token,
+    decode_workspace_invite, encode_workspace_invite, join_workspace_conn, map_err, random_token,
     save_settings, set_active_workspace_sync, sign_invite, with_epoch_keys, AppState, LiveSettings, WorkspaceConn,
 };
 
@@ -643,7 +643,7 @@ fn my_relays(s: &LiveSettings) -> Vec<String> {
 
 fn ka_keypair(state: &AppState) -> Option<ligus_core::e2ee::KeyAgreementKeypair> {
     let s = state.settings.lock().unwrap();
-    crate::ka_keypair_from(&s)
+    crate::ka_keypair_from(&s, &state.identity)
 }
 
 /// This device's record for `cid`, or `None` on a device that can't speak

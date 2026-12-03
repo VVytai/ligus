@@ -367,9 +367,22 @@ pub fn new_rotation(workspace_id: Uuid, cfg: &ConfigTimeline) -> Result<(SignedR
         let blob = match roster.hybrid_key(device) {
             Some(mlkem) => ligus_core::e2ee::seal_hybrid(ka, mlkem, &key),
             None => ligus_core::e2ee::seal(ka, &key),
+        };
+        match blob {
+            Ok(blob) => {
+                sealed.insert(device.to_string(), blob);
+            }
+            // A published key nothing can seal to (a low-order point): that
+            // device gets nothing, rather than one bad key blocking every
+            // rotation, revocations included.
+            Err(ligus_core::CryptoError::BadKey) => {
+                tracing::warn!(target: "keys", "device {device} published an unusable key-agreement key; this rotation leaves it out");
+            }
+            Err(e) => return Err(RotateError::Crypto(e.to_string())),
         }
-        .map_err(|e| RotateError::Crypto(e.to_string()))?;
-        sealed.insert(device.to_string(), blob);
+    }
+    if sealed.is_empty() {
+        return Err(RotateError::NoRecipients);
     }
     let rotation =
         SignedRotation { version, prev_version: prev, sealed, key_commitment: key_commitment(workspace_id, version, &key) };

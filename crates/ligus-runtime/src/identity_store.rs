@@ -38,6 +38,18 @@ pub enum IdentityError {
 pub trait KeyVault {
     fn store_seed(&self, key_id: &str, seed: &[u8; 32]) -> Result<(), IdentityError>;
     fn load_seed(&self, key_id: &str) -> Result<Option<[u8; 32]>, IdentityError>;
+
+    /// Store `seed` unless `key_id` already holds one, and return whichever
+    /// is stored: two processes on one data dir creating the same seed at
+    /// once end up using one. The file vault does this atomically
+    /// (create-new); other backends store, then read back what won.
+    fn store_seed_if_absent(&self, key_id: &str, seed: &[u8; 32]) -> Result<[u8; 32], IdentityError> {
+        if let Some(existing) = self.load_seed(key_id)? {
+            return Ok(existing);
+        }
+        self.store_seed(key_id, seed)?;
+        self.load_seed(key_id)?.ok_or_else(|| IdentityError::MissingSeed(key_id.to_string()))
+    }
 }
 
 /// File-backed key vault: one `<key_id>.seed` file of raw bytes per key.
@@ -60,6 +72,25 @@ impl FileKeyVault {
 }
 
 impl KeyVault for FileKeyVault {
+    #[cfg(unix)]
+    fn store_seed_if_absent(&self, key_id: &str, seed: &[u8; 32]) -> Result<[u8; 32], IdentityError> {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        crate::private_file::ensure_private_dir(&self.dir)?;
+        match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(self.path_for(key_id)) {
+            Ok(mut f) => {
+                crate::secret_redact::register_bytes(seed);
+                f.write_all(seed)?;
+                f.sync_all()?;
+                Ok(*seed)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                self.load_seed(key_id)?.ok_or_else(|| IdentityError::MissingSeed(key_id.to_string()))
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+
     fn store_seed(&self, key_id: &str, seed: &[u8; 32]) -> Result<(), IdentityError> {
         crate::secret_redact::register_bytes(seed);
         crate::private_file::ensure_private_dir(&self.dir)?;
@@ -356,7 +387,6 @@ impl<V: KeyVault> IdentityStore<V> {
     /// publishes them on the config log.
     pub fn key_agreement(&self, device_id: Uuid) -> Result<ligus_core::KeyAgreementKeypair, IdentityError> {
         let id = format!("ka:{device_id}");
-        let pq_id = format!("kapq:{device_id}");
         let kp = match self.vault.load_seed(&id)? {
             Some(seed) => ligus_core::KeyAgreementKeypair::from_seed(&seed)?,
             None => {
@@ -365,18 +395,35 @@ impl<V: KeyVault> IdentityStore<V> {
                 kp
             }
         };
-        let pq_seed = match self.vault.load_seed(&pq_id)? {
-            Some(seed) => seed,
-            None => {
-                let seed = match kp.mlkem_seed_bytes() {
-                    Some(s) => *s,
-                    None => *ligus_core::KeyAgreementKeypair::generate_mlkem_seed()?,
-                };
-                self.vault.store_seed(&pq_id, &seed)?;
-                seed
-            }
+        let fresh = kp.mlkem_seed_bytes();
+        let pq_seed = self.mlkem_seed(device_id, fresh.as_deref())?;
+        Ok(kp.with_mlkem_seed(&pq_seed[..])?)
+    }
+
+    /// This device's ML-KEM seed (`kapq:<device>`), created on first use: the
+    /// other half of its hybrid key, independent of its X25519 seed. The
+    /// desktop keeps its X25519 seed in settings but this one here too: a
+    /// vault seed item survives an older build, which would prune a
+    /// settings secret it doesn't know. `fresh` is used if none is stored.
+    pub fn mlkem_seed(&self, device_id: Uuid, fresh: Option<&[u8; 32]>) -> Result<zeroize::Zeroizing<[u8; 32]>, IdentityError> {
+        self.mlkem_seed_at(&format!("kapq:{device_id}"), fresh)
+    }
+
+    /// The desktop's ML-KEM seed: keyed by the install (`kapq:desktop`), like
+    /// its X25519 seed in settings, which isn't keyed by a device id either.
+    pub fn desktop_mlkem_seed(&self, fresh: Option<&[u8; 32]>) -> Result<zeroize::Zeroizing<[u8; 32]>, IdentityError> {
+        self.mlkem_seed_at("kapq:desktop", fresh)
+    }
+
+    fn mlkem_seed_at(&self, id: &str, fresh: Option<&[u8; 32]>) -> Result<zeroize::Zeroizing<[u8; 32]>, IdentityError> {
+        if let Some(seed) = self.vault.load_seed(id)? {
+            return Ok(zeroize::Zeroizing::new(seed));
+        }
+        let seed = match fresh {
+            Some(s) => zeroize::Zeroizing::new(*s),
+            None => ligus_core::KeyAgreementKeypair::generate_mlkem_seed()?,
         };
-        Ok(kp.with_mlkem_seed(&pq_seed)?)
+        Ok(zeroize::Zeroizing::new(self.vault.store_seed_if_absent(id, &seed)?))
     }
 }
 
@@ -388,6 +435,33 @@ mod tests {
 
     fn store(dir: &Path) -> IdentityStore<FileKeyVault> {
         IdentityStore::new(dir, FileKeyVault::new(dir))
+    }
+
+    /// The ML-KEM key is no function of the X25519 seed: the same X25519 seed
+    /// with its ML-KEM seed gone gives a different ML-KEM key
+    /// (`docs/design/hybrid-key-seal.md` 2.1).
+    #[test]
+    fn the_ml_kem_key_is_independent_of_the_x25519_seed() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let device = Uuid::new_v4();
+        let a = s.key_agreement(device).unwrap();
+        assert_eq!(s.key_agreement(device).unwrap().mlkem_public_key_bytes(), a.mlkem_public_key_bytes(), "stable across loads");
+        std::fs::remove_file(dir.path().join("keys").join(format!("kapq_{device}.seed"))).unwrap();
+        let b = s.key_agreement(device).unwrap();
+        assert_eq!(a.public_key_bytes(), b.public_key_bytes());
+        assert_ne!(a.mlkem_public_key_bytes(), b.mlkem_public_key_bytes());
+    }
+
+    /// First creation is create-if-absent: two processes racing to create the
+    /// seed end up using the one that was stored first.
+    #[test]
+    fn a_seed_is_created_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = FileKeyVault::new(dir.path());
+        assert_eq!(v.store_seed_if_absent("kapq:x", &[1; 32]).unwrap(), [1; 32]);
+        assert_eq!(v.store_seed_if_absent("kapq:x", &[2; 32]).unwrap(), [1; 32]);
+        assert_eq!(v.load_seed("kapq:x").unwrap(), Some([1; 32]));
     }
 
     /// Private key seeds must be readable by the owner only, whatever the

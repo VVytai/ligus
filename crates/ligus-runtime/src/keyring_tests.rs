@@ -35,6 +35,7 @@ struct Person {
     device_id: Uuid,
     device: SigningKeypair,
     ka_seed: [u8; 32],
+    pq_seed: [u8; 32],
 }
 
 impl Person {
@@ -46,10 +47,13 @@ impl Person {
             device_id: ligus_core::crypto::device_id_for(ligus_core::crypto::SigAlg::Ed25519, &device.public_key_bytes()),
             device,
             ka_seed: KeyAgreementKeypair::generate().unwrap().seed_bytes(),
+            pq_seed: *KeyAgreementKeypair::generate_mlkem_seed().unwrap(),
         }
     }
+    /// Both halves; a rotation seals hybrid to it only once it publishes a
+    /// hybrid key (`publish_hybrid`).
     fn ka(&self) -> KeyAgreementKeypair {
-        KeyAgreementKeypair::from_seed(&self.ka_seed).unwrap()
+        KeyAgreementKeypair::from_seed(&self.ka_seed).unwrap().with_mlkem_seed(&self.pq_seed).unwrap()
     }
 }
 
@@ -1393,4 +1397,53 @@ async fn genuine_founder_verifies_and_joiner_writes() {
     round(&mut alice_sync, &alice_db).await;
     round(&mut bob_sync, &bob_db).await;
     assert!(bodies(&bob_db, chat).contains(&"hi Bob".to_string()));
+}
+
+impl World {
+    fn publish_hybrid(&mut self, name: &'static str) {
+        let ka = self.people[name].ka();
+        let device_id = self.people[name].device_id;
+        self.push(
+            name,
+            SessionEvent::DeviceHybridKeyPublished {
+                device_id,
+                ka_public: ka.public_key_bytes().to_vec(),
+                mlkem_public: ka.mlkem_public_key_bytes().unwrap().to_vec(),
+            },
+        );
+    }
+}
+
+/// A rotation seals hybrid to the devices that published a hybrid key and
+/// X25519-only to the rest, and every one of them reaches the new epoch.
+#[test]
+fn rotations_seal_hybrid_where_published_and_everyone_reads_them() {
+    let mut w = World::new();
+    w.publish_hybrid("owner");
+    w.publish_hybrid("mara");
+    let (r, _) = w.rotate("owner");
+    assert!(r.sealed.contains_key(&w.people["owner"].device_id.to_string()));
+    assert!(r.sealed.contains_key(&w.people["mara"].device_id.to_string()));
+    let recipients: Vec<&str> = NAMES.into_iter().filter(|n| r.sealed.contains_key(&w.people[*n].device_id.to_string())).collect();
+    assert!(recipients.len() >= 3, "a v1 recipient is in the rotation too: {recipients:?}");
+    for name in recipients {
+        let blob = &r.sealed[&w.people[name].device_id.to_string()];
+        assert_eq!(blob.is_hybrid(), name == "owner" || name == "mara", "{name}");
+        assert_eq!(w.engine(name, &[]).seal_key().unwrap().version, 1, "{name} reads the new epoch");
+    }
+    // An X25519-only copy of a hybrid recipient's keys can't open its entry.
+    let x_only = KeyAgreementKeypair::from_seed(&w.people["owner"].ka_seed).unwrap();
+    assert!(ligus_core::e2ee::open(&x_only, &r.sealed[&w.people["owner"].device_id.to_string()]).is_err());
+}
+
+/// One device that published a key nothing can seal to (a low-order point)
+/// doesn't block rotations, which revocations depend on: it is left out.
+#[test]
+fn an_unusable_published_key_is_left_out_not_blocking() {
+    let mut w = World::new();
+    let eve = w.people["eve"].device_id;
+    w.push("eve", SessionEvent::DeviceKeyAgreementPublished { device_id: eve, ka_public: vec![0; 32] });
+    let (r, _) = w.rotate("owner");
+    assert!(!r.sealed.contains_key(&eve.to_string()));
+    assert!(r.sealed.contains_key(&w.people["owner"].device_id.to_string()));
 }

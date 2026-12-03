@@ -708,9 +708,15 @@ mod hybrid_tests {
             let mut seed = scalar;
             seed[0] |= guess & 7;
             seed[31] = (seed[31] & 0x3f) | ((guess >> 3 & 1) << 6) | ((guess >> 4 & 1) << 7);
-            // Every way the seed could have been expanded: as the ML-KEM seed itself.
+            // The candidate as the ML-KEM seed itself, and through HKDF under
+            // the old draft's info and the current one.
             let tried = KeyAgreementKeypair::from_seed(&seed).unwrap().with_mlkem_seed(&seed).unwrap();
             assert_ne!(ek(&tried), want);
+            for info in [&b"ligus-mlkem768-keygen-v1"[..], MLKEM_KEYGEN_INFO] {
+                let mut dz = [0u8; 64];
+                Hkdf::<Sha256>::new(None, &seed).expand(info, &mut dz).unwrap();
+                assert_ne!(libcrux_ml_kem::mlkem768::generate_key_pair(dz).pk(), &want);
+            }
         }
     }
 
