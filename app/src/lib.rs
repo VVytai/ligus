@@ -49,6 +49,8 @@ mod rules4_ui;
 mod phone_enroll_ui;
 mod phones_ui;
 mod approvals_ui;
+#[cfg(test)]
+mod command_thread_tests;
 mod people;
 mod leave_ui;
 mod links_ui;
@@ -4792,8 +4794,14 @@ fn get_list_tools() -> bool {
 
 /// Turn listing this computer's tools on or off. The host record follows on
 /// the next host tick (offers emptied, never the record removed).
+// Off the main thread: it takes the service lock, which a write holds
+// while it waits for a passkey (command_thread_tests).
 #[tauri::command]
-fn set_list_tools(state: State<AppState>, list: bool) -> Result<(), String> {
+async fn set_list_tools(ligus_app: tauri::AppHandle, list: bool) -> Result<(), String> {
+    crate::off_main(ligus_app, move |app| set_list_tools_sync(tauri::Manager::state::<AppState>(app), list)).await
+}
+
+fn set_list_tools_sync(state: State<AppState>, list: bool) -> Result<(), String> {
     let cfg = ligus_runtime::host_config::set_list_tools(&state.data_dir, list).map_err(map_err)?;
     ligus_runtime::host_config::install(cfg);
     // The next beat carries the new refusals.

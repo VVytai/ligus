@@ -298,8 +298,14 @@ pub(crate) fn get_run_others_agents() -> bool {
 
 /// Turn running other people's agents on this computer on or off. The next
 /// beat carries the new refusals.
+// Off the main thread: it takes the service lock, which a write holds
+// while it waits for a passkey (command_thread_tests).
 #[tauri::command]
-pub(crate) fn set_run_others_agents(state: State<AppState>, run: bool) -> Result<(), String> {
+pub(crate) async fn set_run_others_agents(ligus_app: tauri::AppHandle, run: bool) -> Result<(), String> {
+    crate::off_main(ligus_app, move |app| set_run_others_agents_sync(tauri::Manager::state::<AppState>(app), run)).await
+}
+
+fn set_run_others_agents_sync(state: State<AppState>, run: bool) -> Result<(), String> {
     let cfg = ligus_runtime::host_config::set_run_others_agents(&state.data_dir, run).map_err(map_err)?;
     ligus_runtime::host_config::install(cfg);
     Ok(())

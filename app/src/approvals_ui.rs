@@ -602,8 +602,16 @@ fn listing_sig(st: &DeskState) -> String {
 
 /// The live requests this device can approve (every team workspace; the
 /// web shows the active one's), plus the Inbox facts of the last day.
+///
+/// Async and off the main thread: it takes the service lock, which a write
+/// holds while it waits for a passkey. On the main thread that wait would
+/// block the window, and with it the passkey dialog the write waits for.
 #[tauri::command]
-pub(crate) fn list_approvals(state: tauri::State<AppState>) -> ApprovalsDto {
+pub(crate) async fn list_approvals(ligus_app: tauri::AppHandle) -> ApprovalsDto {
+    crate::off_main(ligus_app, |app| list_approvals_sync(app.state::<AppState>())).await
+}
+
+pub(crate) fn list_approvals_sync(state: tauri::State<AppState>) -> ApprovalsDto {
     let me = state.service.lock().unwrap().device_id();
     let sessions = DESK.sessions.lock().unwrap();
     let presence = DESK.presence.lock().unwrap();
