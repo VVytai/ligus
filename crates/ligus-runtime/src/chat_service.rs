@@ -1438,6 +1438,14 @@ impl ChatService {
         self.reply_runs.insert(message_id, run);
     }
 
+    /// The model that actually answered reply `message_id`, when the
+    /// runtime only named a router (`auto`): its outcome shows this instead.
+    pub fn note_reply_model(&mut self, message_id: Uuid, model: &str) {
+        if let Some(run) = self.reply_runs.get_mut(&message_id) {
+            run.model = model.to_string();
+        }
+    }
+
     /// Finish a streamed reply with `status` (`ok`, `failed`, `canceled`):
     /// its `MessageCompleted` carries the outcome, with what ran it when the
     /// turn said so ([`Self::note_reply_run`]).

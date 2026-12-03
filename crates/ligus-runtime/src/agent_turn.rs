@@ -139,6 +139,9 @@ pub struct AgentTurnScope {
     /// Content-free notes for the host to record as device-local facts
     /// (e.g. `acp_fallback:copilot`).
     pub notes: Arc<std::sync::Mutex<Vec<String>>>,
+    /// The model the server says answered (its response's `model`), first
+    /// one seen: what a gateway's `auto` actually picked.
+    pub served_model: Arc<std::sync::Mutex<Option<String>>>,
 }
 
 impl std::fmt::Debug for AgentTurnScope {
@@ -277,6 +280,25 @@ pub fn note(n: String) {
         if let Ok(mut v) = s.notes.lock() {
             if v.len() < 64 {
                 v.push(n);
+            }
+        }
+    }
+}
+
+/// The longest served model name kept.
+const MAX_SERVED_MODEL_CHARS: usize = 128;
+
+/// Record the model the server reports for this turn (no-op without a
+/// scope, for an empty name, or once one is recorded).
+pub fn note_served_model(model: &str) {
+    let model = model.trim();
+    if model.is_empty() {
+        return;
+    }
+    if let Some(s) = current() {
+        if let Ok(mut m) = s.served_model.lock() {
+            if m.is_none() {
+                *m = Some(model.chars().filter(|c| !c.is_control()).take(MAX_SERVED_MODEL_CHARS).collect());
             }
         }
     }

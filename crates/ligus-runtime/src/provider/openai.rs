@@ -268,6 +268,14 @@ pub fn parse_chunk(v: &Value, provider: &'static str) -> Result<ChunkParts, Prov
     Ok(parts)
 }
 
+/// Tell the turn which model the server says answered (a chunk's or a
+/// completion's top-level `model`).
+fn note_served_model(v: &Value) {
+    if let Some(m) = v.get("model").and_then(Value::as_str) {
+        crate::agent_turn::note_served_model(m);
+    }
+}
+
 /// Fallbacks carried across the rounds of one turn.
 #[derive(Debug, Default)]
 struct RoundState {
@@ -907,6 +915,7 @@ impl OpenAiClient {
             };
             let v: Value = serde_json::from_slice(&bytes)
                 .map_err(|e| ProviderError::Decode(format!("completion: {e}")))?;
+            note_served_model(&v);
             self.charge_usage(model, &v, &mut asm)?;
             asm.absorb(parse_chunk(&v, self.provider_label)?, &mut on_delta, &mut on_thinking);
             return Ok(asm.finish(&mut on_delta, &mut on_thinking));
@@ -970,6 +979,7 @@ impl OpenAiClient {
         let Ok(v) = serde_json::from_str::<Value>(data) else {
             return Ok(());
         };
+        note_served_model(&v);
         self.charge_usage(model, &v, asm)?;
         asm.absorb(parse_chunk(&v, self.provider_label)?, on_delta, on_thinking);
         Ok(())
@@ -1250,6 +1260,20 @@ mod wire {
         let r = with_agent_turn(scope, OpenAiClient::new(&url).stream_reply(None, "m", None, &[ChatTurn::user("x")], |_| {})).await;
         assert_eq!(r.unwrap(), "Hi");
         assert_eq!(meter.total(), 0.0);
+    }
+
+    /// The turn learns the model the server says answered (a gateway's
+    /// `auto` pick): the first chunk's `model` wins.
+    #[tokio::test]
+    async fn records_the_model_the_server_says_answered() {
+        use crate::agent_turn::{with_agent_turn, AgentTurnScope};
+        let chunk = |m: &str, t: &str| format!(r#"data: {{"model":"{m}","choices":[{{"delta":{{"content":"{t}"}}}}]}}"#);
+        let (url, _) = serve(vec![chunk("gpt-oss:20b-long", "Hi"), chunk("other", "!")], false).await;
+        let scope = AgentTurnScope::default();
+        let served = scope.served_model.clone();
+        let r = with_agent_turn(scope, OpenAiClient::new(&url).stream_reply(None, "auto", None, &[ChatTurn::user("x")], |_| {})).await;
+        assert_eq!(r.unwrap(), "Hi!");
+        assert_eq!(served.lock().unwrap().as_deref(), Some("gpt-oss:20b-long"));
     }
 
     #[tokio::test]

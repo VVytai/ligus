@@ -403,6 +403,24 @@ pub fn turn_timeout() -> Duration {
 pub const TURN_FENCED: &str = "another device answered this turn first";
 
 /// Whether this device's placeholder `mid` was fenced by the dispatcher.
+/// A model name that asks a gateway or router to pick (`auto`,
+/// `openrouter/auto`), so the name says nothing about what answered.
+fn is_router_model(model: &str) -> bool {
+    // The last path segment is the gateways' `auto` (setup::agent::AUTO_MODEL).
+    model.trim().rsplit('/').next().is_some_and(|last| last.eq_ignore_ascii_case("auto"))
+}
+
+#[cfg(test)]
+#[test]
+fn router_models_are_auto_names() {
+    for m in ["auto", " Auto ", "openrouter/auto"] {
+        assert!(is_router_model(m), "{m}");
+    }
+    for m in ["gpt-oss:20b", "autocoder", "auto-v2", ""] {
+        assert!(!is_router_model(m), "{m}");
+    }
+}
+
 fn placeholder_fenced(svc: &ChatService, chat_id: Uuid, mid: Uuid) -> bool {
     svc.load(chat_id).ok().flatten().is_some_and(|s| s.messages.iter().any(|m| m.id == mid && m.superseded))
 }
@@ -861,6 +879,7 @@ async fn run_turn<H: TurnHost>(host: &H, input: TurnInput, seen: &Seen) -> Resul
     let denials = policy.denials.clone();
     let scope = iface.scope();
     let turn_notes = scope.notes.clone();
+    let served_model = scope.served_model.clone();
     let meter = scope.spend.clone();
     let stream = async {
         if anthropic_loop {
@@ -903,6 +922,12 @@ async fn run_turn<H: TurnHost>(host: &H, input: TurnInput, seen: &Seen) -> Resul
             Err(_) => Err(ProviderError::Subprocess(host.timeout_text(timeout.as_secs()))),
         },
     };
+    // A router model (`auto`): the reply shows the model that answered.
+    if let Some(m) = served_model.lock().ok().and_then(|mut m| m.take()) {
+        if is_router_model(&rt.effective_model()) && !is_router_model(&m) {
+            locked(host).note_reply_model(mid, &m);
+        }
+    }
     host.egress_denials(&denials.lock().map(|d| d.clone()).unwrap_or_default());
     // The turn's estimated cost, counted against the agent's daily cap
     // (`None`: the runtime reported no usage; counted in turns only).
