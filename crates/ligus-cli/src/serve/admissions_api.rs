@@ -180,6 +180,9 @@ pub async fn commit(State(s): State<std::sync::Arc<Shared>>, peer: Option<Extens
     s.after_write();
     let code = {
         let svc = s.lock();
+        // Checked again now: the setting may have synced since the prepare,
+        // and the code carries the key as of now.
+        svc.check_pq_admission(s.ws, p.request.as_ref()).map_err(|e| ApiError::new(StatusCode::CONFLICT, e.to_string()))?;
         crate::serve::admission_code(&s.cfg, &svc, p.invite, &p.seed).map_err(|e| ApiError::new(StatusCode::CONFLICT, e.to_string()))?
     };
     let (code, sealed) = match &p.request {

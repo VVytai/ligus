@@ -722,7 +722,7 @@ fn key_source(cfg: &Config) -> Result<ligus_runtime::keyring::KeySource> {
 fn publish_key_agreement(cfg: &Config, svc: &mut ChatService) {
     let identity = IdentityStore::new(&cfg.data_dir, StoreKeyVault::for_data_dir(&cfg.data_dir));
     let Ok(ka) = identity.key_agreement(svc.device_id()) else { return };
-    match svc.publish_key_agreement(uuid_of_room(&cfg.room), ka.public_key_bytes()) {
+    match svc.publish_key_agreement(uuid_of_room(&cfg.room), &ka) {
         Ok(true) => println!("published this box's key-agreement key for workspace key rotations"),
         Ok(false) => {}
         Err(e) => eprintln!("key-agreement key not published yet: {e}"),

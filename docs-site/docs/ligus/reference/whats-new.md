@@ -4,6 +4,39 @@ Changes in each release, newest first, with links to where each is documented.
 Full release notes are on the
 [GitHub releases page](https://github.com/langstroth-ai/ligus/releases).
 
+## 0.7.0
+
+Quantum-safe keys. The workspace key travels sealed with ML-KEM-768 as well
+as X25519, an Admin can require it, and the phone's connection to the box is
+keyed with a pre-shared key from pairing. Update every device, the box and
+the phone app, and don't roll a device back afterwards.
+
+### Added
+
+- **Workspace keys are sealed quantum-safe.** A rotated key, and the key a
+  box, a computer or a direct message receives, is sealed to each device
+  with X25519 and ML-KEM-768 together, so a copy recorded on the relay today
+  stays closed against a future quantum computer. Devices on 0.7 publish
+  their post-quantum key on their own. See [Quantum-safe key
+  delivery](../concepts/security.md#quantum-safe-key-delivery).
+- **Require quantum-safe key delivery** (Admins, **Settings → Passkeys &
+  keys**). It waits until every device has a post-quantum key, then rotates
+  the key and records the setting, each with a passkey. While it is on,
+  devices on an older Ligus get no new keys and can't be admitted or linked,
+  and a key sealed the old way is refused. **My devices** marks your own
+  devices that still need the update.
+- **The phone's connection is quantum-safe.** Sessions between the phone app
+  and the box use a pre-shared key from pairing as well as X25519, on the
+  relay and the direct path. Paired phones switch on their own, without
+  re-pairing, and the box doesn't let them fall back. With the setting on, a
+  box gives invites, codes and tokens only over such a session.
+
+### Upgrading
+
+- Once a device runs 0.7, don't roll it back: an older Ligus can't open the
+  new seals and stops getting new keys. On Kubernetes, roll every pod to
+  0.7 before turning on the setting ([Upgrades](../../operate/deploy/kubernetes.md#upgrades)).
+
 ## 0.6.1
 
 A desktop freeze fixed, and the model a gateway picked shown on each reply.

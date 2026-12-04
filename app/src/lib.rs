@@ -5325,6 +5325,10 @@ struct MyDeviceDto {
     revoked_in: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     active_in: Vec<String>,
+    /// It receives the workspace key with the X25519 seal alone (it runs a
+    /// Ligus without quantum-safe keys, `docs/design/hybrid-key-seal.md`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    classical_keys: bool,
 }
 
 /// A host that names you as its owner but isn't certified as your device
@@ -5649,6 +5653,7 @@ pub(crate) fn list_my_devices_sync(state: State<AppState>) -> Result<Vec<MyDevic
             }
         }
         r.note = notes.get(&d).cloned();
+        r.classical_keys = !r.revoked && roster.as_ref().is_some_and(|ro| ro.ka_keys.contains_key(&d) && ro.hybrid_key(&d).is_none());
         if !r.phone && !r.revoked && !r.this_device {
             if let Ok(Some(at)) = svc.never_written(ws, d) {
                 r.never_written = true;
@@ -5765,6 +5770,7 @@ fn my_device_rows(
                 state: if d.revoked { "revoked" } else { "active" },
                 revoked_in: Vec::new(),
                 active_in: Vec::new(),
+                classical_keys: false,
             }
         })
         .collect()
@@ -6234,13 +6240,31 @@ async fn rotate_active_workspace_key(state: &AppState) -> Result<RevokeResultDto
 /// Rotate `ws`'s key and publish the rotation to `room` on `relay_url`.
 async fn rotate_workspace_key_for(state: &AppState, ws: Uuid, relay_url: Option<String>, room: String) -> Result<RevokeResultDto, String> {
     let issued = state.service.lock().unwrap().rotate_workspace_key(ws).map_err(map_err)?;
+    publish_rotation_to(state, relay_url, &room, &issued.rotation).await;
+    Ok(RevokeResultDto { rotated: true, recipients: issued.rotation.sealed.len() as u32 })
+}
+
+/// Publish a rotation body to `room` on `relay_url`'s keyring route (best
+/// effort: the config log carries it).
+async fn publish_rotation_to(state: &AppState, relay_url: Option<String>, room: &str, rotation: &ligus_core::keys::SignedRotation) {
     if let Some(url) = relay_url {
         let client = state.relay_client(&url);
-        if let Err(e) = ligus_runtime::keyring::publish_rotation(&client, &room, &issued.rotation).await {
+        if let Err(e) = ligus_runtime::keyring::publish_rotation(&client, room, rotation).await {
             tracing::warn!(target: "sync", "keyring route refused the rotation body ({e}); the config log carries it");
         }
     }
-    Ok(RevokeResultDto { rotated: true, recipients: issued.rotation.sealed.len() as u32 })
+}
+
+/// The active workspace's relay and room, read before a blocking step so
+/// that a workspace switch meanwhile doesn't send the rotation elsewhere.
+pub(crate) fn active_rotation_target(state: &AppState) -> (Option<String>, String) {
+    let s = state.settings.lock().unwrap();
+    (s.relay_url.clone().filter(|u| !u.trim().is_empty()), s.sync_room.clone())
+}
+
+/// [`publish_rotation_to`] for a target read with [`active_rotation_target`].
+pub(crate) async fn publish_rotation_body(state: &AppState, target: (Option<String>, String), rotation: &ligus_core::keys::SignedRotation) {
+    publish_rotation_to(state, target.0, &target.1, rotation).await;
 }
 
 /// Rotate the active workspace's key now (Settings → Security, or after a
@@ -6256,11 +6280,7 @@ async fn rotate_workspace_key(state: State<'_, AppState>) -> Result<RevokeResult
 fn key_source_for(state: &AppState, conn: Option<&WorkspaceConn>) -> ligus_runtime::keyring::KeySource {
     let device_id = state.service.lock().unwrap().device_id();
     let s = state.settings.lock().unwrap();
-    let ka = s
-        .ka_secret
-        .as_deref()
-        .and_then(parse_hex32)
-        .and_then(|seed| ligus_core::e2ee::KeyAgreementKeypair::from_seed(&seed).ok());
+    let ka = ka_keypair_from(&s, &state.identity);
     ligus_runtime::keyring::KeySource {
         device_id: Some(device_id),
         ka,
@@ -10165,6 +10185,7 @@ mod shown_workspace_tests {
         ("attachments.rs", include_str!("attachments.rs"), "block_attachment_hash"),
         ("attachments.rs", include_str!("attachments.rs"), "unblock_attachment_hash"),
         ("passkey_ui.rs", include_str!("passkey_ui.rs"), "workspace_rules_set"),
+        ("passkey_ui.rs", include_str!("passkey_ui.rs"), "quantum_safe_delivery_set"),
         ("rules4_ui.rs", include_str!("rules4_ui.rs"), "workspace_rules4_status"),
         ("rules4_ui.rs", include_str!("rules4_ui.rs"), "workspace_rules_upgrade"),
         ("rules4_ui.rs", include_str!("rules4_ui.rs"), "runtime_endpoint_move"),
@@ -13661,6 +13682,13 @@ fn build_state_in(app: &AppHandle, data_dir: PathBuf) -> Result<AppState, String
             save_settings(&data_dir, &s);
             kp
         });
+        // Its ML-KEM seed, the other half of its hybrid key, in the identity
+        // vault (not settings: an older build prunes a settings secret it
+        // doesn't know). Created here on first start, for a device from
+        // before the hybrid seal too.
+        if let Err(e) = identity.desktop_mlkem_seed(kp.mlkem_seed_bytes().as_deref()) {
+            tracing::warn!(target: "keys", "this device's ML-KEM seed couldn't be stored: {e}");
+        }
         service.set_author_key_agreement_public(Some(kp.public_key_bytes().to_vec()));
         // This device's contact id rides on what it stamps once a relay holds
         // its record, so co-members can deliver invites to its drop box.
@@ -14380,18 +14408,10 @@ async fn run_sync_loop(app: AppHandle, settings: Arc<Mutex<LiveSettings>>, db_pa
                 // log once (B1), so the next rotation seals to it.
                 if ka_published.as_deref() != Some(room.as_str()) {
                     let st = app.state::<AppState>();
-                    let ka_pub = st
-                        .settings
-                        .lock()
-                        .unwrap()
-                        .ka_secret
-                        .as_deref()
-                        .and_then(parse_hex32)
-                        .and_then(|seed| ligus_core::e2ee::KeyAgreementKeypair::from_seed(&seed).ok())
-                        .map(|kp| kp.public_key_bytes());
+                    let ka_pub = ka_keypair_from(&st.settings.lock().unwrap(), &st.identity);
                     if let Some(ka_pub) = ka_pub {
                         let ws = room_workspace_id(&room);
-                        match st.service.lock().unwrap().publish_key_agreement(ws, ka_pub) {
+                        match st.service.lock().unwrap().publish_key_agreement(ws, &ka_pub) {
                             Ok(_) => ka_published = Some(room.clone()),
                             Err(e) => tracing::debug!(target: "sync", "key-agreement key not published yet: {e}"),
                         }
@@ -15224,6 +15244,9 @@ fn issue_box_admission_code(state: &AppState, id: Uuid, request: Option<String>,
         .issue_box_admission(id, ttl, request.as_ref())
         .map_err(|e| format!("Only a workspace Admin can admit a box ({e})."))?;
     conn.inv = Some(invite.to_string());
+    // Checked again as the code takes the key: the setting may have synced
+    // during the passkey step.
+    state.service.lock().unwrap().check_pq_admission(id, request.as_ref()).map_err(|e| e.to_string())?;
     // The redeem key's seed rides only in the code (`ligus_core::admission`).
     let code = ligus_runtime::box_admission::with_redeem_key(&encode_workspace_invite(&sign_invite(state, with_epoch_keys(state, conn))), &seed)?;
     let (code, sealed) = match &request {
@@ -15562,6 +15585,21 @@ fn parse_hex32(s: &str) -> Option<[u8; 32]> {
         *byte = u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).ok()?;
     }
     Some(out)
+}
+
+/// This device's key-agreement keys: the X25519 key from settings and the
+/// ML-KEM key of the hybrid seal from the identity vault
+/// (`docs/design/hybrid-key-seal.md` 2.1). Takes no lock (synchronous
+/// commands call it; see `command_thread_tests`).
+pub(crate) fn ka_keypair_from(s: &LiveSettings, identity: &IdentityStore<StoreKeyVault>) -> Option<ligus_core::e2ee::KeyAgreementKeypair> {
+    let kp = ligus_core::e2ee::KeyAgreementKeypair::from_seed(&s.ka_secret.as_deref().and_then(parse_hex32)?).ok()?;
+    match identity.desktop_mlkem_seed(None) {
+        Ok(pq) => kp.with_mlkem_seed(&pq[..]).ok(),
+        Err(e) => {
+            tracing::warn!(target: "keys", "this device's ML-KEM seed couldn't be read: {e}");
+            Some(kp)
+        }
+    }
 }
 
 /// Get-or-create this device's stable 32-byte P2P secret (persisted in settings).
@@ -17324,6 +17362,7 @@ pub fn run() {
             passkey_ui::passkey_regrant,
             passkey_ui::device_confirm,
             passkey_ui::workspace_rules_set,
+            passkey_ui::quantum_safe_delivery_set,
             rules4_ui::workspace_rules4_status,
             rules4_ui::workspace_rules_upgrade,
             rules4_ui::runtime_endpoint_move,
@@ -20304,7 +20343,7 @@ mod settings_secret_tests {
         let ka = ligus_core::e2ee::KeyAgreementKeypair::generate().unwrap();
         let drop_blob = ligus_runtime::contacts::seal_drop(
             invite.as_bytes(),
-            &[ligus_runtime::directory_trust::Recipient { device_id: "d".into(), ka_public: ka.public_key_bytes() }],
+            &[ligus_runtime::directory_trust::Recipient { device_id: "d".into(), ka_public: ka.public_key_bytes(), mlkem_public: None }],
         )
         .unwrap();
         let record = ligus_runtime::contacts::build_record(&ligus_runtime::contacts::new_cid(), Uuid::new_v4(), &[7u8; 32], Vec::new(), ligus_core::Timestamp::now());

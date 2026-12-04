@@ -1454,6 +1454,8 @@ export interface MyDeviceDto {
   note?: string;
   /** Approved here but it never wrote anything: offered as Remove. */
   neverWritten?: boolean;
+  /** It receives the workspace key without quantum protection (it runs an older Ligus). */
+  classicalKeys?: boolean;
   /** Pending (approved, nothing written), Active, Idle (no signature or beat for 30 days) or Revoked. */
   state?: DeviceState;
   /** Active here, already revoked in these other workspaces: a revocation to finish. */
@@ -2808,6 +2810,12 @@ export type SecurityStatusDto = {
   isOwner?: boolean;
   /** Rules 3's readiness list: devices whose certificate would stop counting. */
   rules3Gaps?: string[];
+  /** This account is an Admin or Owner here. */
+  isAdmin?: boolean;
+  /** The workspace requires quantum-safe key delivery. */
+  pqRequired?: boolean;
+  /** Devices that still receive the workspace key without quantum protection. */
+  pqGaps?: string[];
 };
 /** What the "Confirm with passkey" sheet shows while a ceremony runs. `via`:
  * `browser` (the hand-off page is open), `native` (the system passkey dialog
@@ -2825,6 +2833,8 @@ export const passkeyRegister = (label: string) => invoke<void>("passkey_register
 export const recoveryKeyCreate = () => invoke<string>("recovery_key_create");
 export const passkeyRemove = (credentialId: string) => invoke<void>("passkey_remove", { workspaceId: shownWorkspace(), credentialId });
 export const workspaceRulesSet = (version: number) => invoke<void>("workspace_rules_set", { workspaceId: shownWorkspace(), version });
+/** Require (or stop requiring) quantum-safe key delivery; turning it on rotates the key. Returns the devices the new key reached. */
+export const quantumSafeDeliverySet = (on: boolean) => invoke<number>("quantum_safe_delivery_set", { workspaceId: shownWorkspace(), on });
 // ── Workspace rules (rules 4: workspace model v3, 15.2; rules 5: 0.6; app/src/rules4_ui.rs) ─────
 
 export type DeviceBuildDto = { name: string; person: string; build: string | null };

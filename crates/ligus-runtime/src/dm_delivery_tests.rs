@@ -12,7 +12,7 @@ const NOW: i64 = 1_800_000_000;
 
 fn device(seed: u8) -> Recipient {
     let ka = KeyAgreementKeypair::from_seed(&[seed; 32]).unwrap();
-    Recipient { device_id: Uuid::from_bytes([seed; 16]).to_string(), ka_public: ka.public_key_bytes() }
+    Recipient { device_id: Uuid::from_bytes([seed; 16]).to_string(), ka_public: ka.public_key_bytes(), mlkem_public: None }
 }
 
 fn person(account: Uuid, devices: Vec<Recipient>, contact: bool) -> CoMember {
@@ -70,7 +70,7 @@ impl Host for Fake {
         self.dm
     }
     fn own_ka(&self) -> Option<KeyAgreementKeypair> {
-        KeyAgreementKeypair::from_seed(&self.ka.seed_bytes()).ok()
+        Some(self.ka.clone())
     }
     fn deliver(&self, _person: &CoMember, plan: &SealPlan, invite: &str) -> impl Future<Output = Delivery> + Send {
         let out = self.outcome.lock().unwrap().clone();

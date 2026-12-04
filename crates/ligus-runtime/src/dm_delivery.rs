@@ -337,7 +337,11 @@ impl HeldInvites {
         self.list().into_iter().find(|h| h.workspace_id == ws)
     }
 
-    /// Hold `invite` for `person` (the DM `ws`), sealed to `own_ka_public`,
+    /// Hold `invite` for `person` (the DM `ws`), sealed to `own_ka_public`
+    /// (X25519 only, on purpose: the held copy stays in this device's own
+    /// secret store, next to both seeds, and never reaches a relay, so a
+    /// hybrid seal would protect nothing and would make the invite
+    /// unreadable whenever the ML-KEM seed can't be loaded),
     /// approved for `plan`'s devices. Refused past [`MAX_HELD`].
     pub fn hold(
         &self,

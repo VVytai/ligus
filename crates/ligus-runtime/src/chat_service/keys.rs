@@ -32,10 +32,15 @@ impl ChatService {
     }
 
     /// Publish this device's own X25519 key-agreement key on `workspace_id`'s
-    /// config log, unless the log already carries exactly that key for this
-    /// device. Rotations seal only to keys published this way. Returns whether
-    /// it published.
-    pub fn publish_key_agreement(&mut self, workspace_id: Uuid, ka_public: [u8; 32]) -> Result<bool> {
+    /// config log, and its hybrid key (the same key with the ML-KEM-768 key
+    /// derived from its seed, `docs/design/hybrid-key-seal.md` 2.2), unless
+    /// the log already carries exactly those for this device. Rotations seal
+    /// only to keys published this way, with the hybrid seal where there is a
+    /// hybrid key. Returns whether it published.
+    pub fn publish_key_agreement(&mut self, workspace_id: Uuid, ka: &ligus_core::KeyAgreementKeypair) -> Result<bool> {
+        let ka_public = ka.public_key_bytes();
+        let mlkem_public = ka.mlkem_public_key_bytes();
+        let mlkem_public = mlkem_public.as_ref().map(|m| m.as_slice());
         if self.local_workspace_id == Some(workspace_id) {
             return Ok(false);
         }
@@ -43,8 +48,26 @@ impl ChatService {
         if config.is_none() {
             return Ok(false);
         }
-        if timeline.current().ka_keys.get(&self.device_id).is_some_and(|k| k.as_slice() == ka_public) {
+        let roster = timeline.current();
+        let need_ka = !roster.ka_keys.get(&self.device_id).is_some_and(|k| k.as_slice() == ka_public);
+        let need_hybrid = mlkem_public.is_some_and(|mlkem| {
+            !roster.pq_keys.get(&self.device_id).is_some_and(|(k, m)| k.as_slice() == ka_public && m.as_slice() == mlkem)
+        });
+        if !need_ka && !need_hybrid {
             return Ok(false);
+        }
+        // The same X25519 key with a different ML-KEM key: this device lost
+        // the ML-KEM seed it published (a restored or rolled-back data dir).
+        // Rotations sealed to the old hybrid key can't be opened here; only a
+        // new rotation, after this publication, reaches this device again.
+        if let (Some((k, m)), Some(mlkem)) = (roster.pq_keys.get(&self.device_id), mlkem_public) {
+            if k.as_slice() == ka_public && m.as_slice() != mlkem {
+                tracing::warn!(
+                    target: "keys",
+                    "this device's ML-KEM key changed since it was published; key rotations sealed to the old one \
+                     can't be opened here until an Admin rotates the workspace key again"
+                );
+            }
         }
         // The config log's roster must certify this device (a joiner may have
         // published its identity on a chat log only). This never asks for a
@@ -63,11 +86,25 @@ impl ChatService {
                 ));
             }
         }
-        self.append_signed(
-            workspace_config_session_id(workspace_id),
-            workspace_id,
-            SessionEvent::DeviceKeyAgreementPublished { device_id: self.device_id, ka_public: ka_public.to_vec() },
-        )?;
+        if need_ka {
+            self.append_signed(
+                workspace_config_session_id(workspace_id),
+                workspace_id,
+                SessionEvent::DeviceKeyAgreementPublished { device_id: self.device_id, ka_public: ka_public.to_vec() },
+            )?;
+        }
+        // After the X25519 key, so the fold already has the key it names.
+        if let (true, Some(mlkem)) = (need_hybrid, mlkem_public) {
+            self.append_signed(
+                workspace_config_session_id(workspace_id),
+                workspace_id,
+                SessionEvent::DeviceHybridKeyPublished {
+                    device_id: self.device_id,
+                    ka_public: ka_public.to_vec(),
+                    mlkem_public: mlkem.to_vec(),
+                },
+            )?;
+        }
         Ok(true)
     }
 
@@ -99,6 +136,96 @@ impl ChatService {
             SessionEvent::WorkspaceKeyRotated { rotation: rotation.clone() },
         )?;
         Ok(RotationIssued { rotation, key, envelope })
+    }
+}
+
+/// Refused where a workspace requires quantum-safe key delivery and the
+/// other device's request offers no ML-KEM key.
+pub const PQ_NEEDS_UPDATE: &str =
+    "this workspace requires quantum-safe key delivery, and that device runs a Ligus without it: update it, then ask again";
+
+/// A device that rotations seal to but that has no quantum-safe key yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PqGap {
+    pub device_id: Uuid,
+    /// The accounts the device is certified for.
+    pub accounts: Vec<Uuid>,
+}
+
+impl ChatService {
+    /// Whether `workspace_id` requires quantum-safe key delivery, at the
+    /// head of its config log as this device has it (folded from the founder
+    /// pin). An error when that can't be known: callers refuse, rather than
+    /// treat it as not required.
+    pub fn pq_required(&self, workspace_id: Uuid) -> Result<bool> {
+        Ok(self.pinned_config(workspace_id)?.1.current().pq_required)
+    }
+
+    /// The devices that keep `workspace_id` from requiring quantum-safe key
+    /// delivery (`docs/design/hybrid-key-seal.md` 2.5): each still receives
+    /// the workspace key with the X25519 seal alone.
+    pub fn pq_readiness(&self, workspace_id: Uuid) -> Result<Vec<PqGap>> {
+        let (_, timeline) = self.pinned_config(workspace_id)?;
+        let roster = timeline.current();
+        Ok(roster
+            .pq_gaps()
+            .into_iter()
+            .map(|device_id| PqGap {
+                device_id,
+                accounts: roster.devices.get(&device_id).map(|d| d.holders.iter().copied().collect()).unwrap_or_default(),
+            })
+            .collect())
+    }
+
+    /// Require (or stop requiring) quantum-safe key delivery in
+    /// `workspace_id`. Admin, with passkey presence. Turning it on is
+    /// refused while a device lacks a hybrid key, and first rotates the
+    /// workspace key (sealed hybrid to every device, since none lacks a
+    /// hybrid key), then records the setting: protection starts with a key no
+    /// X25519-only seal ever carried. Each is its own passkey step; stopped
+    /// after the rotation, the workspace has a new key and the setting stays
+    /// off, never "required" over an old key. Returns the rotation (none when
+    /// turning it off, or when it failed before rotating) next to the
+    /// outcome: the caller publishes a rotation to the relay keyring route
+    /// even when the setting step then failed.
+    pub fn set_pq_required(&mut self, workspace_id: Uuid, on: bool) -> (Option<RotationIssued>, Result<()>) {
+        match self.set_pq_required_inner(workspace_id, on) {
+            Ok(issued) => (issued, Ok(())),
+            Err((issued, e)) => (issued, Err(e)),
+        }
+    }
+
+    fn set_pq_required_inner(&mut self, workspace_id: Uuid, on: bool) -> std::result::Result<Option<RotationIssued>, (Option<RotationIssued>, ChatError)> {
+        let before = |e: ChatError| (None, e);
+        if self.local_workspace_id == Some(workspace_id) {
+            return Err(before(ChatError::Unauthorized("the local workspace has no shared key".into())));
+        }
+        if on {
+            let gaps = self.pq_readiness(workspace_id).map_err(before)?;
+            if !gaps.is_empty() {
+                return Err(before(ChatError::Unauthorized(format!(
+                    "{} device{} still receive{} the workspace key without quantum protection: update {} or remove {} first",
+                    gaps.len(),
+                    if gaps.len() == 1 { "" } else { "s" },
+                    if gaps.len() == 1 { "s" } else { "" },
+                    if gaps.len() == 1 { "it" } else { "them" },
+                    if gaps.len() == 1 { "it" } else { "them" },
+                ))));
+            }
+        }
+        if !on {
+            self.append_signed(workspace_config_session_id(workspace_id), workspace_id, SessionEvent::PostQuantumSealsRequired { on })
+                .map_err(before)?;
+            return Ok(None);
+        }
+        let issued = self.rotate_workspace_key(workspace_id).map_err(before)?;
+        // No gap means every recipient is sealed hybrid; the fold denies the
+        // setting otherwise anyway (the head epoch must be hybrid).
+        let res = self.append_signed(workspace_config_session_id(workspace_id), workspace_id, SessionEvent::PostQuantumSealsRequired { on });
+        match res {
+            Ok(_) => Ok(Some(issued)),
+            Err(e) => Err((Some(issued), e)),
+        }
     }
 }
 

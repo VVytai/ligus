@@ -338,7 +338,7 @@ fn make_request<H: LinkHost>(host: &H) -> Result<(LinkRequest, ligus_core::crypt
     let (device, ka) = host.keys().map_err(Failed::final_)?;
     let now = now_ms();
     link.prune_expired(now);
-    let request = LinkRequest::new(&device, &ka.public_key_bytes(), &host.label(), now, None);
+    let request = LinkRequest::new(&device, &ka.public_key_bytes(), &host.label(), now, None).with_mlkem(&device, ka.mlkem_public_key_bytes());
     link.add_pending(&request, now);
     link.save(&host.data_dir()).map_err(|e| Failed::final_(format!("Couldn't keep the request ({e}).")))?;
     Ok((request, device, ka))
@@ -455,7 +455,7 @@ fn set_failed(v: &mut LinkFlowDto, f: &Failed) {
 }
 
 fn clone_ka(ka: &KeyAgreementKeypair) -> KeyAgreementKeypair {
-    KeyAgreementKeypair::from_seed(&ka.seed_bytes()).expect("a key-agreement seed round-trips")
+    ka.clone()
 }
 
 struct Ctx {
@@ -761,7 +761,7 @@ async fn commit<H: LinkHost>(
             return Err(f);
         }
     };
-    let ka_pub = host.keys().ok().map(|(_, ka)| ka.public_key_bytes());
+    let ka_pub = host.keys().ok().map(|(_, ka)| ka);
     let before = (!activate).then(|| {
         host.with_svc(|svc| (svc.trusted_founder().map(str::to_string), svc.author().clone(), svc.is_delegated(), svc.write_block().map(str::to_string)))
     });
@@ -778,7 +778,7 @@ async fn commit<H: LinkHost>(
         // are hidden, an empty label: `device_names`).
         let named = if label.is_empty() { Ok(false) } else { svc.name_this_device_at_link(ws, &label).map_err(|e| e.to_string()) };
         if let Some(k) = ka_pub {
-            if let Err(e) = svc.publish_key_agreement(ws, k) {
+            if let Err(e) = svc.publish_key_agreement(ws, &k) {
                 tracing::debug!(target: "link", "key-agreement key not published yet: {e}");
             }
         }
@@ -1241,14 +1241,7 @@ impl LinkHost for AppHost {
         let st = self.state();
         let device_id = st.service.lock().unwrap().device_id();
         let device = st.identity.device_keypair(device_id).map_err(|e| e.to_string())?;
-        let ka = st
-            .settings
-            .lock()
-            .unwrap()
-            .ka_secret
-            .as_deref()
-            .and_then(crate::parse_hex32)
-            .and_then(|seed| KeyAgreementKeypair::from_seed(&seed).ok())
+        let ka = crate::ka_keypair_from(&st.settings.lock().unwrap(), &st.identity)
             .ok_or("this computer has no key-agreement key yet: restart Ligus and try again")?;
         Ok((device, ka))
     }

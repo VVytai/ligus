@@ -40,7 +40,7 @@ mod client;
 mod envelope;
 mod link_code;
 mod log_check;
-mod more;
+pub(crate) mod more;
 mod notices;
 mod presence_ask;
 mod requester;

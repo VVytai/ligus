@@ -21,6 +21,9 @@ chacha20poly1305 = "0.11"
 hkdf = "0.13"
 sha2 = "0.11"
 argon2 = "0.6"
+# ML-KEM-768 (FIPS 203) for the hybrid seal (docs/design/hybrid-key-seal.md):
+# Cryspen's formally verified implementation, the one OpenSSH uses.
+libcrux-ml-kem = { version = "0.0.12", default-features = false, features = ["mlkem768", "std"] }
 url = "2"
 # Host names an agent asks for: IDNA to punycode, and back to check scripts.
 idna = "1"
@@ -33,5 +36,8 @@ bip39 = { version = "3", default-features = false, features = ["std"] }
 zeroize = "1"
 
 [dev-dependencies]
+# An independent ML-KEM-768 (RustCrypto) to cross-check libcrux's key
+# generation and decapsulation in the hybrid seal's tests.
+ml-kem = "0.3"
 # Property tests (Phase 0): default 256 cases; nightly sets PROPTEST_CASES=4096.
 proptest = { version = "1", default-features = false, features = ["std"] }

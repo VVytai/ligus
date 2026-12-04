@@ -21,7 +21,9 @@ import (
 	"golang.org/x/crypto/curve25519"
 )
 
-func seed(label string) []byte { h := sha256.Sum256([]byte("ligus-tunnel test " + label)); return h[:] }
+// The seed label is a frozen fixture input, not a product name: changing it
+// changes every vector the phone apps copy.
+func seed(label string) []byte { h := sha256.Sum256([]byte("hive-tunnel test " + label)); return h[:] }
 func b64(b []byte) string      { return base64.RawURLEncoding.EncodeToString(b) }
 func hx(b []byte) string       { return hex.EncodeToString(b) }
 
@@ -85,7 +87,7 @@ var suite = noise.NewCipherSuite(noise.DH25519, noise.CipherChaChaPoly, noise.Ha
 
 // run performs the handshake; flynn/noise returns (cs1, cs2) on both sides, where
 // cs1 encrypts initiator->responder and cs2 responder->initiator.
-func run(prologue, psk []byte, phoneS, hostS, phoneE, hostE noise.DHKey, p1, p2 string, frames []struct {
+func run(prologue, psk []byte, placement int, phoneS, hostS, phoneE, hostE noise.DHKey, p1, p2 string, frames []struct {
 	fromPhone bool
 	pt        []byte
 	note      string
@@ -96,9 +98,9 @@ func run(prologue, psk []byte, phoneS, hostS, phoneE, hostE noise.DHKey, p1, p2 
 		StaticKeypair: hostS, Random: bytes.NewReader(hostE.Private)}
 	proto := "Noise_IK_25519_ChaChaPoly_SHA256"
 	if psk != nil {
-		ci.PresharedKey, ci.PresharedKeyPlacement = psk, 1
-		cr.PresharedKey, cr.PresharedKeyPlacement = psk, 1
-		proto = "Noise_IKpsk1_25519_ChaChaPoly_SHA256"
+		ci.PresharedKey, ci.PresharedKeyPlacement = psk, placement
+		cr.PresharedKey, cr.PresharedKeyPlacement = psk, placement
+		proto = fmt.Sprintf("Noise_IKpsk%d_25519_ChaChaPoly_SHA256", placement)
 	}
 	ini, err := noise.NewHandshakeState(ci)
 	must(err)
@@ -125,6 +127,8 @@ func run(prologue, psk []byte, phoneS, hostS, phoneE, hostE noise.DHKey, p1, p2 
 		Msg1Payload: p1, Msg1Hex: hx(m1), Msg2Payload: p2, Msg2Hex: hx(m2), HandshakeHash: hx(ini.ChannelBinding())}
 	if psk != nil {
 		t.PskHex = hx(psk)
+	}
+	if psk != nil && placement == 1 {
 		t.PushKeyHex = hx(hk(ini.ChannelBinding(), "push-key", 32))
 	}
 	for _, f := range frames {
@@ -189,7 +193,7 @@ func main() {
 		note      string
 	}
 	ping := []byte{0, 1, 2, 3, 4, 5, 6, 7}
-	enroll := run(prologue, psk, phoneS, hostS, x25519(seed("phone-eph-enroll")), x25519(seed("host-eph-enroll")),
+	enroll := run(prologue, psk, 1, phoneS, hostS, x25519(seed("phone-eph-enroll")), x25519(seed("host-eph-enroll")),
 		fmt.Sprintf(`{"v":1,"name":"Test iPhone","pk":"%s"}`, b64(phoneAuthPub)),
 		fmt.Sprintf(`{"v":1,"pid":"%s","cred":"%s"}`, pid, cred),
 		[]fr{{true, frame(0x07, 0, ping), "PING stream 0 (confirms enrollment)"}, {false, frame(0x08, 0, ping), "PONG stream 0"}})
@@ -197,7 +201,7 @@ func main() {
 	reqHead := `{"method":"GET","path":"/v1/health","headers":[["accept","application/json"]]}`
 	respHead := `{"status":200,"headers":[["content-type","application/json"]]}`
 	body := `{"ok":true,"version":"1.15.0"}`
-	session := run(prologue, nil, phoneS, hostS, x25519(seed("phone-eph-session")), x25519(seed("host-eph-session")),
+	session := run(prologue, nil, 0, phoneS, hostS, x25519(seed("phone-eph-session")), x25519(seed("host-eph-session")),
 		`{"v":1}`, `{"v":1}`,
 		[]fr{
 			{true, frame(0x01, 1, []byte(reqHead)), "OPEN stream 1 " + reqHead},
@@ -208,6 +212,13 @@ func main() {
 		})
 
 	pushKey, _ := hex.DecodeString(enroll.PushKeyHex)
+
+	// The session PSK (docs/design/hybrid-key-seal.md 4): from the push key
+	// the enrollment derived, mixed in at the end of msg2 (IKpsk2).
+	sessionPSK := hk(pushKey, "ligus-tunnel-session-psk-v1", 32)
+	sessionPsk2 := run(prologue, sessionPSK, 2, phoneS, hostS, x25519(seed("phone-eph-session-psk2")), x25519(seed("host-eph-session-psk2")),
+		`{"v":1}`, `{"v":1}`,
+		[]fr{{true, frame(0x07, 0, ping), "PING stream 0"}, {false, frame(0x08, 0, ping), "PONG stream 0"}})
 	pushNonce := seed("push-nonce")[:12]
 	pushPT := `{"v":1,"seq":1,"ts":1793000100,"kind":"message.done","chatId":"5b0e8c1e-2f39-4d55-9a57-0b7f6f3f1c11","title":"coder","body":"Done: all tests pass"}`
 	aead, err := chacha20poly1305.New(pushKey)
@@ -221,7 +232,7 @@ func main() {
 	msg2, _ := hex.DecodeString(session.Msg2Hex)
 	msg2[len(msg2)-1] ^= 0x01
 	otherPrologue := ctx("noise", []byte("AAAAAAAAAAAAAAAAAAAAAA"))
-	wrong := run(otherPrologue, nil, phoneS, hostS, x25519(seed("phone-eph-session")), x25519(seed("host-eph-session")), `{"v":1}`, `{"v":1}`, nil)
+	wrong := run(otherPrologue, nil, 0, phoneS, hostS, x25519(seed("phone-eph-session")), x25519(seed("host-eph-session")), `{"v":1}`, `{"v":1}`, nil)
 
 	out := map[string]any{
 		"version": "hive-tunnel/1",
@@ -255,8 +266,9 @@ func main() {
 				b64([]byte("http://100.101.102.104:8787")), "4f1c0de5a1b2c3d4e5f60718293a4b5c6d7e8f9011223344556677889900aabb",
 				hostID, b64(hostS.Public), b64([]byte("https://relay.example.com")), b64(ps)),
 		},
-		"enrollment": enroll,
-		"session":    session,
+		"enrollment":  enroll,
+		"session":     session,
+		"sessionPsk2": sessionPsk2,
 		"negative": map[string]string{
 			"credentialTamperedClaims":        credTampered,
 			"sessionMsg2TamperedHex":          hex.EncodeToString(msg2),

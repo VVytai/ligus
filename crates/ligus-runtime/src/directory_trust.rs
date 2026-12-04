@@ -41,7 +41,7 @@ pub fn signed_ka_keys(store: &EventStore, account: Uuid) -> BTreeSet<[u8; 32]> {
 pub fn verified_recipients(store: &EventStore, account: Uuid) -> Vec<Recipient> {
     let logs = pinned_logs(store);
     let keys = account_keys(&logs);
-    let mut out: BTreeMap<[u8; 32], String> = BTreeMap::new();
+    let mut out: BTreeMap<[u8; 32], (String, Option<Vec<u8>>)> = BTreeMap::new();
     for log in &logs {
         if !keys.get(&account).is_some_and(|k| k.agrees(log, account)) {
             continue;
@@ -50,11 +50,14 @@ pub fn verified_recipients(store: &EventStore, account: Uuid) -> Vec<Recipient> 
         for (device, key) in &head.ka_keys {
             let vouched = head.devices.get(device).is_some_and(|d| !d.revoked && d.accounts.contains(&account));
             if let (true, Ok(k)) = (vouched, <[u8; 32]>::try_from(key.as_slice())) {
-                out.entry(k).or_insert_with(|| device.to_string());
+                let e = out.entry(k).or_insert_with(|| (device.to_string(), None));
+                if e.1.is_none() {
+                    e.1 = head.hybrid_key(device).map(<[u8]>::to_vec);
+                }
             }
         }
     }
-    out.into_iter().map(|(ka_public, device_id)| Recipient { device_id, ka_public }).collect()
+    out.into_iter().map(|(ka_public, (device_id, mlkem_public))| Recipient { device_id, ka_public, mlkem_public }).collect()
 }
 
 /// One pinned config log this device holds, folded with its pin.
@@ -154,6 +157,9 @@ pub fn account_keys(logs: &[PinnedLog]) -> BTreeMap<Uuid, AccountKey> {
 pub struct Recipient {
     pub device_id: String,
     pub ka_public: [u8; 32],
+    /// The device's ML-KEM-768 key, when it published a hybrid key for this
+    /// X25519 key: then it is sealed to hybrid (`docs/design/hybrid-key-seal.md`).
+    pub mlkem_public: Option<Vec<u8>>,
 }
 
 /// Who an invite or DM code is sealed to.
@@ -165,11 +171,32 @@ pub struct SealPlan {
     pub verified: bool,
 }
 
+impl SealPlan {
+    /// For a workspace that requires quantum-safe key delivery: only the
+    /// devices with an ML-KEM key, since what is sealed carries that
+    /// workspace's key. An error when none has one.
+    pub fn quantum_safe_only(mut self) -> Result<Self, String> {
+        self.recipients.retain(|r| r.mlkem_public.is_some());
+        if self.recipients.is_empty() {
+            return Err(
+                "this workspace requires quantum-safe key delivery, and none of their devices has a quantum-safe key yet: they update Ligus first, or you hand them the link yourself"
+                    .into(),
+            );
+        }
+        Ok(self)
+    }
+}
+
 /// The devices to seal to, from `candidates` (keys from a source this device
 /// can't check by itself): only the verified ones when any candidate is in
 /// `signed`; otherwise every candidate, but only when the inviter
 /// `confirmed` (else `Err` starting with [`UNVERIFIED_RECIPIENT`]).
 pub fn plan(candidates: &[Recipient], signed: &BTreeSet<[u8; 32]>, confirmed: bool) -> Result<SealPlan, String> {
+    // `signed` vouches for X25519 keys only: a candidate's ML-KEM key isn't
+    // checked here, so none is carried (an unchecked one could pair a real
+    // X25519 key with someone else's ML-KEM key and pass as quantum-safe).
+    let candidates: Vec<Recipient> = candidates.iter().cloned().map(|r| Recipient { mlkem_public: None, ..r }).collect();
+    let candidates = &candidates[..];
     let verified: Vec<Recipient> = candidates.iter().filter(|r| signed.contains(&r.ka_public)).cloned().collect();
     if !verified.is_empty() {
         return Ok(SealPlan { recipients: verified, verified: true });
@@ -352,8 +379,16 @@ pub fn co_members(store: &EventStore, me: Uuid) -> Vec<CoMember> {
             for (device, key) in &head.ka_keys {
                 let vouched = head.devices.get(device).is_some_and(|d| !d.revoked && d.accounts.contains(&account));
                 let Ok(k) = <[u8; 32]>::try_from(key.as_slice()) else { continue };
-                if vouched && !entry.devices.iter().any(|r| r.ka_public == k) {
-                    entry.devices.push(Recipient { device_id: device.to_string(), ka_public: k });
+                if !vouched {
+                    continue;
+                }
+                // A device publishes its hybrid key on each log separately:
+                // one shared log without it yet mustn't hide another's.
+                let mlkem_public = head.hybrid_key(device).map(<[u8]>::to_vec);
+                match entry.devices.iter_mut().find(|r| r.ka_public == k) {
+                    Some(r) if r.mlkem_public.is_none() => r.mlkem_public = mlkem_public,
+                    Some(_) => {}
+                    None => entry.devices.push(Recipient { device_id: device.to_string(), ka_public: k, mlkem_public }),
                 }
             }
         }
@@ -400,9 +435,20 @@ mod tests {
 
     #[test]
     fn plan_without_verified_keys_needs_confirmation() {
-        let r = Recipient { device_id: "d".into(), ka_public: [7; 32] };
+        let r = Recipient { device_id: "d".into(), ka_public: [7; 32], mlkem_public: None };
         let err = plan(std::slice::from_ref(&r), &BTreeSet::new(), false).unwrap_err();
         assert!(err.starts_with(UNVERIFIED_RECIPIENT), "{err}");
         assert!(!plan(&[r], &BTreeSet::new(), true).unwrap().verified);
+    }
+
+    #[test]
+    fn a_quantum_safe_plan_keeps_only_devices_with_an_ml_kem_key() {
+        let r = |id: &str, m: bool| Recipient { device_id: id.into(), ka_public: [1; 32], mlkem_public: m.then(|| vec![2; 1184]) };
+        let plan = SealPlan { recipients: vec![r("a", true), r("b", false)], verified: true };
+        let pq = plan.clone().quantum_safe_only().unwrap();
+        assert_eq!(pq.recipients.len(), 1);
+        assert_eq!(pq.recipients[0].device_id, "a");
+        let none = SealPlan { recipients: vec![r("b", false)], verified: true };
+        assert!(none.quantum_safe_only().unwrap_err().contains("quantum-safe"));
     }
 }

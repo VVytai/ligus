@@ -906,7 +906,7 @@ pub async fn cmd_approve(cfg: &Config, o: ApproveOptions, mut type_code: Option<
             session.ready_to_commit().await.map_err(commit_problem)?;
             svc.set_match_context(Some(ctx));
             let (inv, mut seed) = svc.issue_box_admission(ws, ligus_runtime::box_admission::DEFAULT_TTL_MS, Some(join))?;
-            let invite = crate::serve::admission_code(cfg, &svc, inv, &seed);
+            let invite = svc.check_pq_admission(ws, Some(join)).map_err(anyhow::Error::from).and_then(|()| crate::serve::admission_code(cfg, &svc, inv, &seed));
             zeroize::Zeroize::zeroize(&mut seed);
             let sealed = join.seal(&invite?).map_err(|e| anyhow!(e))?;
             drop(svc);

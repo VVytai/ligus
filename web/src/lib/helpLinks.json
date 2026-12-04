@@ -106,6 +106,7 @@
     "sandbox.local-servers": "ligus/concepts/security/#local-servers",
     "schedules": "ligus/features/scheduling/#create-a-schedule",
     "security.passkeys": "ligus/concepts/security/#passkeys",
+    "security.quantum-safe": "ligus/concepts/security/#quantum-safe-key-delivery",
     "security.recovery-key": "ligus/concepts/security/#recovery-key",
     "settings.diagnostics": "ligus/features/settings/#diagnostics",
     "settings.folder": "ligus/features/settings/#folder-git",

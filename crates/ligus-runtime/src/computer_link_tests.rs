@@ -230,7 +230,7 @@ async fn a_linked_computer_is_the_persons_own_device_until_revoked() {
     assert!(lt.redeem(&grant).await.unwrap_err().contains("doesn't answer a request"));
     // Its key-agreement key, so later rotations reach it.
     let lt_ka = lt.ids().key_agreement(lt.svc.device_id()).unwrap();
-    assert!(lt.svc.publish_key_agreement(ws, lt_ka.public_key_bytes()).unwrap());
+    assert!(lt.svc.publish_key_agreement(ws, &lt_ka).unwrap());
     // Never an account key of its own under Alex's id (M3).
     assert!(!lt.svc.publish_identity(cfg, ws).unwrap());
 
@@ -857,4 +857,32 @@ async fn a_teammates_device_cant_answer_as_the_chat_creators_ligus() {
     let s = taylor.svc.load(chat).unwrap().unwrap();
     assert!(s.messages.iter().any(|m| m.id == ok) && !s.messages.iter().any(|m| m.id == forged));
     assert!(user_turn_answered(&s, trigger));
+}
+
+/// In a workspace that requires quantum-safe key delivery, a computer whose
+/// request carries no ML-KEM key isn't linked (its grant would carry the
+/// workspace key under X25519 alone); one whose request does is.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_quantum_safe_workspace_links_only_computers_that_offer_a_quantum_safe_key() {
+    let relay = spawn_relay().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let room = "acme";
+    let ws = ligus_core::room_workspace_id(room);
+    let mut mac = Dev::open(&tmp.path().join("mac"), "Alex", &relay, ws);
+    mac.found(ws);
+    let ids = mac.ids();
+    let ka = ids.key_agreement(mac.svc.device_id()).unwrap();
+    mac.svc.publish_key_agreement(ws, &ka).unwrap();
+    assert!({ let (i, r) = mac.svc.set_pq_required(ws, true); r.unwrap(); i.is_some() });
+
+    let lt = Dev::open(&tmp.path().join("lt"), "lt on mbp", &relay, ws);
+    let plain = lt.request("lt on mbp");
+    let err = mac.svc.issue_computer_link(ws, &plain, &mac.conn(room), now_ms()).unwrap_err().to_string();
+    assert!(err.contains("quantum-safe"), "{err}");
+    let lt_ids = lt.ids();
+    let me = lt_ids.load().unwrap().unwrap();
+    let lt_ka = lt_ids.key_agreement(me.device.id).unwrap();
+    let pq = plain.with_mlkem(&lt_ids.device_keypair(me.device.id).unwrap(), lt_ka.mlkem_public_key_bytes());
+    let grant = mac.svc.issue_computer_link(ws, &pq, &mac.conn(room), now_ms()).unwrap();
+    assert!(Grant::open(&grant, &lt_ka).is_ok());
 }

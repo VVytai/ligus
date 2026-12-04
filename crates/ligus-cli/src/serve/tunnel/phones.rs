@@ -61,6 +61,27 @@ pub struct PhoneRecord {
     /// it revokes this pairing too: the tunnel is cut and pushes stop.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device_id: Option<uuid::Uuid>,
+    /// The phone has opened a session with the session PSK
+    /// (`Noise_IKpsk2`, `docs/design/hybrid-key-seal.md` 4): from then on a
+    /// plain `IK` session from it is refused, so nobody can talk it down to
+    /// a handshake a recording could be opened from later.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub session_psk: bool,
+}
+
+/// The HKDF label of the tunnel session PSK (a wire id).
+pub const SESSION_PSK_INFO: &str = "ligus-tunnel-session-psk-v1";
+
+impl PhoneRecord {
+    /// The session PSK: `HKDF(push_key, "ligus-tunnel-session-psk-v1", 32)`
+    /// with the tunnel's salt. The push key came out of the enrollment
+    /// handshake, which mixed in the pairing secret that never crossed the
+    /// network. `None` for a record without a push key.
+    pub fn session_psk_key(&self) -> Option<zeroize::Zeroizing<[u8; 32]>> {
+        let push = zeroize::Zeroizing::new(b64u_fixed::<32>(&self.push_key).ok()?);
+        let k: [u8; 32] = super::hkdf(&push[..], SESSION_PSK_INFO, 32).try_into().ok()?;
+        Some(zeroize::Zeroizing::new(k))
+    }
 }
 
 fn default_true() -> bool {
@@ -347,6 +368,20 @@ impl Registry {
         }
     }
 
+    /// Record that `pid` opened a session with the session PSK (persisted
+    /// before the host answers, so a plain `IK` attempt racing it is
+    /// refused too).
+    pub fn mark_session_psk(&self, pid: &str) -> Result<()> {
+        let mut phones = self.lock();
+        if let Some(r) = phones.iter_mut().find(|r| r.pid == pid) {
+            if !r.session_psk {
+                r.session_psk = true;
+                self.save(&phones)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Bump and persist the push `seq` for `pid`; returns it with the key.
     pub fn next_push_seq(&self, pid: &str) -> Option<(u64, [u8; 32])> {
         let mut phones = self.lock();
@@ -380,6 +415,7 @@ mod tests {
             last_seen: None,
             unpaired: None,
             device_id: device,
+            session_psk: false,
         }
     }
 

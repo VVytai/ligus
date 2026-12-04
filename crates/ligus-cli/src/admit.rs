@@ -55,8 +55,11 @@ pub fn mark_box(cfg: &Config) -> Result<ligus_runtime::StoredIdentity> {
 /// This box's join request.
 pub fn join_request(cfg: &Config, label: &str) -> Result<JoinRequest> {
     let stored = mark_box(cfg)?;
-    let ka = identity(cfg).key_agreement(stored.device.id)?;
-    Ok(JoinRequest::new(stored.account.id, stored.device.id, &stored.device.signing_public_key, &ka.public_key_bytes(), label))
+    let ids = identity(cfg);
+    let ka = ids.key_agreement(stored.device.id)?;
+    let device = ids.device_keypair(stored.device.id)?;
+    Ok(JoinRequest::new(stored.account.id, stored.device.id, &stored.device.signing_public_key, &ka.public_key_bytes(), label)
+        .with_mlkem(&device, ka.mlkem_public_key_bytes()))
 }
 
 /// Print the join request an Admin approves.
@@ -383,7 +386,9 @@ fn cmd_issue(cfg: &Config, ttl: Option<String>, request: Option<String>, words: 
     let (inv, mut seed) = svc
         .issue_box_admission(ws, ttl, request.as_ref())
         .map_err(|e| presence.explain(e.into(), "ligus admit issue", "admit the box from the desktop or phone, or pass --recovery-words-file"))?;
-    let code = crate::serve::admission_code(cfg, &svc, inv, &seed);
+    // Checked again as the code takes the key (the setting may have synced
+    // during the passkey step).
+    let code = svc.check_pq_admission(ws, request.as_ref()).map_err(anyhow::Error::from).and_then(|()| crate::serve::admission_code(cfg, &svc, inv, &seed));
     // The redeem seed is in the code now; no other copy is kept.
     zeroize::Zeroize::zeroize(&mut seed);
     let code = code?;

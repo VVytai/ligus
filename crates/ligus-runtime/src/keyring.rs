@@ -361,8 +361,34 @@ pub fn new_rotation(workspace_id: Uuid, cfg: &ConfigTimeline) -> Result<(SignedR
     let version = prev.checked_add(1).ok_or(RotateError::Exhausted)?;
     let mut sealed = BTreeMap::new();
     for (device, ka) in &recipients {
-        let blob = ligus_core::e2ee::seal(ka, &key).map_err(|e| RotateError::Crypto(e.to_string()))?;
-        sealed.insert(device.to_string(), blob);
+        // The hybrid (v2) seal to a device that published a hybrid key for
+        // its current X25519 key; the X25519-only seal to one that hasn't
+        // (an older build, which couldn't open v2), unless the workspace
+        // requires quantum-safe delivery: then that device is left out until
+        // it publishes a hybrid key and the next rotation reaches it.
+        let blob = match roster.hybrid_key(device) {
+            Some(mlkem) => ligus_core::e2ee::seal_hybrid(ka, mlkem, &key),
+            None if roster.pq_required => {
+                tracing::warn!(target: "keys", "device {device} has no quantum-safe key, which this workspace requires; this rotation leaves it out");
+                continue;
+            }
+            None => ligus_core::e2ee::seal(ka, &key),
+        };
+        match blob {
+            Ok(blob) => {
+                sealed.insert(device.to_string(), blob);
+            }
+            // A published key nothing can seal to (a low-order point): that
+            // device gets nothing, rather than one bad key blocking every
+            // rotation, revocations included.
+            Err(ligus_core::CryptoError::BadKey) => {
+                tracing::warn!(target: "keys", "device {device} published an unusable key-agreement key; this rotation leaves it out");
+            }
+            Err(e) => return Err(RotateError::Crypto(e.to_string())),
+        }
+    }
+    if sealed.is_empty() {
+        return Err(RotateError::NoRecipients);
     }
     let rotation =
         SignedRotation { version, prev_version: prev, sealed, key_commitment: key_commitment(workspace_id, version, &key) };

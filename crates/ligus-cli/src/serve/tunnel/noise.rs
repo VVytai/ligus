@@ -14,6 +14,10 @@ use super::ctx;
 
 pub const IK: &str = "Noise_IK_25519_ChaChaPoly_SHA256";
 pub const IK_PSK1: &str = "Noise_IKpsk1_25519_ChaChaPoly_SHA256";
+/// Sessions with the session PSK (`docs/design/hybrid-key-seal.md` 4): the
+/// PSK is mixed in at the end of msg2, so the host reads msg1, learns which
+/// phone it is, and sets that phone's PSK before answering.
+pub const IK_PSK2: &str = "Noise_IKpsk2_25519_ChaChaPoly_SHA256";
 /// Max Noise message (§7.1).
 pub const MAX_MSG: usize = 65_535;
 
@@ -100,6 +104,42 @@ pub fn responder_with(
         b = b.fixed_ephemeral_key_for_testing_only(e);
     }
     b.build_responder()
+}
+
+/// The host's session responder: `IKpsk2` when `psk2` (set the phone's
+/// PSK with `set_psk(2, …)` after msg1), plain `IK` otherwise.
+pub fn session_responder(static_priv: &[u8; 32], host_id: &str, psk2: bool, ephemeral: Option<&[u8; 32]>) -> Result<HandshakeState, snow::Error> {
+    if !psk2 {
+        return responder_with(static_priv, host_id, None, ephemeral);
+    }
+    let prologue = prologue(host_id);
+    let mut b = Builder::with_resolver(IK_PSK2.parse().expect("valid Noise name"), Box::new(CheckedResolver))
+        .local_private_key(static_priv)?
+        .prologue(&prologue)?;
+    if let Some(e) = ephemeral {
+        b = b.fixed_ephemeral_key_for_testing_only(e);
+    }
+    b.build_responder()
+}
+
+/// A phone-side `IKpsk2` session initiator (the tests' fake phone).
+pub fn session_initiator(
+    static_priv: &[u8; 32],
+    host_static_pub: &[u8; 32],
+    host_id: &str,
+    session_psk: &[u8; 32],
+    ephemeral: Option<&[u8; 32]>,
+) -> Result<HandshakeState, snow::Error> {
+    let prologue = prologue(host_id);
+    let mut b = Builder::with_resolver(IK_PSK2.parse().expect("valid Noise name"), Box::new(CheckedResolver))
+        .local_private_key(static_priv)?
+        .remote_public_key(host_static_pub)?
+        .prologue(&prologue)?
+        .psk(2, session_psk)?;
+    if let Some(e) = ephemeral {
+        b = b.fixed_ephemeral_key_for_testing_only(e);
+    }
+    b.build_initiator()
 }
 
 /// A phone-side initiator (the tests' fake phone; the real phone is Swift).

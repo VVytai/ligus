@@ -87,6 +87,8 @@ fn tag(e: &SessionEvent) -> &'static str {
         E::AgentKeyCertified { .. } => "agentKeyCertified",
         E::WorkspaceKeyRotated { .. } => "workspaceKeyRotated",
         E::DeviceKeyAgreementPublished { .. } => "deviceKeyAgreementPublished",
+        E::DeviceHybridKeyPublished { .. } => "deviceHybridKeyPublished",
+        E::PostQuantumSealsRequired { .. } => "postQuantumSealsRequired",
         E::PasskeyRegistered { .. } => "passkeyRegistered",
         E::PasskeyRemoved { .. } => "passkeyRemoved",
         E::IdentityLinkPublished { .. } => "identityLinkPublished",
@@ -136,7 +138,7 @@ const ALL: &[&str] = &[
     "workspaceRepoUpdated", "workspaceRepoRemoved", "chatRepoSet", "chatBasePinned", "proposalApplyFailed",
     "profileUpdated", "deviceLabelSet", "memberRetired", "memberLeft", "turnDelegated",
     "proposalApplyWithdrawn", "workspaceSandboxSet", "workspaceRepoAliasesSet", "workspaceHostAliasSet", "chatBaseRepinned", "attachmentPolicySet", "attachmentHashBlocked", "attachmentHashUnblocked", "attachmentShared",
-    "attachmentDeleted", "proposalArchivePolicySet",
+    "attachmentDeleted", "proposalArchivePolicySet", "deviceHybridKeyPublished", "postQuantumSealsRequired",
 ];
 
 #[test]
@@ -211,7 +213,7 @@ fn cases() -> Vec<(&'static str, Uuid, SessionEvent)> {
     let agent_kp = SigningKeypair::from_seed(&[0x7c; 32]).unwrap();
     let phone_key = p256::ecdsa::SigningKey::from_slice(&[0x11; 32]).unwrap();
     let mut sealed = std::collections::BTreeMap::new();
-    sealed.insert(u(1).to_string(), ligus_core::SealedBlob { ephemeral_public: vec![7; 32], ciphertext: vec![8; 48] });
+    sealed.insert(u(1).to_string(), ligus_core::SealedBlob { ephemeral_public: vec![7; 32], ciphertext: vec![8; 48], mlkem_ciphertext: None });
     vec![
         ("workspaceRulesSet", cfg, SessionEvent::WorkspaceRulesSet { version: 2, presence: Some(PresencePolicy::ligus()) }),
         ("workspaceRulesSet/self-hosted", cfg, SessionEvent::WorkspaceRulesSet {
@@ -294,6 +296,9 @@ fn cases() -> Vec<(&'static str, Uuid, SessionEvent)> {
             certificate: DeviceCertificate::issue_p256_for_id(&acct_kp, u(9), u(0x52), &ligus_core::crypto::p256_public_key(&phone_key), Timestamp::epoch()),
         }),
         ("memberRemoved/watermark-gaps", cfg, SessionEvent::MemberRemoved { member_id: u(9).to_string(), watermark: wm_gaps }),
+        ("deviceHybridKeyPublished", cfg, SessionEvent::DeviceHybridKeyPublished { device_id: u(1), ka_public: vec![9; 32], mlkem_public: vec![10; 1184] }),
+        ("postQuantumSealsRequired", cfg, SessionEvent::PostQuantumSealsRequired { on: true }),
+        ("postQuantumSealsRequired/off", cfg, SessionEvent::PostQuantumSealsRequired { on: false }),
     ]
 }
 

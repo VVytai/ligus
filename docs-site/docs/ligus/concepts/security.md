@@ -31,6 +31,48 @@ The key is exchanged **out-of-band**:
 The old relay-brokered "short code" that published the key to the relay's
 pairing store has been **removed**; the relay is never a party to key exchange.
 
+## Quantum-safe key delivery {#quantum-safe-key-delivery}
+
+When the workspace key is rotated, or a box, computer or DM gets it, Ligus
+seals a copy to each receiving device, and the relay keeps those sealed copies.
+Someone who records them today could try to open them years from now with a
+quantum computer ("harvest now, decrypt later"). So each device also has a
+post-quantum key (ML-KEM-768, FIPS 203), and Ligus seals with both: X25519 and
+ML-KEM together. A sealed copy stays closed as long as either one holds.
+
+- Devices on this version publish their post-quantum key on their own, and
+  new keys are sealed to them with both from then on. A device on an older
+  Ligus still gets the X25519-only seal: **Settings → Profile → My devices**
+  marks your own such devices "update for quantum-safe keys", and Admins see
+  everyone's in **Settings → Passkeys & keys**.
+- An Admin can turn on **Require quantum-safe key delivery** there. It waits
+  until every device that receives the key has a post-quantum key (the
+  section lists the ones that don't). Then it **rotates the workspace key**
+  and records the setting, each confirmed with your passkey: protection
+  starts with a key that was never sealed the old way. Stopped after the
+  first confirmation, the key has rotated and nothing is required yet.
+- While it is on, devices on an older Ligus get no new keys and can't be
+  admitted or linked until they update; a rotation an older Ligus seals the
+  old way is refused by every current device. An invite to someone you share
+  a workspace with reaches their drop box only for their devices with a
+  post-quantum key; otherwise you hand them the link yourself.
+- **The phone.** Its session with your box is keyed with a pre-shared key
+  from pairing as well as X25519, so a recording of it stays closed too
+  (both the box and the phone app on this version; already-paired phones
+  need no re-pairing). That key is as safe as the pairing code, so scan the
+  QR code on the spot rather than sending the pairing link over a chat or a
+  remote terminal. While the setting is on, a box gives invites, codes and
+  code-host tokens only to a phone whose session uses it, and asks an older
+  phone app to update.
+- Messages sent before that rotation stay exactly as protected as before; no
+  setting can change what was already recorded.
+- Once a device runs this version, don't roll it back: an older Ligus can't
+  open the new seals, so it stops receiving new keys until it is updated
+  again.
+
+The design, the exact construction and its tests are in
+[`docs/design/hybrid-key-seal.md`](https://github.com/langstroth-ai/ligus/blob/main/docs/design/hybrid-key-seal.md).
+
 ## The relay is content-blind
 
 Every envelope is sealed with ChaCha20-Poly1305 *before* it leaves the device;

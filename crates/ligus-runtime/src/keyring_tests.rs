@@ -35,6 +35,7 @@ struct Person {
     device_id: Uuid,
     device: SigningKeypair,
     ka_seed: [u8; 32],
+    pq_seed: [u8; 32],
 }
 
 impl Person {
@@ -46,10 +47,13 @@ impl Person {
             device_id: ligus_core::crypto::device_id_for(ligus_core::crypto::SigAlg::Ed25519, &device.public_key_bytes()),
             device,
             ka_seed: KeyAgreementKeypair::generate().unwrap().seed_bytes(),
+            pq_seed: *KeyAgreementKeypair::generate_mlkem_seed().unwrap(),
         }
     }
+    /// Both halves; a rotation seals hybrid to it only once it publishes a
+    /// hybrid key (`publish_hybrid`).
     fn ka(&self) -> KeyAgreementKeypair {
-        KeyAgreementKeypair::from_seed(&self.ka_seed).unwrap()
+        KeyAgreementKeypair::from_seed(&self.ka_seed).unwrap().with_mlkem_seed(&self.pq_seed).unwrap()
     }
 }
 
@@ -496,7 +500,7 @@ impl Junk {
             Junk::Huge => json!({
                 "version": u32::MAX,
                 "prevVersion": u32::MAX - 1,
-                "sealed": { "x": SealedBlob { ephemeral_public: vec![0; 32], ciphertext: vec![1; 64] } },
+                "sealed": { "x": SealedBlob { ephemeral_public: vec![0; 32], ciphertext: vec![1; 64], mlkem_ciphertext: None } },
                 "keyCommitment": "zz",
             }),
         }
@@ -782,7 +786,7 @@ async fn spawn_relay() -> String {
 }
 
 fn engine(relay: &str, room: &str, device: Uuid, ka: &KeyAgreementKeypair, delivered: &[crate::keyring::DeliveredKey]) -> crate::SyncEngine {
-    let src = KeySource::for_device(device, KeyAgreementKeypair::from_seed(&ka.seed_bytes()).unwrap(), Some(PASSPHRASE), delivered);
+    let src = KeySource::for_device(device, ka.clone(), Some(PASSPHRASE), delivered);
     crate::SyncEngine::new(crate::RelayClient::new(relay), room).with_key_source(src)
 }
 
@@ -822,7 +826,7 @@ async fn cli_host_reads_and_seals_after_rotation() {
     let (mut desk, desk_ka, desk_dev) = service(&desk_db, "owner");
     desk.ensure_workspace_config(wid).unwrap();
     let chat = desk.create_chat("Home", wid, "anthropic").unwrap().id;
-    desk.publish_key_agreement(wid, desk_ka.public_key_bytes()).unwrap();
+    desk.publish_key_agreement(wid, &desk_ka).unwrap();
     let invite = desk.issue_invite(wid).unwrap();
     let mut desk_sync = engine(&relay, room, desk_dev, &desk_ka, &[]);
     round(&mut desk_sync, &desk_db).await;
@@ -835,7 +839,7 @@ async fn cli_host_reads_and_seals_after_rotation() {
     let mut serve_sync = engine(&relay, room, serve_dev, &serve_ka, &[]);
     round(&mut serve_sync, &serve_db).await;
     serve.ensure_self_member(chat, wid).unwrap();
-    serve.publish_key_agreement(wid, serve_ka.public_key_bytes()).unwrap();
+    serve.publish_key_agreement(wid, &serve_ka).unwrap();
     round(&mut serve_sync, &serve_db).await;
     round(&mut desk_sync, &desk_db).await;
 
@@ -843,6 +847,9 @@ async fn cli_host_reads_and_seals_after_rotation() {
     let issued = desk.rotate_workspace_key(wid).unwrap();
     assert_eq!(issued.rotation.version, 1);
     assert!(issued.rotation.sealed.contains_key(&serve_dev.to_string()), "serve is a recipient");
+    // Both published hybrid keys, so both entries are hybrid seals (and serve
+    // opens its own below, through its keyring).
+    assert!(issued.rotation.sealed.values().all(|b| b.is_hybrid()), "every recipient published a hybrid key");
     crate::keyring::publish_rotation(&crate::RelayClient::new(&relay), room, &issued.rotation).await.unwrap();
     desk.post_user_message(chat, wid, "after the rotation").unwrap();
     round(&mut desk_sync, &desk_db).await;
@@ -862,7 +869,7 @@ async fn cli_host_reads_and_seals_after_rotation() {
     // A worker joins later with an invite that delivers the epoch keys: it
     // reads the whole history and seals at the head before any rotation
     // names it.
-    let src = KeySource::for_device(desk_dev, KeyAgreementKeypair::from_seed(&desk_ka.seed_bytes()).unwrap(), Some(PASSPHRASE), &[]);
+    let src = KeySource::for_device(desk_dev, desk_ka.clone(), Some(PASSPHRASE), &[]);
     let delivered = desk.delivered_epoch_keys(wid, &src).unwrap();
     assert_eq!(delivered.iter().map(|d| d.v).collect::<Vec<_>>(), vec![1]);
     let invite = desk.issue_invite(wid).unwrap();
@@ -1037,7 +1044,7 @@ fn pinned_store(w: &World) -> crate::EventStore {
 }
 
 fn recipient(id: &str, ka: [u8; 32]) -> crate::directory_trust::Recipient {
-    crate::directory_trust::Recipient { device_id: id.into(), ka_public: ka }
+    crate::directory_trust::Recipient { device_id: id.into(), ka_public: ka, mlkem_public: None }
 }
 
 /// A co-member's key counts as verified only when a device certified for
@@ -1194,7 +1201,7 @@ async fn forged_dm_founder_never_gets_writes() {
     let (mut mal, mal_ka, mal_dev) = service(&mal_db, "mallory");
     mal.ensure_workspace_config(wid).unwrap();
     let chat = mal.create_chat("DM", wid, "anthropic").unwrap().id;
-    mal.publish_key_agreement(wid, mal_ka.public_key_bytes()).unwrap();
+    mal.publish_key_agreement(wid, &mal_ka).unwrap();
     let invite = mal.issue_invite(wid).unwrap();
     let mut mal_sync = engine(&relay, room, mal_dev, &mal_ka, &[]);
     round(&mut mal_sync, &mal_db).await;
@@ -1354,7 +1361,7 @@ async fn genuine_founder_verifies_and_joiner_writes() {
     let (mut bob, bob_ka, bob_dev) = service(&bob_db, "bob");
     bob.ensure_workspace_config(wid).unwrap();
     let chat = bob.create_chat("DM", wid, "anthropic").unwrap().id;
-    bob.publish_key_agreement(wid, bob_ka.public_key_bytes()).unwrap();
+    bob.publish_key_agreement(wid, &bob_ka).unwrap();
     let invite = bob.issue_invite(wid).unwrap();
     let mut bob_sync = engine(&relay, room, bob_dev, &bob_ka, &[]);
     round(&mut bob_sync, &bob_db).await;
@@ -1390,4 +1397,196 @@ async fn genuine_founder_verifies_and_joiner_writes() {
     round(&mut alice_sync, &alice_db).await;
     round(&mut bob_sync, &bob_db).await;
     assert!(bodies(&bob_db, chat).contains(&"hi Bob".to_string()));
+}
+
+impl World {
+    fn publish_hybrid(&mut self, name: &'static str) {
+        let ka = self.people[name].ka();
+        let device_id = self.people[name].device_id;
+        self.push(
+            name,
+            SessionEvent::DeviceHybridKeyPublished {
+                device_id,
+                ka_public: ka.public_key_bytes().to_vec(),
+                mlkem_public: ka.mlkem_public_key_bytes().unwrap().to_vec(),
+            },
+        );
+    }
+}
+
+/// A rotation seals hybrid to the devices that published a hybrid key and
+/// X25519-only to the rest, and every one of them reaches the new epoch.
+#[test]
+fn rotations_seal_hybrid_where_published_and_everyone_reads_them() {
+    let mut w = World::new();
+    w.publish_hybrid("owner");
+    w.publish_hybrid("mara");
+    let (r, _) = w.rotate("owner");
+    assert!(r.sealed.contains_key(&w.people["owner"].device_id.to_string()));
+    assert!(r.sealed.contains_key(&w.people["mara"].device_id.to_string()));
+    let recipients: Vec<&str> = NAMES.into_iter().filter(|n| r.sealed.contains_key(&w.people[*n].device_id.to_string())).collect();
+    assert!(recipients.len() >= 3, "a v1 recipient is in the rotation too: {recipients:?}");
+    for name in recipients {
+        let blob = &r.sealed[&w.people[name].device_id.to_string()];
+        assert_eq!(blob.is_hybrid(), name == "owner" || name == "mara", "{name}");
+        assert_eq!(w.engine(name, &[]).seal_key().unwrap().version, 1, "{name} reads the new epoch");
+    }
+    // An X25519-only copy of a hybrid recipient's keys can't open its entry.
+    let x_only = KeyAgreementKeypair::from_seed(&w.people["owner"].ka_seed).unwrap();
+    assert!(ligus_core::e2ee::open(&x_only, &r.sealed[&w.people["owner"].device_id.to_string()]).is_err());
+}
+
+/// One device that published a key nothing can seal to (a low-order point)
+/// doesn't block rotations, which revocations depend on: it is left out.
+#[test]
+fn an_unusable_published_key_is_left_out_not_blocking() {
+    let mut w = World::new();
+    let eve = w.people["eve"].device_id;
+    w.push("eve", SessionEvent::DeviceKeyAgreementPublished { device_id: eve, ka_public: vec![0; 32] });
+    let (r, _) = w.rotate("owner");
+    assert!(!r.sealed.contains_key(&eve.to_string()));
+    assert!(r.sealed.contains_key(&w.people["owner"].device_id.to_string()));
+}
+
+/// A device publishes its hybrid key on each shared log separately: a log
+/// that doesn't have it yet doesn't hide another's, so DM invites to that
+/// device go out hybrid (`docs/design/hybrid-key-seal.md` phase 3).
+#[test]
+fn co_members_take_a_hybrid_key_from_any_shared_log() {
+    let plain = World::new();
+    let copy = |p: &Person| Person {
+        account_id: p.account_id,
+        account: SigningKeypair::from_seed(&p.account.seed_bytes()).unwrap(),
+        device_id: p.device_id,
+        device: SigningKeypair::from_seed(&p.device.seed_bytes()).unwrap(),
+        ka_seed: p.ka_seed,
+        pq_seed: p.pq_seed,
+    };
+    let mut hybrid = World::new_with(|p| {
+        for n in ["ada", "mara"] {
+            p.insert(n, copy(&plain.people[n]));
+        }
+    });
+    hybrid.publish_hybrid("ada");
+    let ada = &plain.people["ada"];
+    let want = ada.ka().mlkem_public_key_bytes().unwrap().to_vec();
+    for order in [[&plain, &hybrid], [&hybrid, &plain]] {
+        let mut store = crate::EventStore::open_in_memory().unwrap();
+        for w in order {
+            for env in &w.cfg {
+                store.ingest(env).unwrap();
+            }
+            let f = &w.people["owner"];
+            let fk = crate::envelope_verifier::FounderPin::fingerprint_hex(&f.account.public_key_bytes());
+            store.set_workspace_pin(w.wid, &f.account_id.to_string(), &fk).unwrap();
+        }
+        let listed = crate::directory_trust::co_members(&store, plain.people["mara"].account_id);
+        let entry = listed.iter().find(|c| c.account_id == ada.account_id).unwrap();
+        let dev = entry.devices.iter().find(|r| r.ka_public == ada.ka().public_key_bytes()).unwrap();
+        assert_eq!(dev.mlkem_public.as_ref(), Some(&want));
+        let v = crate::directory_trust::verified_recipients(&store, ada.account_id);
+        assert_eq!(v.iter().find(|r| r.ka_public == ada.ka().public_key_bytes()).unwrap().mlkem_public.as_ref(), Some(&want));
+    }
+}
+
+/// Under "require quantum-safe key delivery" a rotation seals only hybrid:
+/// a device without a current hybrid key is left out (it gets the key again
+/// once it publishes one and the next rotation runs), never sealed to with
+/// X25519 alone (`docs/design/hybrid-key-seal.md` 2.5).
+#[test]
+fn a_required_workspace_never_seals_x25519_only() {
+    let mut w = World::new();
+    for n in ["owner", "ada", "mara"] {
+        w.publish_hybrid(n);
+    }
+    w.rotate("owner"); // the hybrid rotation the setting starts with
+    let on = w.push("owner", SessionEvent::PostQuantumSealsRequired { on: true });
+    assert!(w.timeline().current().pq_required, "{on} allowed once every recipient has a hybrid key");
+    // Mara's device moves to a new X25519 key from a build without ML-KEM.
+    let new_ka = KeyAgreementKeypair::from_seed(&[0x42; 32]).unwrap();
+    let mara = w.people["mara"].device_id;
+    w.push("mara", SessionEvent::DeviceKeyAgreementPublished { device_id: mara, ka_public: new_ka.public_key_bytes().to_vec() });
+    let (r, _) = w.rotate("owner");
+    assert!(!r.sealed.contains_key(&mara.to_string()), "left out, not sealed classically");
+    assert!(r.sealed.len() >= 2);
+    assert!(r.sealed.values().all(|b| b.is_hybrid()));
+    assert_eq!(w.engine("ada", &[]).seal_key().unwrap().version, 2);
+    // Turned off again, the next rotation reaches Mara with X25519 alone.
+    w.push("owner", SessionEvent::PostQuantumSealsRequired { on: false });
+    let (r, _) = w.rotate("owner");
+    assert!(!r.sealed[&mara.to_string()].is_hybrid());
+}
+
+/// An Admin on an older build can't read the setting and may rotate with
+/// X25519 alone; while it is required, every current device denies that
+/// rotation and keeps the hybrid epoch, rather than adopting a harvestable key.
+#[test]
+fn a_classical_rotation_is_denied_while_required() {
+    let mut w = World::new();
+    for n in ["owner", "ada", "mara"] {
+        w.publish_hybrid(n);
+    }
+    w.rotate("owner");
+    w.push("owner", SessionEvent::PostQuantumSealsRequired { on: true });
+    assert!(w.timeline().current().pq_required);
+    let (r, _) = w.forged_rotation();
+    assert!(r.sealed.values().all(|b| !b.is_hybrid()));
+    let id = w.push("owner", SessionEvent::WorkspaceKeyRotated { rotation: r });
+    let verdicts = fold_decisions(&w.cfg, None, None, WorkspaceAuthz::Unchecked);
+    assert_eq!(verdicts[&id], Verdict::Denied);
+    assert!(w.timeline().current().pq_required);
+    assert_eq!(w.engine("ada", &[]).seal_key().unwrap().version, 1, "the hybrid epoch stays");
+    // A hybrid rotation by the same Admin is fine.
+    let (r, _) = w.rotate("owner");
+    assert!(r.sealed.values().all(|b| b.is_hybrid()));
+    assert_eq!(w.engine("ada", &[]).seal_key().unwrap().version, 2);
+}
+
+/// The switch on a real service (`ChatService::set_pq_required`): refused
+/// while this device itself still has only an X25519 key published; once it
+/// has a hybrid key, turning it on rotates the key, sealed hybrid; and box
+/// admissions then need a join request with an ML-KEM key.
+#[test]
+fn requiring_quantum_safe_delivery_rotates_and_gates_admissions() {
+    let dir = tempfile::tempdir().unwrap();
+    let wid = Uuid::new_v4();
+    let (mut desk, ka, _) = service(&dir.path().join("desk.db"), "owner");
+    desk.ensure_workspace_config(wid).unwrap();
+    let x_only = KeyAgreementKeypair::from_seed(&ka.seed_bytes()).unwrap();
+    desk.publish_key_agreement(wid, &x_only).unwrap();
+    assert_eq!(desk.pq_readiness(wid).unwrap().len(), 1);
+    let (none, Err(err)) = desk.set_pq_required(wid, true) else { panic!("allowed with a gap") };
+    assert!(none.is_none(), "nothing rotated");
+    let err = err.to_string();
+    assert!(err.contains("without quantum protection"), "{err}");
+    assert!(!desk.pq_required(wid).unwrap());
+
+    desk.publish_key_agreement(wid, &ka).unwrap();
+    assert!(desk.pq_readiness(wid).unwrap().is_empty());
+    let (issued, res) = desk.set_pq_required(wid, true);
+    res.unwrap();
+    let issued = issued.expect("turning it on rotates");
+    assert!(desk.pq_required(wid).unwrap());
+    assert!(!issued.rotation.sealed.is_empty() && issued.rotation.sealed.values().all(|b| b.is_hybrid()));
+
+    // A box whose request carries no ML-KEM key is refused; one with it, and
+    // a bearer admission (no request), are not.
+    let d = SigningKeypair::generate().unwrap();
+    let box_ka = KeyAgreementKeypair::generate().unwrap();
+    let id = ligus_core::crypto::device_id_for(ligus_core::crypto::SigAlg::Ed25519, &d.public_key_bytes());
+    let plain = crate::box_admission::JoinRequest::new(Uuid::new_v4(), id, &d.public_key_bytes(), &box_ka.public_key_bytes(), "b");
+    let err = desk.issue_box_admission(wid, 60_000, Some(&plain)).unwrap_err().to_string();
+    assert!(err.contains("quantum-safe"), "{err}");
+    // The phone-approved path (a box drafts, the phone signs) checks it too.
+    let Err(err) = desk.draft_phone_admission(wid, Uuid::new_v4(), 60_000, Some(&plain)).map(|_| ()) else { panic!("drafted") };
+    assert!(err.to_string().contains("quantum-safe"), "{err}");
+    let pq = plain.clone().with_mlkem(&d, box_ka.mlkem_public_key_bytes());
+    desk.issue_box_admission(wid, 60_000, Some(&pq)).unwrap();
+    desk.issue_box_admission(wid, 60_000, None).unwrap();
+
+    // Off again: no rotation, and an older box is admitted again.
+    let (none, res) = desk.set_pq_required(wid, false);
+    res.unwrap();
+    assert!(none.is_none());
+    desk.issue_box_admission(wid, 60_000, Some(&plain)).unwrap();
 }

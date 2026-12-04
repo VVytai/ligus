@@ -50,7 +50,7 @@ impl BoxDev {
             kind: MatchKind::Box,
             code: self.request.encode(),
             signer: Signer::Ed25519(SigningKeypair::from_seed(&self.key.seed_bytes()).unwrap()),
-            ka: Some(KeyAgreementKeypair::from_seed(&self.ka.seed_bytes()).unwrap()),
+            ka: Some(self.ka.clone()),
         }
     }
 }

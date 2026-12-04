@@ -258,7 +258,7 @@ pub fn open_blob(ka: &KeyAgreementKeypair, blob: &str) -> Option<Vec<u8>> {
     if b.len() <= 32 {
         return None;
     }
-    let sealed = SealedBlob { ephemeral_public: b[..32].to_vec(), ciphertext: b[32..].to_vec() };
+    let sealed = SealedBlob { ephemeral_public: b[..32].to_vec(), ciphertext: b[32..].to_vec(), mlkem_ciphertext: None };
     ligus_core::e2ee::open(ka, &sealed).ok()
 }
 

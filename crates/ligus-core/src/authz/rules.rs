@@ -131,6 +131,9 @@ pub fn requires_presence(event: &SessionEvent, author: &str, roster: &RosterStat
         // it too. Blocking a hash only narrows; sharing and deleting are
         // content, judged by the policy.
         SessionEvent::AttachmentPolicySet { .. } | SessionEvent::AttachmentHashUnblocked { .. } => true,
+        // How the workspace key is delivered is a person's call, with
+        // presence, either way.
+        SessionEvent::PostQuantumSealsRequired { .. } => true,
         SessionEvent::AttachmentHashBlocked { .. } | SessionEvent::AttachmentShared { .. } | SessionEvent::AttachmentDeleted { .. } => false,
         // Everything else is content, coordination or a self-validating
         // publication.
@@ -173,6 +176,7 @@ pub fn requires_presence(event: &SessionEvent, author: &str, roster: &RosterStat
         | SessionEvent::ProposalMarkedStale { .. }
         | SessionEvent::AgentKeyCertified { .. }
         | SessionEvent::DeviceKeyAgreementPublished { .. }
+        | SessionEvent::DeviceHybridKeyPublished { .. }
         | SessionEvent::Unknown => false,
     }
 }

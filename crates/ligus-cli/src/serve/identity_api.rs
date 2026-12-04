@@ -308,12 +308,39 @@ pub const SECRET_PLAINTEXT_REFUSED: &str = "Invite links carry the workspace's k
 /// speaks plain HTTP; https in front of it terminates on this machine only
 /// when the box listens on loopback.
 pub fn require_secret_channel(s: &Shared, peer: Option<&TunnelPeer>) -> ApiResult<()> {
-    if super::forges_api::secure_channel(s, peer) {
-        Ok(())
-    } else {
-        Err(ApiError::new(StatusCode::FORBIDDEN, SECRET_PLAINTEXT_REFUSED))
+    if !super::forges_api::secure_channel(s, peer) {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, SECRET_PLAINTEXT_REFUSED));
+    }
+    // A secret (an invite or code with the workspace key, a token) through a
+    // tunnel session keyed with X25519 alone could be recorded and opened
+    // later: refused where the workspace requires quantum-safe delivery.
+    if peer.is_some_and(|p| !p.quantum_safe) && classical_tunnel_refused(|| s.lock().pq_required(s.ws)) {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, SECRET_NEEDS_QUANTUM_SAFE_TUNNEL));
+    }
+    Ok(())
+}
+
+/// Whether a classical tunnel session is refused a secret: where the
+/// workspace requires quantum-safe delivery, or where that can't be known.
+fn classical_tunnel_refused(required: impl FnOnce() -> ligus_runtime::chat_service::Result<bool>) -> bool {
+    required().unwrap_or(true)
+}
+
+#[cfg(test)]
+mod quantum_safe_tunnel_tests {
+    use super::*;
+
+    #[test]
+    fn a_classical_session_gets_no_secret_where_quantum_safe_delivery_is_required() {
+        assert!(classical_tunnel_refused(|| Ok(true)));
+        assert!(!classical_tunnel_refused(|| Ok(false)));
+        assert!(classical_tunnel_refused(|| Err(ligus_runtime::chat_service::ChatError::Unauthorized("no pin".into()))), "unknown is refused");
     }
 }
+
+/// Refused by [`require_secret_channel`].
+pub const SECRET_NEEDS_QUANTUM_SAFE_TUNNEL: &str =
+    "this workspace requires quantum-safe key delivery: update the Ligus app on this phone, then try again";
 
 fn ensure_can_write(s: &Shared) -> ApiResult<()> {
     if let Some(reason) = s.lock().write_block() {

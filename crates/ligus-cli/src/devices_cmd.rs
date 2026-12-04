@@ -110,7 +110,7 @@ pub(crate) fn make_link_request(cfg: &Config, label: Option<String>, new_device:
     let previous = fresh_key.then_some((stored.account.id, &account_kp));
     // Never the host name by default: "ligus on Mac" until the person names it.
     let label = label.map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).unwrap_or_else(|| ligus_runtime::device_names::generic_tool_name("ligus"));
-    let request = LinkRequest::new(&device_kp, &ka.public_key_bytes(), &label, now, previous);
+    let request = LinkRequest::new(&device_kp, &ka.public_key_bytes(), &label, now, previous).with_mlkem(&device_kp, ka.mlkem_public_key_bytes());
     state.add_pending(&request, now);
     state.save(&cfg.data_dir)?;
     Ok((request, device_id, fresh_key))

@@ -418,7 +418,7 @@ impl Shared {
             ligus_runtime::secret_store::StoreKeyVault::for_data_dir(&self.cfg.data_dir),
         );
         if let Ok(ka) = identity.key_agreement(svc.device_id()) {
-            let _ = svc.publish_key_agreement(ws, ka.public_key_bytes());
+            let _ = svc.publish_key_agreement(ws, &ka);
         }
     }
 }

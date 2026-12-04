@@ -808,6 +808,12 @@ pub fn authorize(env: &SessionEventEnvelope, ctx: &Ctx<'_>) -> Decision {
             Err(why) => Decision::deny(why),
         };
     }
+    if let SessionEvent::DeviceHybridKeyPublished { device_id, ka_public, mlkem_public } = &env.payload {
+        return match hybrid_publication_ok(env, *device_id, ka_public, mlkem_public, on_config, ctx.running) {
+            Ok(()) => Decision::Allow,
+            Err(why) => Decision::deny(why),
+        };
+    }
 
     if requires_projection_authz(&env.payload) {
         let mut role = fold.role_of(author);
@@ -816,6 +822,27 @@ pub fn authorize(env: &SessionEventEnvelope, ctx: &Ctx<'_>) -> Decision {
         if let SessionEvent::WorkspaceKeyRotated { rotation } = &env.payload {
             if let Err(why) = rotation_ok(env, rotation, on_config, ctx.running) {
                 return Decision::deny(why);
+            }
+        }
+        if let SessionEvent::PostQuantumSealsRequired { on } = &env.payload {
+            if !on_config {
+                return Decision::deny("quantum-safe key delivery is set on the workspace config log");
+            }
+            let gaps = ctx.running.pq_gaps();
+            if *on && !gaps.is_empty() {
+                return Decision::deny(format!(
+                    "{} device{} that receive{} the workspace key {} no quantum-safe key yet",
+                    gaps.len(),
+                    if gaps.len() == 1 { "" } else { "s" },
+                    if gaps.len() == 1 { "s" } else { "" },
+                    if gaps.len() == 1 { "has" } else { "have" },
+                ));
+            }
+            // It counts only over a key no X25519-only seal carried: the
+            // head epoch must be a hybrid rotation (one by an older build in
+            // between leaves the setting off).
+            if *on && !ctx.running.key_epochs.head().is_some_and(|e| e.hybrid) {
+                return Decision::deny("quantum-safe key delivery starts with a key rotation sealed quantum-safe to every device: rotate first");
             }
         }
         // A chat's own roster (its creator is its Owner) never grants a
@@ -1376,6 +1403,28 @@ fn ka_publication_ok(
     certified_signer(env, roster).map(|_| ())
 }
 
+/// `DeviceHybridKeyPublished` (`docs/design/hybrid-key-seal.md` 2.2): what
+/// [`ka_publication_ok`] requires, plus a valid ML-KEM-768 key, and an
+/// X25519 half equal to the key the device already published, so one
+/// publication binds both halves.
+fn hybrid_publication_ok(
+    env: &SessionEventEnvelope,
+    device_id: Uuid,
+    ka_public: &[u8],
+    mlkem_public: &[u8],
+    on_config: bool,
+    roster: &RosterState,
+) -> Result<(), String> {
+    ka_publication_ok(env, device_id, ka_public, on_config, roster)?;
+    if !crate::e2ee::mlkem_public_key_valid(mlkem_public) {
+        return Err("malformed hybrid key".into());
+    }
+    if roster.ka_keys.get(&device_id).map(Vec::as_slice) != Some(ka_public) {
+        return Err("a hybrid key names the device's current key-agreement key".into());
+    }
+    Ok(())
+}
+
 /// `WorkspaceKeyRotated`: on the config log, from a certified device, and the
 /// next version after the authorized head.
 fn rotation_ok(
@@ -1388,6 +1437,12 @@ fn rotation_ok(
         return Err("a key rotation is published on the workspace config log".into());
     }
     certified_signer(env, roster)?;
+    // While quantum-safe delivery is required, a key sealed with X25519
+    // alone (an older build that can't read the setting) is no rotation: every
+    // current device refuses it alike.
+    if roster.pq_required && rotation.sealed.values().any(|b| !b.is_hybrid()) {
+        return Err("quantum-safe delivery is required: every copy of a new key is sealed with ML-KEM too".into());
+    }
     roster.key_epochs.check_next(rotation)
 }
 

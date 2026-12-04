@@ -33,7 +33,7 @@ use uuid::Uuid;
 use ligus_runtime::contacts::{self, ContactsError};
 
 use crate::{
-    decode_workspace_invite, encode_workspace_invite, join_workspace_conn, map_err, parse_hex32, random_token,
+    decode_workspace_invite, encode_workspace_invite, join_workspace_conn, map_err, random_token,
     save_settings, set_active_workspace_sync, sign_invite, with_epoch_keys, AppState, LiveSettings, WorkspaceConn,
 };
 
@@ -561,7 +561,7 @@ pub(crate) async fn co_member_invite(
     if person.workspaces.contains(&ws) {
         return Err(format!("{} is already a member", person.display_name));
     }
-    let plan = person.seal_plan()?;
+    let mut plan = person.seal_plan()?;
     let conn = {
         let s = state.settings.lock().unwrap();
         s.workspaces
@@ -570,15 +570,27 @@ pub(crate) async fn co_member_invite(
             .cloned()
             .ok_or_else(|| "unknown workspace".to_string())?
     };
-    let inv = state
-        .service
-        .lock()
-        .unwrap()
-        .issue_invite(ws)
-        .map_err(|e| format!("Only a workspace Admin can invite people ({e})."))?;
+    let (inv, pq) = {
+        let mut svc = state.service.lock().unwrap();
+        let inv = svc.issue_invite(ws).map_err(|e| format!("Only a workspace Admin can invite people ({e})."))?;
+        // Unknown (no founder pin on this device) counts as required: the
+        // drop then reaches only quantum-safe devices, and the link still
+        // works by hand.
+        (inv, svc.pq_required(ws).unwrap_or(true))
+    };
     let invite = encode_workspace_invite(&sign_invite(&state, with_epoch_keys(&state, WorkspaceConn { inv: Some(inv.to_string()), ..conn })));
     let invite = crate::with_invite_redeem_key(&state, ws, inv, invite)?;
-    let delivered = deliver_invite(&state, &person, &plan, &invite).await == Delivery::Delivered;
+    // The invite carries the workspace key: where the workspace requires
+    // quantum-safe delivery, the drop box gets it only sealed with ML-KEM
+    // too. Without such a device, the link is for handing over in person.
+    let delivered = match pq.then(|| plan.clone().quantum_safe_only()) {
+        Some(Err(_)) => false,
+        Some(Ok(p)) => {
+            plan = p;
+            deliver_invite(&state, &person, &plan, &invite).await == Delivery::Delivered
+        }
+        None => deliver_invite(&state, &person, &plan, &invite).await == Delivery::Delivered,
+    };
     Ok(CoMemberInviteDto {
         invite,
         name: crate::shown(&person.display_name),
@@ -643,7 +655,7 @@ fn my_relays(s: &LiveSettings) -> Vec<String> {
 
 fn ka_keypair(state: &AppState) -> Option<ligus_core::e2ee::KeyAgreementKeypair> {
     let s = state.settings.lock().unwrap();
-    s.ka_secret.as_deref().and_then(parse_hex32).and_then(|seed| ligus_core::e2ee::KeyAgreementKeypair::from_seed(&seed).ok())
+    crate::ka_keypair_from(&s, &state.identity)
 }
 
 /// This device's record for `cid`, or `None` on a device that can't speak

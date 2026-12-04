@@ -905,14 +905,14 @@ fn a_new_device_is_confirmed_explicitly_never_from_a_background_publication() {
     let chat = desk.create_chat("c", wid, "anthropic").unwrap().id;
     laptop.ensure_self_member(chat, wid).unwrap();
     let ka = ligus_core::e2ee::KeyAgreementKeypair::generate().unwrap();
-    assert!(laptop.publish_key_agreement(wid, ka.public_key_bytes()).is_err(), "an unconfirmed device publishes no key");
+    assert!(laptop.publish_key_agreement(wid, &ka).is_err(), "an unconfirmed device publishes no key");
     assert!(!laptop.device_confirmed(wid).unwrap());
 
     // Confirming it is an explicit act, with the passkey.
     laptop.set_presence_provider(Some(Arc::new(Soft(key))));
     assert!(laptop.confirm_device(wid).unwrap());
     assert!(laptop.device_confirmed(wid).unwrap());
-    assert!(laptop.publish_key_agreement(wid, ka.public_key_bytes()).unwrap());
+    assert!(laptop.publish_key_agreement(wid, &ka).unwrap());
 }
 
 /// While the person confirms a passkey-gated action, this device writes
