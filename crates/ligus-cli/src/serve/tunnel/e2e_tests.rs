@@ -576,7 +576,7 @@ async fn tunnel_request_after_revocation_on_open_session_gets_401() {
     t.registry.revoke(&pid).unwrap();
     let req = axum::http::Request::builder().uri("/v1/chats").body(axum::body::Body::empty()).unwrap();
     let mut req = req;
-    req.extensions_mut().insert(tun::TunnelPeer { pid });
+    req.extensions_mut().insert(tun::TunnelPeer { pid, quantum_safe: true });
     use tower::ServiceExt;
     let resp = crate::serve::api::router(h.handle.shared.clone()).oneshot(req).await.unwrap();
     assert_eq!(resp.status(), 401);
@@ -663,7 +663,7 @@ async fn forge_tokens_can_be_set_through_the_tunnel() {
         .header("content-type", "application/json")
         .body(axum::body::Body::from(body))
         .unwrap();
-    req.extensions_mut().insert(tun::TunnelPeer { pid });
+    req.extensions_mut().insert(tun::TunnelPeer { pid, quantum_safe: true });
     use tower::ServiceExt;
     let resp = crate::serve::api::router(h.handle.shared.clone()).oneshot(req).await.unwrap();
     assert_eq!(resp.status(), 200);
@@ -710,7 +710,7 @@ async fn a_revoked_phone_device_cuts_its_tunnel() {
     }
     relay.wait_for("revoke", |m| m["pid"] == json!(pid), WAIT).await.unwrap();
     let mut req = axum::http::Request::builder().uri("/v1/chats").body(axum::body::Body::empty()).unwrap();
-    req.extensions_mut().insert(tun::TunnelPeer { pid });
+    req.extensions_mut().insert(tun::TunnelPeer { pid, quantum_safe: true });
     use tower::ServiceExt;
     let resp = crate::serve::api::router(h.handle.shared.clone()).oneshot(req).await.unwrap();
     assert_eq!(resp.status(), 401);
@@ -1326,7 +1326,7 @@ async fn revoking_the_boxs_own_device_cuts_every_pairing_it_holds() {
     for pid in [&a, &b] {
         relay.wait_for("revoke", |m| m["pid"] == json!(pid), WAIT).await.unwrap();
         let mut req = axum::http::Request::builder().uri("/v1/chats").body(axum::body::Body::empty()).unwrap();
-        req.extensions_mut().insert(tun::TunnelPeer { pid: pid.clone() });
+        req.extensions_mut().insert(tun::TunnelPeer { pid: pid.clone(), quantum_safe: true });
         use tower::ServiceExt;
         let resp = crate::serve::api::router(h.handle.shared.clone()).oneshot(req).await.unwrap();
         assert_eq!(resp.status(), 401);
@@ -1364,7 +1364,7 @@ async fn repo_actions_need_the_box_owners_certified_phone() {
             .header("content-type", "application/json")
             .body(axum::body::Body::from(body.to_string()))
             .unwrap();
-        req.extensions_mut().insert(tun::TunnelPeer { pid: pid.clone() });
+        req.extensions_mut().insert(tun::TunnelPeer { pid: pid.clone(), quantum_safe: true });
         let shared = h.handle.shared.clone();
         async move { crate::serve::api::router(shared).oneshot(req).await.unwrap().status().as_u16() }
     };
@@ -1549,7 +1549,7 @@ async fn admission_prepare_is_bound_to_the_pairings_phone() {
             .header("content-type", "application/json")
             .body(axum::body::Body::from(body.to_string()))
             .unwrap();
-        req.extensions_mut().insert(tun::TunnelPeer { pid: pid.clone() });
+        req.extensions_mut().insert(tun::TunnelPeer { pid: pid.clone(), quantum_safe: true });
         let shared = h.handle.shared.clone();
         async move {
             let r = crate::serve::api::router(shared).oneshot(req).await.unwrap();

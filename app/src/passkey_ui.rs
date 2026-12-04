@@ -593,8 +593,8 @@ pub async fn workspace_rules_set(app: AppHandle, workspace_id: String, version: 
 
 /// Require (or stop requiring) quantum-safe key delivery on the shown
 /// workspace (`docs/design/hybrid-key-seal.md` 2.5): confirmed with a
-/// passkey; turning it on rotates the workspace key in the same step, and the
-/// rotation goes to the relay keyring route like any other. Returns how many
+/// passkey; turning it on first rotates the workspace key (its own passkey
+/// step), and the rotation goes to the relay keyring route like any other. Returns how many
 /// devices the new key was sealed to (0 when turning it off).
 #[tauri::command]
 pub async fn quantum_safe_delivery_set(app: AppHandle, workspace_id: String, on: bool) -> Result<u32, String> {
@@ -602,15 +602,23 @@ pub async fn quantum_safe_delivery_set(app: AppHandle, workspace_id: String, on:
     let issued = tauri::async_runtime::spawn_blocking(move || {
         let state = app2.state::<AppState>();
         let ws = crate::shown_workspace(&state, &workspace_id)?;
+        // The relay and room of this workspace, before the passkey steps.
+        let target = crate::active_rotation_target(&state);
         let mut svc = state.service.lock().unwrap();
-        svc.set_pq_required(ws, on).map_err(|e| e.to_string())
+        let (issued, res) = svc.set_pq_required(ws, on);
+        Ok::<_, String>((issued, res.map_err(|e| e.to_string()), target))
     })
     .await
     .map_err(|e| e.to_string())??;
-    let Some(issued) = issued else { return Ok(0) };
+    let (issued, res, target) = issued;
+    // A rotation that happened is published even if the setting step after
+    // it failed (cancelled at the second passkey).
     let state = app.state::<AppState>();
-    crate::publish_rotation_body(&state, &issued.rotation).await;
-    Ok(issued.rotation.sealed.len() as u32)
+    if let Some(i) = &issued {
+        crate::publish_rotation_body(&state, target, &i.rotation).await;
+    }
+    res.map_err(|e| if issued.is_some() { format!("The key rotated, but the setting wasn't recorded: {e}") } else { e })?;
+    Ok(issued.map_or(0, |i| i.rotation.sealed.len() as u32))
 }
 
 /// Remove one of this account's passkeys (or the recovery key) on the

@@ -128,6 +128,30 @@ fn keyed(with_hybrid: &[&str]) -> SignedWorld {
     w
 }
 
+/// The owner's next rotation, sealed hybrid to every device (or X25519
+/// alone, as an older build seals). The fold doesn't open the copies, so
+/// fresh recipient keys serve.
+fn rotate(w: &mut SignedWorld, hybrid: bool) -> uuid::Uuid {
+    let head = w.roster().key_epochs.head_version();
+    let key = [7u8; 32];
+    let sealed = ["owner", "mara"]
+        .iter()
+        .map(|who| {
+            let ka = KeyAgreementKeypair::generate().unwrap();
+            let m = ka.mlkem_public_key_bytes().unwrap();
+            let blob = ligus_core::e2ee::seal_for(&ka.public_key_bytes(), hybrid.then_some(&m[..]), &key).unwrap();
+            (w.people[*who].device_id.to_string(), blob)
+        })
+        .collect();
+    let rotation = ligus_core::keys::SignedRotation {
+        version: head + 1,
+        prev_version: head,
+        sealed,
+        key_commitment: ligus_core::keys::key_commitment(w.wid, head + 1, &key),
+    };
+    w.push("owner", SessionEvent::WorkspaceKeyRotated { rotation })
+}
+
 const ON: SessionEvent = SessionEvent::PostQuantumSealsRequired { on: true };
 const OFF: SessionEvent = SessionEvent::PostQuantumSealsRequired { on: false };
 
@@ -143,6 +167,10 @@ fn requiring_it_waits_for_every_device_to_have_a_hybrid_key() {
     let d = w.people["mara"].device_id;
     w.push_bare("mara", hybrid(d, &ka, &mlkem));
     assert!(w.roster().pq_gaps().is_empty());
+    let no_rotation = w.push("owner", ON);
+    assert_eq!(w.verdict(no_rotation), Verdict::Denied, "it starts with a hybrid rotation");
+    let r = rotate(&mut w, true);
+    assert_eq!(w.verdict(r), Verdict::Allowed);
     let ok = w.push("owner", ON);
     assert_eq!(w.verdict(ok), Verdict::Allowed);
     assert!(w.roster().pq_required);
@@ -162,6 +190,7 @@ fn it_is_an_admins_with_presence_on_the_config_log() {
         [Verdict::Denied, Verdict::Denied, Verdict::Denied]
     );
     assert!(!w.roster().pq_required);
+    rotate(&mut w, true);
     let ok = w.push("owner", ON);
     assert_eq!(w.verdict(ok), Verdict::Allowed);
     // Turning it off needs no readiness, but still an Admin's presence.
@@ -184,4 +213,21 @@ fn a_new_x25519_key_without_a_hybrid_key_is_a_gap() {
     assert_eq!(w.roster().pq_gaps(), vec![w.people["mara"].device_id]);
     let e = w.push("owner", ON);
     assert_eq!(w.verdict(e), Verdict::Denied);
+}
+
+/// A rotation an older build sealed with X25519 alone, landing between the
+/// hybrid rotation and the setting, leaves the setting off: it would
+/// otherwise be "required" over a harvestable head key.
+#[test]
+fn the_setting_needs_the_head_key_sealed_hybrid() {
+    let mut w = keyed(&["owner", "mara"]);
+    rotate(&mut w, true);
+    let classical = rotate(&mut w, false);
+    assert_eq!(w.verdict(classical), Verdict::Allowed, "not required yet");
+    let on = w.push("owner", ON);
+    assert_eq!(w.verdict(on), Verdict::Denied);
+    assert!(!w.roster().pq_required);
+    rotate(&mut w, true);
+    let on = w.push("owner", ON);
+    assert_eq!(w.verdict(on), Verdict::Allowed);
 }

@@ -43,15 +43,27 @@ ML-KEM together. A sealed copy stays closed as long as either one holds.
 - Devices on this version publish their post-quantum key on their own, and
   new keys are sealed to them with both from then on. A device on an older
   Ligus still gets the X25519-only seal: **Settings → Profile → My devices**
-  marks your own such devices "update for quantum-safe keys", and the section
-  below lists everyone's.
-- An Admin can turn on **Require quantum-safe key delivery** in **Settings →
-  Passkeys & keys**, confirmed with a passkey. It waits until every device
-  that receives the key has a post-quantum key (the section lists the ones
-  that don't), and it **rotates the workspace key in the same step**:
-  protection starts with a key that was never sealed the old way. While it is
-  on, devices on an older Ligus get no new keys and can't be admitted or
-  linked until they update.
+  marks your own such devices "update for quantum-safe keys", and Admins see
+  everyone's in **Settings → Passkeys & keys**.
+- An Admin can turn on **Require quantum-safe key delivery** there. It waits
+  until every device that receives the key has a post-quantum key (the
+  section lists the ones that don't). Then it **rotates the workspace key**
+  and records the setting, each confirmed with your passkey: protection
+  starts with a key that was never sealed the old way. Stopped after the
+  first confirmation, the key has rotated and nothing is required yet.
+- While it is on, devices on an older Ligus get no new keys and can't be
+  admitted or linked until they update; a rotation an older Ligus seals the
+  old way is refused by every current device. An invite to someone you share
+  a workspace with reaches their drop box only for their devices with a
+  post-quantum key; otherwise you hand them the link yourself.
+- **The phone.** Its session with your box is keyed with a pre-shared key
+  from pairing as well as X25519, so a recording of it stays closed too
+  (both the box and the phone app on this version; already-paired phones
+  need no re-pairing). That key is as safe as the pairing code, so scan the
+  QR code on the spot rather than sending the pairing link over a chat or a
+  remote terminal. While the setting is on, a box gives invites, codes and
+  code-host tokens only to a phone whose session uses it, and asks an older
+  phone app to update.
 - Messages sent before that rotation stay exactly as protected as before; no
   setting can change what was already recorded.
 - Once a device runs this version, don't roll it back: an older Ligus can't

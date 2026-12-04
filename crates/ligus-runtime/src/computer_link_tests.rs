@@ -873,7 +873,7 @@ async fn a_quantum_safe_workspace_links_only_computers_that_offer_a_quantum_safe
     let ids = mac.ids();
     let ka = ids.key_agreement(mac.svc.device_id()).unwrap();
     mac.svc.publish_key_agreement(ws, &ka).unwrap();
-    assert!(mac.svc.set_pq_required(ws, true).unwrap().is_some());
+    assert!({ let (i, r) = mac.svc.set_pq_required(ws, true); r.unwrap(); i.is_some() });
 
     let lt = Dev::open(&tmp.path().join("lt"), "lt on mbp", &relay, ws);
     let plain = lt.request("lt on mbp");

@@ -6255,13 +6255,16 @@ async fn publish_rotation_to(state: &AppState, relay_url: Option<String>, room: 
     }
 }
 
-/// [`publish_rotation_to`] for the active workspace's relay and room.
-pub(crate) async fn publish_rotation_body(state: &AppState, rotation: &ligus_core::keys::SignedRotation) {
-    let (relay_url, room) = {
-        let s = state.settings.lock().unwrap();
-        (s.relay_url.clone().filter(|u| !u.trim().is_empty()), s.sync_room.clone())
-    };
-    publish_rotation_to(state, relay_url, &room, rotation).await;
+/// The active workspace's relay and room, read before a blocking step so
+/// that a workspace switch meanwhile doesn't send the rotation elsewhere.
+pub(crate) fn active_rotation_target(state: &AppState) -> (Option<String>, String) {
+    let s = state.settings.lock().unwrap();
+    (s.relay_url.clone().filter(|u| !u.trim().is_empty()), s.sync_room.clone())
+}
+
+/// [`publish_rotation_to`] for a target read with [`active_rotation_target`].
+pub(crate) async fn publish_rotation_body(state: &AppState, target: (Option<String>, String), rotation: &ligus_core::keys::SignedRotation) {
+    publish_rotation_to(state, target.0, &target.1, rotation).await;
 }
 
 /// Rotate the active workspace's key now (Settings → Security, or after a
@@ -15241,6 +15244,9 @@ fn issue_box_admission_code(state: &AppState, id: Uuid, request: Option<String>,
         .issue_box_admission(id, ttl, request.as_ref())
         .map_err(|e| format!("Only a workspace Admin can admit a box ({e})."))?;
     conn.inv = Some(invite.to_string());
+    // Checked again as the code takes the key: the setting may have synced
+    // during the passkey step.
+    state.service.lock().unwrap().check_pq_admission(id, request.as_ref()).map_err(|e| e.to_string())?;
     // The redeem key's seed rides only in the code (`ligus_core::admission`).
     let code = ligus_runtime::box_admission::with_redeem_key(&encode_workspace_invite(&sign_invite(state, with_epoch_keys(state, conn))), &seed)?;
     let (code, sealed) = match &request {

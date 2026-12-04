@@ -121,6 +121,8 @@ pub fn summarize(payload: &SessionEvent) -> String {
         }
         SessionEvent::PasskeyRegistered { credential } => format!("Register passkey {}", shown(&credential.label)),
         SessionEvent::PasskeyRemoved { .. } => "Remove a passkey".into(),
+        SessionEvent::PostQuantumSealsRequired { on: true } => "Require quantum-safe key delivery".into(),
+        SessionEvent::PostQuantumSealsRequired { on: false } => "Stop requiring quantum-safe key delivery".into(),
         // The sheet can't tell the rules: rules 3 lists you as asked to
         // leave, rules 4 removes you (the leave sheet before it says which).
         SessionEvent::MemberLeft { .. } => "Leave this workspace".into(),
@@ -681,6 +683,13 @@ mod summary_tests {
     use super::summarize;
     use ligus_core::identity::{ActorIdentity, ActorKind, WorkspaceMember, WorkspaceRole};
     use ligus_core::SessionEvent;
+
+    /// The sheet says which way the quantum-safe setting goes.
+    #[test]
+    fn the_quantum_safe_sheet_says_on_or_off() {
+        assert_eq!(summarize(&SessionEvent::PostQuantumSealsRequired { on: true }), "Require quantum-safe key delivery");
+        assert_eq!(summarize(&SessionEvent::PostQuantumSealsRequired { on: false }), "Stop requiring quantum-safe key delivery");
+    }
 
     /// The passkey sheet for leaving doesn't promise "asked to leave":
     /// on rules 4 leaving removes you.

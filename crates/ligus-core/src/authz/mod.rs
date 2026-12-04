@@ -838,6 +838,12 @@ pub fn authorize(env: &SessionEventEnvelope, ctx: &Ctx<'_>) -> Decision {
                     if gaps.len() == 1 { "has" } else { "have" },
                 ));
             }
+            // It counts only over a key no X25519-only seal carried: the
+            // head epoch must be a hybrid rotation (one by an older build in
+            // between leaves the setting off).
+            if *on && !ctx.running.key_epochs.head().is_some_and(|e| e.hybrid) {
+                return Decision::deny("quantum-safe key delivery starts with a key rotation sealed quantum-safe to every device: rotate first");
+            }
         }
         // A chat's own roster (its creator is its Owner) never grants a
         // workspace role: on a chat log, governance and workspace-config kinds
@@ -1431,6 +1437,12 @@ fn rotation_ok(
         return Err("a key rotation is published on the workspace config log".into());
     }
     certified_signer(env, roster)?;
+    // While quantum-safe delivery is required, a key sealed with X25519
+    // alone (an older build that can't read the setting) is no rotation: every
+    // current device refuses it alike.
+    if roster.pq_required && rotation.sealed.values().any(|b| !b.is_hybrid()) {
+        return Err("quantum-safe delivery is required: every copy of a new key is sealed with ML-KEM too".into());
+    }
     roster.key_epochs.check_next(rotation)
 }
 

@@ -461,6 +461,7 @@ fn record(pid: &str, phone: &PhoneKeys) -> PhoneRecord {
         unpaired: None,
         push_kinds: None,
         device_id: Some(phone.device_id()),
+        session_psk: false,
     }
 }
 
@@ -1005,4 +1006,111 @@ fn a_pending_unpairing_of_an_unknown_pid_still_reaches_the_relay() {
     let mut pending = host.pending_revocations();
     pending.sort();
     assert_eq!(pending, ["ghost", "plain"]);
+}
+
+// ── The session PSK (docs/design/hybrid-key-seal.md 4) ───────────────────────
+
+/// V-noise for `IKpsk2`: the Go generator's transcript (flynn/noise), with
+/// the PSK derived from the enrollment vector's push key.
+#[test]
+fn v_noise_session_psk2_transcript() {
+    let v = vectors();
+    let t = &v["sessionPsk2"];
+    let keys = &v["keys"];
+    let host = vector_keys(&v);
+    assert_eq!(t["protocol"], noise::IK_PSK2);
+    let push = h(&v["enrollment"]["pushKeyHex"]);
+    let psk: [u8; 32] = hkdf(&push, super::phones::SESSION_PSK_INFO, 32).try_into().unwrap();
+    assert_eq!(hex::encode(psk), t["pskHex"]);
+    let mut ini = noise::session_initiator(&h32(&keys["phoneStaticPrivHex"]), host.static_pub(), host.host_id(), &psk, Some(&h32(&t["phoneEphemeralPrivHex"]))).unwrap();
+    let mut res = noise::session_responder(host.static_priv(), host.host_id(), true, Some(&h32(&t["hostEphemeralPrivHex"]))).unwrap();
+    let (mut buf, mut out) = (vec![0u8; 65535], vec![0u8; 65535]);
+    let n = ini.write_message(b"{\"v\":1}", &mut buf).unwrap();
+    assert_eq!(hex::encode(&buf[..n]), t["msg1Hex"]);
+    res.read_message(&buf[..n], &mut out).unwrap();
+    // The host learns the phone from msg1, then sets its PSK.
+    res.set_psk(2, &psk).unwrap();
+    let n = res.write_message(b"{\"v\":1}", &mut buf).unwrap();
+    assert_eq!(hex::encode(&buf[..n]), t["msg2Hex"]);
+    ini.read_message(&buf[..n], &mut out).unwrap();
+    assert_eq!(hex::encode(res.get_handshake_hash()), t["handshakeHashHex"]);
+    let mut ini = ini.into_transport_mode().unwrap();
+    let mut res = res.into_transport_mode().unwrap();
+    for msg in t["transport"].as_array().unwrap() {
+        let pt = h(&msg["plaintextHex"]);
+        let from_phone = msg["dir"] == "phone->host";
+        let n = if from_phone { ini.write_message(&pt, &mut buf) } else { res.write_message(&pt, &mut buf) }.unwrap();
+        assert_eq!(hex::encode(&buf[..n]), msg["wireHex"]);
+    }
+    // An IK msg1 never reads as IKpsk2 (the protocol name is hashed first),
+    // which is how the host tells them apart.
+    let mut res2 = noise::session_responder(host.static_priv(), host.host_id(), true, None).unwrap();
+    assert!(res2.read_message(&h(&v["session"]["msg1Hex"]), &mut out).is_err());
+}
+
+fn session_psk_of(r: &Rig) -> [u8; 32] {
+    *r.host.registry.resolve("phone-1").unwrap().session_psk_key().unwrap()
+}
+
+/// A phone with the session PSK opens sessions with it; from then on the host
+/// refuses it a plain IK session (no talking it down), while a phone that
+/// never used the PSK keeps working with IK.
+#[tokio::test]
+async fn a_phone_that_used_the_session_psk_is_never_talked_down_to_ik() {
+    let r = rig();
+    let psk = session_psk_of(&r);
+    let (ws, _) = r.accept(session::Mode::Session { pid: "phone-1".into() }, Default::default()).await;
+    let mut c = PhoneConn::handshake_psk2(ws, &r.phone, &r.info, &psk).await.unwrap();
+    let resp = c.request("GET", "/v1/hello", None).await.unwrap();
+    assert_eq!(resp.status, 200);
+    assert!(r.host.registry.resolve("phone-1").unwrap().session_psk, "recorded");
+    // An IK session gets msg2 saying the PSK is required, then is closed
+    // before it serves anything, on the relay path and the direct path.
+    for mode in [session::Mode::Session { pid: "phone-1".into() }, session::Mode::Direct] {
+        let (ws, task) = r.accept(mode, Default::default()).await;
+        let mut c = PhoneConn::handshake(ws, &r.phone, &r.info).await.expect("msg2 still arrives");
+        assert!(c.request("GET", "/v1/hello", None).await.is_err(), "nothing served over IK");
+        assert!(task.await.unwrap().unwrap_err().to_string().contains("downgrade"));
+    }
+    // And it still connects with the PSK.
+    let (ws, _) = r.accept(session::Mode::Direct, Default::default()).await;
+    PhoneConn::handshake_psk2(ws, &r.phone, &r.info, &psk).await.unwrap();
+}
+
+/// A wrong session PSK gets no session: the phone can't read msg2.
+#[tokio::test]
+async fn a_wrong_session_psk_gets_no_session() {
+    let r = rig();
+    let (ws, _) = r.accept(session::Mode::Session { pid: "phone-1".into() }, Default::default()).await;
+    let err = PhoneConn::handshake_psk2(ws, &r.phone, &r.info, &[9u8; 32]).await.err().expect("must fail");
+    assert!(err.to_string().contains("msg2"), "{err:#}");
+}
+
+/// The session PSK is the frozen derivation from the push key.
+#[test]
+fn the_session_psk_derivation_is_frozen() {
+    assert_eq!(super::phones::SESSION_PSK_INFO, "ligus-tunnel-session-psk-v1");
+    let rec = record("p", &PhoneKeys::generate());
+    let want: [u8; 32] = hkdf(&[7u8; 32], "ligus-tunnel-session-psk-v1", 32).try_into().unwrap();
+    assert_eq!(*rec.session_psk_key().unwrap(), want);
+    let empty = PhoneRecord { push_key: String::new(), ..rec };
+    assert!(empty.session_psk_key().is_none());
+}
+
+/// In a plain IK session the host announces, inside the handshake, that it
+/// takes the session PSK: a current phone learns it and never falls back.
+#[tokio::test]
+async fn an_ik_session_announces_the_session_psk() {
+    use futures_util::{SinkExt, StreamExt};
+    let r = rig();
+    let (mut ws, _task) = r.accept(session::Mode::Session { pid: "phone-1".into() }, Default::default()).await;
+    let mut hs = noise::initiator(&r.phone.static_priv, &r.info.hs, &r.info.host_id, None, None).unwrap();
+    let mut buf = vec![0u8; 65535];
+    let n = hs.write_message(br#"{"v":1}"#, &mut buf).unwrap();
+    ws.send(tokio_tungstenite::tungstenite::Message::Binary(buf[..n].to_vec().into())).await.unwrap();
+    let Some(Ok(tokio_tungstenite::tungstenite::Message::Binary(m2))) = ws.next().await else { panic!("no msg2") };
+    let mut out = vec![0u8; 65535];
+    let k = hs.read_message(&m2, &mut out).unwrap();
+    let v: Value = serde_json::from_slice(&out[..k]).unwrap();
+    assert_eq!(v, json!({ "v": 1, "psk2": true }));
 }

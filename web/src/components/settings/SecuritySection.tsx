@@ -83,7 +83,10 @@ export function SecuritySection() {
       refresh();
       toast.success(on ? `Quantum-safe key delivery is required. New key sealed to ${n} devices.` : "Quantum-safe key delivery is no longer required.");
     },
-    onError: (e) => toast.error(errMsg(e)),
+    onError: (e) => {
+      refresh();
+      toast.error(errMsg(e));
+    },
   });
 
   const st = status.data;
@@ -230,18 +233,23 @@ export function SecuritySection() {
               an older Ligus can't join or receive new keys until they update.
             </p>
           ) : (
+            <p className="text-xs text-ink-soft" data-testid="pq-intro">
+              Requiring it rotates the workspace key now, then records the setting: two passkey confirmations.
+              Messages from before the rotation stay as protected as they were.
+            </p>
+          )}
+          {(st.pqGaps ?? []).length > 0 && (
             <>
-              <p className="text-xs text-ink-soft" data-testid="pq-intro">
-                Requiring it rotates the workspace key now, confirmed with your passkey. Messages from before the
-                rotation stay as protected as they were.
-              </p>
-              {(st.pqGaps ?? []).length > 0 && (
-                <ul className="text-xs" data-testid="pq-gaps">
-                  {(st.pqGaps ?? []).map((g) => (
-                    <li key={g}>{g}</li>
-                  ))}
-                </ul>
+              {st.pqRequired && (
+                <p className="text-xs text-ink-soft" data-testid="pq-left-out">
+                  These devices no longer have a quantum-safe key and get no new workspace keys until they update:
+                </p>
               )}
+              <ul className="text-xs" data-testid="pq-gaps">
+                {(st.pqGaps ?? []).map((g) => (
+                  <li key={g}>{g}</li>
+                ))}
+              </ul>
             </>
           )}
           {st.pqRequired ? (
@@ -260,7 +268,7 @@ export function SecuritySection() {
             <Button
               disabled={pq.isPending || (st.pqGaps ?? []).length > 0}
               onClick={async () => {
-                const ok = await confirmDialog("Require quantum-safe key delivery? The workspace key is rotated now.", {
+                const ok = await confirmDialog("Require quantum-safe key delivery? The workspace key is rotated now, then the setting is recorded; you confirm each with your passkey.", {
                   confirmLabel: "Require and rotate",
                 });
                 if (ok) pq.mutate(true);

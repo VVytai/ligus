@@ -171,6 +171,22 @@ pub struct SealPlan {
     pub verified: bool,
 }
 
+impl SealPlan {
+    /// For a workspace that requires quantum-safe key delivery: only the
+    /// devices with an ML-KEM key, since what is sealed carries that
+    /// workspace's key. An error when none has one.
+    pub fn quantum_safe_only(mut self) -> Result<Self, String> {
+        self.recipients.retain(|r| r.mlkem_public.is_some());
+        if self.recipients.is_empty() {
+            return Err(
+                "this workspace requires quantum-safe key delivery, and none of their devices has a quantum-safe key yet: they update Ligus first, or you hand them the link yourself"
+                    .into(),
+            );
+        }
+        Ok(self)
+    }
+}
+
 /// The devices to seal to, from `candidates` (keys from a source this device
 /// can't check by itself): only the verified ones when any candidate is in
 /// `signed`; otherwise every candidate, but only when the inviter
@@ -423,5 +439,16 @@ mod tests {
         let err = plan(std::slice::from_ref(&r), &BTreeSet::new(), false).unwrap_err();
         assert!(err.starts_with(UNVERIFIED_RECIPIENT), "{err}");
         assert!(!plan(&[r], &BTreeSet::new(), true).unwrap().verified);
+    }
+
+    #[test]
+    fn a_quantum_safe_plan_keeps_only_devices_with_an_ml_kem_key() {
+        let r = |id: &str, m: bool| Recipient { device_id: id.into(), ka_public: [1; 32], mlkem_public: m.then(|| vec![2; 1184]) };
+        let plan = SealPlan { recipients: vec![r("a", true), r("b", false)], verified: true };
+        let pq = plan.clone().quantum_safe_only().unwrap();
+        assert_eq!(pq.recipients.len(), 1);
+        assert_eq!(pq.recipients[0].device_id, "a");
+        let none = SealPlan { recipients: vec![r("b", false)], verified: true };
+        assert!(none.quantum_safe_only().unwrap_err().contains("quantum-safe"));
     }
 }

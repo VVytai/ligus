@@ -2796,8 +2796,8 @@ impl ChatService {
     /// asked must offer an ML-KEM key: its code is sealed to the keys in its
     /// request. A bearer code (no request) goes to a person, never through
     /// the relay. Every admission path checks this before drafting.
-    pub(crate) fn check_pq_admission(&self, workspace_id: Uuid, request: Option<&crate::box_admission::JoinRequest>) -> Result<()> {
-        if request.is_some_and(|r| r.mlkem_public.is_none()) && self.pq_required(workspace_id) {
+    pub fn check_pq_admission(&self, workspace_id: Uuid, request: Option<&crate::box_admission::JoinRequest>) -> Result<()> {
+        if request.is_some_and(|r| r.mlkem_public.is_none()) && self.pq_required(workspace_id)? {
             return Err(ChatError::Unauthorized(keys::PQ_NEEDS_UPDATE.into()));
         }
         Ok(())

@@ -1499,6 +1499,7 @@ fn a_required_workspace_never_seals_x25519_only() {
     for n in ["owner", "ada", "mara"] {
         w.publish_hybrid(n);
     }
+    w.rotate("owner"); // the hybrid rotation the setting starts with
     let on = w.push("owner", SessionEvent::PostQuantumSealsRequired { on: true });
     assert!(w.timeline().current().pq_required, "{on} allowed once every recipient has a hybrid key");
     // Mara's device moves to a new X25519 key from a build without ML-KEM.
@@ -1509,11 +1510,36 @@ fn a_required_workspace_never_seals_x25519_only() {
     assert!(!r.sealed.contains_key(&mara.to_string()), "left out, not sealed classically");
     assert!(r.sealed.len() >= 2);
     assert!(r.sealed.values().all(|b| b.is_hybrid()));
-    assert_eq!(w.engine("ada", &[]).seal_key().unwrap().version, 1);
+    assert_eq!(w.engine("ada", &[]).seal_key().unwrap().version, 2);
     // Turned off again, the next rotation reaches Mara with X25519 alone.
     w.push("owner", SessionEvent::PostQuantumSealsRequired { on: false });
     let (r, _) = w.rotate("owner");
     assert!(!r.sealed[&mara.to_string()].is_hybrid());
+}
+
+/// An Admin on an older build can't read the setting and may rotate with
+/// X25519 alone; while it is required, every current device denies that
+/// rotation and keeps the hybrid epoch, rather than adopting a harvestable key.
+#[test]
+fn a_classical_rotation_is_denied_while_required() {
+    let mut w = World::new();
+    for n in ["owner", "ada", "mara"] {
+        w.publish_hybrid(n);
+    }
+    w.rotate("owner");
+    w.push("owner", SessionEvent::PostQuantumSealsRequired { on: true });
+    assert!(w.timeline().current().pq_required);
+    let (r, _) = w.forged_rotation();
+    assert!(r.sealed.values().all(|b| !b.is_hybrid()));
+    let id = w.push("owner", SessionEvent::WorkspaceKeyRotated { rotation: r });
+    let verdicts = fold_decisions(&w.cfg, None, None, WorkspaceAuthz::Unchecked);
+    assert_eq!(verdicts[&id], Verdict::Denied);
+    assert!(w.timeline().current().pq_required);
+    assert_eq!(w.engine("ada", &[]).seal_key().unwrap().version, 1, "the hybrid epoch stays");
+    // A hybrid rotation by the same Admin is fine.
+    let (r, _) = w.rotate("owner");
+    assert!(r.sealed.values().all(|b| b.is_hybrid()));
+    assert_eq!(w.engine("ada", &[]).seal_key().unwrap().version, 2);
 }
 
 /// The switch on a real service (`ChatService::set_pq_required`): refused
@@ -1529,15 +1555,18 @@ fn requiring_quantum_safe_delivery_rotates_and_gates_admissions() {
     let x_only = KeyAgreementKeypair::from_seed(&ka.seed_bytes()).unwrap();
     desk.publish_key_agreement(wid, &x_only).unwrap();
     assert_eq!(desk.pq_readiness(wid).unwrap().len(), 1);
-    let Err(err) = desk.set_pq_required(wid, true).map(|_| ()) else { panic!("allowed with a gap") };
+    let (none, Err(err)) = desk.set_pq_required(wid, true) else { panic!("allowed with a gap") };
+    assert!(none.is_none(), "nothing rotated");
     let err = err.to_string();
     assert!(err.contains("without quantum protection"), "{err}");
-    assert!(!desk.pq_required(wid));
+    assert!(!desk.pq_required(wid).unwrap());
 
     desk.publish_key_agreement(wid, &ka).unwrap();
     assert!(desk.pq_readiness(wid).unwrap().is_empty());
-    let issued = desk.set_pq_required(wid, true).unwrap().expect("turning it on rotates");
-    assert!(desk.pq_required(wid));
+    let (issued, res) = desk.set_pq_required(wid, true);
+    res.unwrap();
+    let issued = issued.expect("turning it on rotates");
+    assert!(desk.pq_required(wid).unwrap());
     assert!(!issued.rotation.sealed.is_empty() && issued.rotation.sealed.values().all(|b| b.is_hybrid()));
 
     // A box whose request carries no ML-KEM key is refused; one with it, and
@@ -1556,6 +1585,8 @@ fn requiring_quantum_safe_delivery_rotates_and_gates_admissions() {
     desk.issue_box_admission(wid, 60_000, None).unwrap();
 
     // Off again: no rotation, and an older box is admitted again.
-    assert!(desk.set_pq_required(wid, false).unwrap().is_none());
+    let (none, res) = desk.set_pq_required(wid, false);
+    res.unwrap();
+    assert!(none.is_none());
     desk.issue_box_admission(wid, 60_000, Some(&plain)).unwrap();
 }

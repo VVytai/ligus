@@ -391,6 +391,10 @@ pub fn pairing_link_v2(direct: Option<(&str, &str)>, keys: &HostKeys, relay: &st
 #[derive(Debug, Clone)]
 pub struct TunnelPeer {
     pub pid: String,
+    /// The session was keyed with a PSK as well as X25519 (the session PSK,
+    /// or enrollment's pairing PSK): a recording of it stays sealed against a
+    /// future quantum computer (`docs/design/hybrid-key-seal.md` 4).
+    pub quantum_safe: bool,
 }
 
 /// Marks a request on a provisional connection (E3b, §7.2): a phone that

@@ -351,7 +351,7 @@ reconnects in session mode.
 
 | Mode | Noise protocol name |
 |---|---|
-| session | `Noise_IK_25519_ChaChaPoly_SHA256` |
+| session | `Noise_IKpsk2_25519_ChaChaPoly_SHA256` with `psk = HKDF(push_key,"ligus-tunnel-session-psk-v1",32)` (§7.3.1), else `Noise_IK_25519_ChaChaPoly_SHA256` |
 | enrollment | `Noise_IKpsk1_25519_ChaChaPoly_SHA256` with `psk = HKDF(ps,"noise-psk",32)` |
 
 - **Initiator** = phone. **Responder** = host. The phone knows the responder
@@ -491,8 +491,30 @@ provisional router (an embedder of the tunnel) also answers 4040.
 
 ```
 msg1 phone→host  payload {"v":1}
-msg2 host→phone  payload {"v":1}
+msg2 host→phone  payload {"v":1}             (IKpsk2)
+msg2 host→phone  payload {"v":1,"psk2":true} (IK, from a host that takes the session PSK)
 ```
+
+#### 7.3.1 The session PSK
+
+A recorded `IK` session can be opened by anyone who later breaks X25519. The
+session PSK closes that gap (`docs/design/hybrid-key-seal.md` §4): the PSK
+comes from the push key, which comes from an enrollment keyed by the pairing
+secret that never crossed the network.
+
+- The host trial-reads msg1 as `IKpsk2`, then as `IK` (the protocol name is
+  hashed first, so one never reads as the other). After S1 it sets the
+  phone's PSK and records, before sending msg2, that this phone used it.
+- From then on an `IK` session from that phone is a downgrade, here and on
+  the direct path (§9.1): the host sends msg2
+  `{"v":1,"psk2":true,"required":true}` and closes before any transport
+  message, so the phone learns the PSK again but nothing crosses `IK`.
+- In an `IK` session it says `"psk2":true` in msg2. A phone that reads it
+  keeps the fact for the pairing at once (before its next handshake),
+  closes the session without sending anything and reconnects with
+  `IKpsk2`. It never opens `IK` with that pairing again.
+- A phone record without a push key can't use the PSK; such a phone
+  re-pairs.
 
 Host rules:
 
@@ -650,8 +672,8 @@ and no bearer token is sent. Added in Ligus 0.6.
   sessions.
 - **No relay layer.** There are no text messages: right after the `101` the
   binary WebSocket messages are the session-mode Noise handshake of §7.3
-  (`Noise_IK_25519_ChaChaPoly_SHA256`, prologue `ctx("noise", host_id)`,
-  msg1 and msg2 payloads `{"v":1}`), keyed by the `hs` the phone pinned from
+  (`Noise_IKpsk2` with the session PSK of §7.3.1, else `Noise_IK`, prologue
+  `ctx("noise", host_id)`, the same payloads), keyed by the `hs` the phone pinned from
   the pairing link, then the mux of §8 carrying §9. Each Noise message is one
   binary WebSocket message of at most 65 535 bytes.
 - **Host rules.** S1 and S3 apply unchanged: a static that isn't an active
@@ -1194,6 +1216,7 @@ Every secret is `SHA256("ligus-tunnel test " + label)`.
 | `pairing` | `ps`, `eid`, `tag`, `tagHash`, `psk`, and a full v2 link |
 | `enrollment` | IKpsk1 transcript: ephemerals, msg1/msg2 payloads and bytes, handshake hash, push key, PING/PONG transport messages |
 | `session` | IK transcript plus a full `GET /v1/health` exchange (OPEN, FIN, RESPONSE, DATA, FIN) as plaintext and wire bytes |
+| `sessionPsk2` | IKpsk2 transcript with the session PSK (from `enrollment.pushKeyHex`, §7.3.1), PING/PONG transport messages |
 | `push` | plaintext, AD, nonce and `ct` under the enrollment push key |
 | `negative` | a credential with altered claims, a session msg2 with one bit flipped, and a msg1 built for another host's prologue. Each MUST be rejected |
 

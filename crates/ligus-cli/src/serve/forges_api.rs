@@ -68,11 +68,12 @@ pub fn token_channel_ok(listen: std::net::SocketAddr, via_tunnel: bool, operator
 
 
 fn require_secure(s: &Shared, peer: Option<&TunnelPeer>) -> ApiResult<()> {
-    if secure_channel(s, peer) {
-        Ok(())
-    } else {
-        Err(ApiError::new(StatusCode::FORBIDDEN, PLAINTEXT_REFUSED))
+    if !secure_channel(s, peer) {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, PLAINTEXT_REFUSED));
     }
+    // A code-host token is a secret like an invite: the same quantum-safe
+    // rule for tunnel sessions.
+    super::identity_api::require_secret_channel(s, peer)
 }
 
 /// Whether the forges API needs presence on this box: always (IDENTITY-AND-

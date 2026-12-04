@@ -111,5 +111,31 @@
       }
     ]
   },
+  "sessionPsk2": {
+    "protocol": "Noise_IKpsk2_25519_ChaChaPoly_SHA256",
+    "prologueHex": "686976652d74756e6e656c2f31206e6f69736500324c475a466a326c434b6c6f34395f7077507a476a77",
+    "pskHex": "5be57d7891f23c1933a1590d19b61ba488669be4f441398f5be263b8a2903b7b",
+    "phoneEphemeralPrivHex": "ab131a9ea0f292775093dc5884a49bcec31607b9219a7e8376124fd3ad74f22e",
+    "hostEphemeralPrivHex": "22ee05be6299b5c1ce463ae41d3f9c181887b044cb13c761cfefcfa8865a0ec6",
+    "msg1Payload": "{\"v\":1}",
+    "msg1Hex": "56a1673e77adfb7d2ac32524daa4009c30f00a7fac4ae09f433db887844df3375f5e617beeccfbcbe39bfe1ee3666bbcef02e53fe7ac1f70f521023d4a58423a99c8ab4798b844f36a8e73ca3f432d10de88c62046ba87b4979252b15434f357e2952ee16565d8",
+    "msg2Payload": "{\"v\":1}",
+    "msg2Hex": "10d71b0319e1ed207ed3ba2780b9402be8e3a0fbf37bc8eec903e959564a650f764be1b3811a8ae6c6a8c6daca2749f716b6235dffdfef",
+    "handshakeHashHex": "782d8c85b433dba130367004a218f9d9ea193d41bbe90b256e60e928ad8aeeeb",
+    "transport": [
+      {
+        "dir": "phone->host",
+        "plaintextHex": "07000000000001020304050607",
+        "note": "PING stream 0",
+        "wireHex": "99e81dd71ef159e47105426791e7c7713fffe80e48dd10813d930a834c"
+      },
+      {
+        "dir": "host->phone",
+        "plaintextHex": "08000000000001020304050607",
+        "note": "PONG stream 0",
+        "wireHex": "b7c4d8833d9bd4f2e2febe12ada11fbda785ce42fb4a029575f67e6950"
+      }
+    ]
+  },
   "version": "hive-tunnel/1"
 }

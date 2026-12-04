@@ -76,6 +76,8 @@ pub struct KeyEpoch {
     pub key_commitment: String,
     /// The rotation's canonical position on the config log.
     pub at: (u64, Uuid),
+    /// Every copy of this key was sealed hybrid (X25519 + ML-KEM-768).
+    pub hybrid: bool,
 }
 
 impl KeyEpoch {
@@ -131,7 +133,8 @@ impl KeyEpochs {
     }
 
     pub fn push(&mut self, rotation: &SignedRotation, at: (u64, Uuid)) {
-        self.epochs.push(KeyEpoch { version: rotation.version, key_commitment: rotation.key_commitment.clone(), at });
+        let hybrid = !rotation.sealed.is_empty() && rotation.sealed.values().all(|b| b.is_hybrid());
+        self.epochs.push(KeyEpoch { version: rotation.version, key_commitment: rotation.key_commitment.clone(), at, hybrid });
     }
 }
 

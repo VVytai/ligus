@@ -180,6 +180,19 @@ where
         Ok(Self { ws, ts: hs.into_transport_mode()?, next_id: 1, buf })
     }
 
+    /// Session handshake with the session PSK (`IKpsk2`), as a current phone
+    /// opens one.
+    pub async fn handshake_psk2(mut ws: S, keys: &PhoneKeys, host: &HostInfo, session_psk: &[u8; 32]) -> Result<Self> {
+        let mut hs = noise::session_initiator(&keys.static_priv, &host.hs, &host.host_id, session_psk, None)?;
+        let mut buf = vec![0u8; noise::MAX_MSG];
+        let n = hs.write_message(br#"{"v":1}"#, &mut buf)?;
+        ws.send(Message::Binary(buf[..n].to_vec().into())).await?;
+        let msg2 = next_bin(&mut ws).await?;
+        let mut out = vec![0u8; noise::MAX_MSG];
+        hs.read_message(&msg2, &mut out).map_err(|e| anyhow!("msg2: {e}"))?;
+        Ok(Self { ws, ts: hs.into_transport_mode()?, next_id: 1, buf })
+    }
+
     /// Enrollment handshake (IKpsk1). Returns the conn, pid and credential.
     /// Enrollment with the phone's own device claim (E3a).
     pub async fn enroll_handshake(ws: S, keys: &PhoneKeys, host: &HostInfo, ps: &PairingSecret, name: &str) -> Result<(Self, String, String)> {
