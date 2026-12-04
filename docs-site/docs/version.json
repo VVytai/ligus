@@ -1,6 +1,6 @@
 {
-  "tag": "v0.6.1",
-  "name": "Ligus 0.6.1",
+  "tag": "v0.7.0",
+  "name": "Ligus 0.7.0",
   "url": "https://github.com/langstroth-ai/ligus/releases/latest",
-  "notes": "Ligus (short for ligustica) 0.6.1 fixes a desktop freeze when a change asks for your passkey, such as adding an agent that runs on your box, and shows which model a gateway's auto picked for each reply. See https://docs.langstroth.ai/ligus/reference/whats-new/."
+  "notes": "Ligus (short for ligustica) 0.7.0 makes the workspace key and the phone's connection quantum-safe: what the relay stores and what crosses it stays closed even to someone who records it today and has a quantum computer years from now. Update every device, the box and the phone app; once a device runs 0.7, don't roll it back. See https://docs.langstroth.ai/ligus/reference/whats-new/."
 }
