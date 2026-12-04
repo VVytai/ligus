@@ -8,6 +8,7 @@ vi.mock("@/lib/ipc", () => ({
   deviceConfirm: vi.fn(),
   passkeyRegister: vi.fn(),
   passkeyRemove: vi.fn(),
+  quantumSafeDeliverySet: vi.fn(async () => 3),
   recoveryKeyCreate: vi.fn(),
   rotateWorkspaceKey: vi.fn(),
   securityStatus: vi.fn(),
@@ -58,5 +59,42 @@ describe("SecuritySection", () => {
     renderIt();
     await screen.findByText(/Key version/);
     expect(screen.queryByText("Switch to rules 3")).toBeNull();
+  });
+
+  it("lists what keeps an Admin from requiring quantum-safe key delivery", async () => {
+    vi.mocked(ipc.securityStatus).mockResolvedValue({
+      passkeys: [], rules: 3, keyVersion: 2, secretBackend: "keychain", deviceConfirmed: true,
+      isAdmin: true, pqRequired: false, pqGaps: ["Ben's device 3c1e0f2a runs a Ligus without it"],
+    });
+    renderIt();
+    expect((await screen.findByTestId("pq-gaps")).textContent).toContain("Ben's device");
+    expect(screen.getByRole("button", { name: "Require quantum-safe key delivery" })).toBeDisabled();
+  });
+
+  it("requires it, rotating the key, once every device is ready", async () => {
+    vi.mocked(ipc.securityStatus).mockResolvedValue({
+      passkeys: [], rules: 3, keyVersion: 2, secretBackend: "keychain", deviceConfirmed: true,
+      isAdmin: true, pqRequired: false, pqGaps: [],
+    });
+    renderIt();
+    (await screen.findByRole("button", { name: "Require quantum-safe key delivery" })).click();
+    await vi.waitFor(() => expect(ipc.quantumSafeDeliverySet).toHaveBeenCalledWith(true));
+  });
+
+  it("offers turning it off when required, and nothing to a non-Admin", async () => {
+    vi.mocked(ipc.securityStatus).mockResolvedValue({
+      passkeys: [], rules: 3, keyVersion: 3, secretBackend: "keychain", deviceConfirmed: true, isAdmin: true, pqRequired: true, pqGaps: [],
+    });
+    const { unmount } = renderIt();
+    await screen.findByTestId("pq-on");
+    (await screen.findByRole("button", { name: "Stop requiring" })).click();
+    await vi.waitFor(() => expect(ipc.quantumSafeDeliverySet).toHaveBeenCalledWith(false));
+    unmount();
+    vi.mocked(ipc.securityStatus).mockResolvedValue({
+      passkeys: [], rules: 3, keyVersion: 3, secretBackend: "keychain", deviceConfirmed: true, isAdmin: false, pqRequired: false, pqGaps: ["x"],
+    });
+    renderIt();
+    await screen.findByText(/Key version/);
+    expect(screen.queryByText("Quantum-safe key delivery")).toBeNull();
   });
 });

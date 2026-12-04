@@ -538,6 +538,12 @@ export function DevicesSection() {
                       </span>
                     )}
                     <span className="font-mono">{d.fingerprint}</span>
+                    {d.classicalKeys && (
+                      <span data-testid={`device-classical-${d.deviceId}`} data-tip="It gets the workspace key without quantum protection. Update Ligus on it.">
+                        {" "}
+                        · update for quantum-safe keys
+                      </span>
+                    )}
                   </span>
                 }
                 tip={pl || undefined}

@@ -5325,6 +5325,10 @@ struct MyDeviceDto {
     revoked_in: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     active_in: Vec<String>,
+    /// It receives the workspace key with the X25519 seal alone (it runs a
+    /// Ligus without quantum-safe keys, `docs/design/hybrid-key-seal.md`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    classical_keys: bool,
 }
 
 /// A host that names you as its owner but isn't certified as your device
@@ -5649,6 +5653,7 @@ pub(crate) fn list_my_devices_sync(state: State<AppState>) -> Result<Vec<MyDevic
             }
         }
         r.note = notes.get(&d).cloned();
+        r.classical_keys = !r.revoked && roster.as_ref().is_some_and(|ro| ro.ka_keys.contains_key(&d) && ro.hybrid_key(&d).is_none());
         if !r.phone && !r.revoked && !r.this_device {
             if let Ok(Some(at)) = svc.never_written(ws, d) {
                 r.never_written = true;
@@ -5765,6 +5770,7 @@ fn my_device_rows(
                 state: if d.revoked { "revoked" } else { "active" },
                 revoked_in: Vec::new(),
                 active_in: Vec::new(),
+                classical_keys: false,
             }
         })
         .collect()
@@ -6234,13 +6240,28 @@ async fn rotate_active_workspace_key(state: &AppState) -> Result<RevokeResultDto
 /// Rotate `ws`'s key and publish the rotation to `room` on `relay_url`.
 async fn rotate_workspace_key_for(state: &AppState, ws: Uuid, relay_url: Option<String>, room: String) -> Result<RevokeResultDto, String> {
     let issued = state.service.lock().unwrap().rotate_workspace_key(ws).map_err(map_err)?;
+    publish_rotation_to(state, relay_url, &room, &issued.rotation).await;
+    Ok(RevokeResultDto { rotated: true, recipients: issued.rotation.sealed.len() as u32 })
+}
+
+/// Publish a rotation body to `room` on `relay_url`'s keyring route (best
+/// effort: the config log carries it).
+async fn publish_rotation_to(state: &AppState, relay_url: Option<String>, room: &str, rotation: &ligus_core::keys::SignedRotation) {
     if let Some(url) = relay_url {
         let client = state.relay_client(&url);
-        if let Err(e) = ligus_runtime::keyring::publish_rotation(&client, &room, &issued.rotation).await {
+        if let Err(e) = ligus_runtime::keyring::publish_rotation(&client, room, rotation).await {
             tracing::warn!(target: "sync", "keyring route refused the rotation body ({e}); the config log carries it");
         }
     }
-    Ok(RevokeResultDto { rotated: true, recipients: issued.rotation.sealed.len() as u32 })
+}
+
+/// [`publish_rotation_to`] for the active workspace's relay and room.
+pub(crate) async fn publish_rotation_body(state: &AppState, rotation: &ligus_core::keys::SignedRotation) {
+    let (relay_url, room) = {
+        let s = state.settings.lock().unwrap();
+        (s.relay_url.clone().filter(|u| !u.trim().is_empty()), s.sync_room.clone())
+    };
+    publish_rotation_to(state, relay_url, &room, rotation).await;
 }
 
 /// Rotate the active workspace's key now (Settings → Security, or after a
@@ -10161,6 +10182,7 @@ mod shown_workspace_tests {
         ("attachments.rs", include_str!("attachments.rs"), "block_attachment_hash"),
         ("attachments.rs", include_str!("attachments.rs"), "unblock_attachment_hash"),
         ("passkey_ui.rs", include_str!("passkey_ui.rs"), "workspace_rules_set"),
+        ("passkey_ui.rs", include_str!("passkey_ui.rs"), "quantum_safe_delivery_set"),
         ("rules4_ui.rs", include_str!("rules4_ui.rs"), "workspace_rules4_status"),
         ("rules4_ui.rs", include_str!("rules4_ui.rs"), "workspace_rules_upgrade"),
         ("rules4_ui.rs", include_str!("rules4_ui.rs"), "runtime_endpoint_move"),
@@ -17334,6 +17356,7 @@ pub fn run() {
             passkey_ui::passkey_regrant,
             passkey_ui::device_confirm,
             passkey_ui::workspace_rules_set,
+            passkey_ui::quantum_safe_delivery_set,
             rules4_ui::workspace_rules4_status,
             rules4_ui::workspace_rules_upgrade,
             rules4_ui::runtime_endpoint_move,

@@ -170,11 +170,14 @@ X25519-only to the device itself: it lives in the local secret store next to
 both seeds and never reaches a relay, and a hybrid seal there would only make
 it unreadable when the ML-KEM seed can't be loaded.
 
-**Open for phase 4:** a DM is a fresh workspace with no "require" setting of
-its own, and a relay serving a stale view of the shared logs can still get a
-DM invite sealed v1. Phase 4 needs a device-level rule for DM drops, and a
-sticky local memory (like `contact_newest_seen`) so a device once seen with
-a hybrid key is never sealed to classically again.
+**DM invites, decided in phase 4:** a DM is a fresh workspace with no
+"require" setting of its own, so its invite is sealed hybrid to every
+recipient device with a hybrid key and X25519-only to one on an older Ligus,
+as rotations are without the setting. A relay can't make this device forget a
+hybrid key it has seen: the local event store keeps every publication it
+ingested, and `co_members` reads that store, so a stale view only matters for
+a publication this device never received at all, which no local memory could
+fix either.
 
 ### 2.5 Requiring it, and the rotation that makes it count
 
@@ -188,9 +191,21 @@ other key settings):
    key; the dialog names them ("update or remove: Ana's old laptop").
 2. Turning it on **rotates the workspace key in the same step**; the new
    epoch is sealed v2 only.
-3. From then on every seal site refuses a recipient without a hybrid key
-   (admission, link and contact requests without `mlkem_public` are declined
-   with "this device needs an update before it can join").
+3. From then on every seal site refuses a recipient without a hybrid key:
+   rotations leave such a device out (it gets the key again once it
+   publishes a hybrid key and the next rotation runs), and box admissions
+   (desktop, CLI and phone-approved alike, `check_pq_admission`) and
+   computer links (`computer_link_checks`) refuse a request without
+   `mlkem_public` with "update it, then ask again". A bearer admission (no
+   request, for Kubernetes) is still allowed: that code goes to a person, not
+   through the relay.
+
+The fold enforces step 1 (`PostQuantumSealsRequired { on: true }` is denied
+while `RosterState::pq_gaps` is non-empty, so every device agrees); steps 2
+and 3 are what the issuing device does (`ChatService::set_pq_required`). An
+older build ignores the event; it can't be in the roster when the setting is
+turned on, and if a device is rolled back afterwards, new rotations leave it
+out.
 
 Without the setting, seals are hybrid wherever the recipient allows, and the
 desktop's Devices & keys page shows which devices still receive classical
@@ -312,7 +327,8 @@ final FIPS 203 rather than depend on a draft.
 2. **Publication and rotation**: the event, the fold, sealing rotations v2.
 3. **One-shot channels**: admission, computer link, DM invite drops,
    approval-mailbox grants (done; see 2.4 for what stays open).
-4. **The setting** and its rotation; the Devices & keys row.
+4. **The setting** and its rotation; the device marker (done: Settings →
+   Passkeys & keys, and "update for quantum-safe keys" under My devices).
 5. **Tunnel PSK**: host (`ligus serve`) and the iPhone app; Android when its
    work resumes.
 

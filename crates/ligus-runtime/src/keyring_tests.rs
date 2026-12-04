@@ -1488,3 +1488,74 @@ fn co_members_take_a_hybrid_key_from_any_shared_log() {
         assert_eq!(v.iter().find(|r| r.ka_public == ada.ka().public_key_bytes()).unwrap().mlkem_public.as_ref(), Some(&want));
     }
 }
+
+/// Under "require quantum-safe key delivery" a rotation seals only hybrid:
+/// a device without a current hybrid key is left out (it gets the key again
+/// once it publishes one and the next rotation runs), never sealed to with
+/// X25519 alone (`docs/design/hybrid-key-seal.md` 2.5).
+#[test]
+fn a_required_workspace_never_seals_x25519_only() {
+    let mut w = World::new();
+    for n in ["owner", "ada", "mara"] {
+        w.publish_hybrid(n);
+    }
+    let on = w.push("owner", SessionEvent::PostQuantumSealsRequired { on: true });
+    assert!(w.timeline().current().pq_required, "{on} allowed once every recipient has a hybrid key");
+    // Mara's device moves to a new X25519 key from a build without ML-KEM.
+    let new_ka = KeyAgreementKeypair::from_seed(&[0x42; 32]).unwrap();
+    let mara = w.people["mara"].device_id;
+    w.push("mara", SessionEvent::DeviceKeyAgreementPublished { device_id: mara, ka_public: new_ka.public_key_bytes().to_vec() });
+    let (r, _) = w.rotate("owner");
+    assert!(!r.sealed.contains_key(&mara.to_string()), "left out, not sealed classically");
+    assert!(r.sealed.len() >= 2);
+    assert!(r.sealed.values().all(|b| b.is_hybrid()));
+    assert_eq!(w.engine("ada", &[]).seal_key().unwrap().version, 1);
+    // Turned off again, the next rotation reaches Mara with X25519 alone.
+    w.push("owner", SessionEvent::PostQuantumSealsRequired { on: false });
+    let (r, _) = w.rotate("owner");
+    assert!(!r.sealed[&mara.to_string()].is_hybrid());
+}
+
+/// The switch on a real service (`ChatService::set_pq_required`): refused
+/// while this device itself still has only an X25519 key published; once it
+/// has a hybrid key, turning it on rotates the key, sealed hybrid; and box
+/// admissions then need a join request with an ML-KEM key.
+#[test]
+fn requiring_quantum_safe_delivery_rotates_and_gates_admissions() {
+    let dir = tempfile::tempdir().unwrap();
+    let wid = Uuid::new_v4();
+    let (mut desk, ka, _) = service(&dir.path().join("desk.db"), "owner");
+    desk.ensure_workspace_config(wid).unwrap();
+    let x_only = KeyAgreementKeypair::from_seed(&ka.seed_bytes()).unwrap();
+    desk.publish_key_agreement(wid, &x_only).unwrap();
+    assert_eq!(desk.pq_readiness(wid).unwrap().len(), 1);
+    let Err(err) = desk.set_pq_required(wid, true).map(|_| ()) else { panic!("allowed with a gap") };
+    let err = err.to_string();
+    assert!(err.contains("without quantum protection"), "{err}");
+    assert!(!desk.pq_required(wid));
+
+    desk.publish_key_agreement(wid, &ka).unwrap();
+    assert!(desk.pq_readiness(wid).unwrap().is_empty());
+    let issued = desk.set_pq_required(wid, true).unwrap().expect("turning it on rotates");
+    assert!(desk.pq_required(wid));
+    assert!(!issued.rotation.sealed.is_empty() && issued.rotation.sealed.values().all(|b| b.is_hybrid()));
+
+    // A box whose request carries no ML-KEM key is refused; one with it, and
+    // a bearer admission (no request), are not.
+    let d = SigningKeypair::generate().unwrap();
+    let box_ka = KeyAgreementKeypair::generate().unwrap();
+    let id = ligus_core::crypto::device_id_for(ligus_core::crypto::SigAlg::Ed25519, &d.public_key_bytes());
+    let plain = crate::box_admission::JoinRequest::new(Uuid::new_v4(), id, &d.public_key_bytes(), &box_ka.public_key_bytes(), "b");
+    let err = desk.issue_box_admission(wid, 60_000, Some(&plain)).unwrap_err().to_string();
+    assert!(err.contains("quantum-safe"), "{err}");
+    // The phone-approved path (a box drafts, the phone signs) checks it too.
+    let Err(err) = desk.draft_phone_admission(wid, Uuid::new_v4(), 60_000, Some(&plain)).map(|_| ()) else { panic!("drafted") };
+    assert!(err.to_string().contains("quantum-safe"), "{err}");
+    let pq = plain.clone().with_mlkem(&d, box_ka.mlkem_public_key_bytes());
+    desk.issue_box_admission(wid, 60_000, Some(&pq)).unwrap();
+    desk.issue_box_admission(wid, 60_000, None).unwrap();
+
+    // Off again: no rotation, and an older box is admitted again.
+    assert!(desk.set_pq_required(wid, false).unwrap().is_none());
+    desk.issue_box_admission(wid, 60_000, Some(&plain)).unwrap();
+}

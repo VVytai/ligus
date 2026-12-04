@@ -43,7 +43,7 @@ pub use changes::{ChangeFeed, ChangeOrigin, ChatChange, CHANGE_FEED_CAPACITY};
 mod facts;
 mod guards;
 mod identity;
-mod keys;
+pub mod keys;
 mod leave;
 mod links;
 mod memory;
@@ -2785,10 +2785,22 @@ impl ChatService {
     /// admission code only (`box_admission::with_redeem_key`); nothing here
     /// keeps it.
     pub fn issue_box_admission(&mut self, workspace_id: Uuid, ttl_ms: i64, request: Option<&crate::box_admission::JoinRequest>) -> Result<(Uuid, [u8; 32])> {
+        self.check_pq_admission(workspace_id, request)?;
         let (payload, id, seed) = box_admission_payload(ttl_ms, request)?;
         let config_id = self.ensure_workspace_config(workspace_id)?;
         self.append_signed(config_id, workspace_id, payload)?;
         Ok((id, seed))
+    }
+
+    /// Where the workspace requires quantum-safe key delivery, a box that
+    /// asked must offer an ML-KEM key: its code is sealed to the keys in its
+    /// request. A bearer code (no request) goes to a person, never through
+    /// the relay. Every admission path checks this before drafting.
+    pub(crate) fn check_pq_admission(&self, workspace_id: Uuid, request: Option<&crate::box_admission::JoinRequest>) -> Result<()> {
+        if request.is_some_and(|r| r.mlkem_public.is_none()) && self.pq_required(workspace_id) {
+            return Err(ChatError::Unauthorized(keys::PQ_NEEDS_UPDATE.into()));
+        }
+        Ok(())
     }
 
     /// Close this workspace's box admissions that have settled (Phase B,

@@ -824,6 +824,21 @@ pub fn authorize(env: &SessionEventEnvelope, ctx: &Ctx<'_>) -> Decision {
                 return Decision::deny(why);
             }
         }
+        if let SessionEvent::PostQuantumSealsRequired { on } = &env.payload {
+            if !on_config {
+                return Decision::deny("quantum-safe key delivery is set on the workspace config log");
+            }
+            let gaps = ctx.running.pq_gaps();
+            if *on && !gaps.is_empty() {
+                return Decision::deny(format!(
+                    "{} device{} that receive{} the workspace key {} no quantum-safe key yet",
+                    gaps.len(),
+                    if gaps.len() == 1 { "" } else { "s" },
+                    if gaps.len() == 1 { "s" } else { "" },
+                    if gaps.len() == 1 { "has" } else { "have" },
+                ));
+            }
+        }
         // A chat's own roster (its creator is its Owner) never grants a
         // workspace role: on a chat log, governance and workspace-config kinds
         // are capped by the author's workspace role at this position.

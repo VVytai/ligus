@@ -119,6 +119,9 @@ impl ChatService {
         let Some(config) = config else {
             return Err(refused("the workspace configuration hasn't synced to this device yet"));
         };
+        if timeline.current().pq_required && request.mlkem_public.is_none() {
+            return Err(refused(super::keys::PQ_NEEDS_UPDATE));
+        }
         if !config.members.iter().any(|m| m.actor.id == self.author.id && m.actor.kind == ActorKind::Human) {
             return Err(refused("you aren't a member of this workspace"));
         }

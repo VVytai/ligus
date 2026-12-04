@@ -139,6 +139,73 @@ impl ChatService {
     }
 }
 
+/// Refused where a workspace requires quantum-safe key delivery and the
+/// other device's request offers no ML-KEM key.
+pub const PQ_NEEDS_UPDATE: &str =
+    "this workspace requires quantum-safe key delivery, and that device runs a Ligus without it: update it, then ask again";
+
+/// A device that rotations seal to but that has no quantum-safe key yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PqGap {
+    pub device_id: Uuid,
+    /// The accounts the device is certified for.
+    pub accounts: Vec<Uuid>,
+}
+
+impl ChatService {
+    /// Whether `workspace_id` requires quantum-safe key delivery, at the
+    /// head of its config log as this device has it.
+    pub fn pq_required(&self, workspace_id: Uuid) -> bool {
+        self.store.load_config(workspace_id, None, None).map(|(_, t)| t.current().pq_required).unwrap_or(false)
+    }
+
+    /// The devices that keep `workspace_id` from requiring quantum-safe key
+    /// delivery (`docs/design/hybrid-key-seal.md` 2.5): each still receives
+    /// the workspace key with the X25519 seal alone.
+    pub fn pq_readiness(&self, workspace_id: Uuid) -> Result<Vec<PqGap>> {
+        let (_, timeline) = self.store.load_config(workspace_id, None, None)?;
+        let roster = timeline.current();
+        Ok(roster
+            .pq_gaps()
+            .into_iter()
+            .map(|device_id| PqGap {
+                device_id,
+                accounts: roster.devices.get(&device_id).map(|d| d.holders.iter().copied().collect()).unwrap_or_default(),
+            })
+            .collect())
+    }
+
+    /// Require (or stop requiring) quantum-safe key delivery in
+    /// `workspace_id`. Admin, with passkey presence. Turning it on is
+    /// refused while a device lacks a hybrid key, and rotates the workspace
+    /// key in the same step: protection starts with a key no X25519-only seal
+    /// ever carried. Returns that rotation (none when turning it off). The
+    /// caller publishes it to the relay keyring route, as for any rotation.
+    pub fn set_pq_required(&mut self, workspace_id: Uuid, on: bool) -> Result<Option<RotationIssued>> {
+        if self.local_workspace_id == Some(workspace_id) {
+            return Err(ChatError::Unauthorized("the local workspace has no shared key".into()));
+        }
+        if on {
+            let gaps = self.pq_readiness(workspace_id)?;
+            if !gaps.is_empty() {
+                return Err(ChatError::Unauthorized(format!(
+                    "{} device{} still receive{} the workspace key without quantum protection: update {} or remove {} first",
+                    gaps.len(),
+                    if gaps.len() == 1 { "" } else { "s" },
+                    if gaps.len() == 1 { "s" } else { "" },
+                    if gaps.len() == 1 { "it" } else { "them" },
+                    if gaps.len() == 1 { "it" } else { "them" },
+                )));
+            }
+        }
+        self.append_signed(workspace_config_session_id(workspace_id), workspace_id, SessionEvent::PostQuantumSealsRequired { on })?;
+        if !on {
+            return Ok(None);
+        }
+        self.rotate_workspace_key(workspace_id).map(Some)
+    }
+}
+
 impl ChatService {
     /// Every authorized epoch key this device holds for `workspace_id`, for an
     /// invite or pairing payload (B1 newcomer bootstrap).

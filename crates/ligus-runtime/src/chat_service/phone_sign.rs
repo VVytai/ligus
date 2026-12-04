@@ -61,6 +61,7 @@ impl ChatService {
         ttl_ms: i64,
         request: Option<&crate::box_admission::JoinRequest>,
     ) -> Result<(PhoneDraft, Uuid, [u8; 32])> {
+        self.check_pq_admission(workspace_id, request)?;
         let (payload, invite, seed) = super::box_admission_payload(ttl_ms, request)?;
         Ok((self.draft_for_phone(workspace_id, phone, payload)?, invite, seed))
     }

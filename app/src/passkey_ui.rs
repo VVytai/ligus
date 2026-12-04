@@ -396,6 +396,14 @@ pub struct SecurityStatusDto {
     /// Rules 3's readiness list (decision O6): devices whose certificate
     /// would stop counting, one plain line each. Empty when nothing changes.
     rules3_gaps: Vec<String>,
+    /// This account is an Admin or Owner here.
+    is_admin: bool,
+    /// The workspace requires quantum-safe key delivery
+    /// (`docs/design/hybrid-key-seal.md` 2.5).
+    pq_required: bool,
+    /// The devices that still receive the workspace key without quantum
+    /// protection, one plain line each (what keeps it from being required).
+    pq_gaps: Vec<String>,
 }
 
 /// Passkeys of this account on the active workspace, the rules version and
@@ -439,8 +447,32 @@ pub fn security_status_sync(state: State<'_, AppState>) -> Result<SecurityStatus
     } else {
         Vec::new()
     };
+    let is_admin = cfg.as_ref().is_some_and(|c| c.role_of(&me).rank() >= ligus_core::WorkspaceRole::Admin.rank());
+    let pq_required = timeline.current().pq_required;
+    let pq_gaps = svc
+        .pq_readiness(ws)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|g| {
+            let who = g
+                .accounts
+                .first()
+                .and_then(|a| cfg.as_ref().map(|c| ligus_runtime::profiles::name_of(c, *a, "someone")))
+                .map(|n| crate::shown(&n))
+                .unwrap_or_else(|| "someone".into());
+            let short = &g.device_id.to_string()[..8];
+            if g.device_id == svc.device_id() {
+                format!("this device ({short}) needs to restart on this version of Ligus")
+            } else {
+                format!("{who}'s device {short} runs a Ligus without it")
+            }
+        })
+        .collect();
     Ok(SecurityStatusDto {
         is_owner,
+        is_admin,
+        pq_required,
+        pq_gaps,
         rules3_gaps,
         passkeys,
         rules,
@@ -557,6 +589,28 @@ pub async fn workspace_rules_set(app: AppHandle, workspace_id: String, version: 
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Require (or stop requiring) quantum-safe key delivery on the shown
+/// workspace (`docs/design/hybrid-key-seal.md` 2.5): confirmed with a
+/// passkey; turning it on rotates the workspace key in the same step, and the
+/// rotation goes to the relay keyring route like any other. Returns how many
+/// devices the new key was sealed to (0 when turning it off).
+#[tauri::command]
+pub async fn quantum_safe_delivery_set(app: AppHandle, workspace_id: String, on: bool) -> Result<u32, String> {
+    let app2 = app.clone();
+    let issued = tauri::async_runtime::spawn_blocking(move || {
+        let state = app2.state::<AppState>();
+        let ws = crate::shown_workspace(&state, &workspace_id)?;
+        let mut svc = state.service.lock().unwrap();
+        svc.set_pq_required(ws, on).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let Some(issued) = issued else { return Ok(0) };
+    let state = app.state::<AppState>();
+    crate::publish_rotation_body(&state, &issued.rotation).await;
+    Ok(issued.rotation.sealed.len() as u32)
 }
 
 /// Remove one of this account's passkeys (or the recovery key) on the

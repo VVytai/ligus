@@ -363,9 +363,15 @@ pub fn new_rotation(workspace_id: Uuid, cfg: &ConfigTimeline) -> Result<(SignedR
     for (device, ka) in &recipients {
         // The hybrid (v2) seal to a device that published a hybrid key for
         // its current X25519 key; the X25519-only seal to one that hasn't
-        // (an older build, which couldn't open v2).
+        // (an older build, which couldn't open v2), unless the workspace
+        // requires quantum-safe delivery: then that device is left out until
+        // it publishes a hybrid key and the next rotation reaches it.
         let blob = match roster.hybrid_key(device) {
             Some(mlkem) => ligus_core::e2ee::seal_hybrid(ka, mlkem, &key),
+            None if roster.pq_required => {
+                tracing::warn!(target: "keys", "device {device} has no quantum-safe key, which this workspace requires; this rotation leaves it out");
+                continue;
+            }
             None => ligus_core::e2ee::seal(ka, &key),
         };
         match blob {

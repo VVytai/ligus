@@ -88,6 +88,7 @@ fn tag(e: &SessionEvent) -> &'static str {
         E::WorkspaceKeyRotated { .. } => "workspaceKeyRotated",
         E::DeviceKeyAgreementPublished { .. } => "deviceKeyAgreementPublished",
         E::DeviceHybridKeyPublished { .. } => "deviceHybridKeyPublished",
+        E::PostQuantumSealsRequired { .. } => "postQuantumSealsRequired",
         E::PasskeyRegistered { .. } => "passkeyRegistered",
         E::PasskeyRemoved { .. } => "passkeyRemoved",
         E::IdentityLinkPublished { .. } => "identityLinkPublished",
@@ -137,7 +138,7 @@ const ALL: &[&str] = &[
     "workspaceRepoUpdated", "workspaceRepoRemoved", "chatRepoSet", "chatBasePinned", "proposalApplyFailed",
     "profileUpdated", "deviceLabelSet", "memberRetired", "memberLeft", "turnDelegated",
     "proposalApplyWithdrawn", "workspaceSandboxSet", "workspaceRepoAliasesSet", "workspaceHostAliasSet", "chatBaseRepinned", "attachmentPolicySet", "attachmentHashBlocked", "attachmentHashUnblocked", "attachmentShared",
-    "attachmentDeleted", "proposalArchivePolicySet", "deviceHybridKeyPublished",
+    "attachmentDeleted", "proposalArchivePolicySet", "deviceHybridKeyPublished", "postQuantumSealsRequired",
 ];
 
 #[test]
@@ -296,6 +297,8 @@ fn cases() -> Vec<(&'static str, Uuid, SessionEvent)> {
         }),
         ("memberRemoved/watermark-gaps", cfg, SessionEvent::MemberRemoved { member_id: u(9).to_string(), watermark: wm_gaps }),
         ("deviceHybridKeyPublished", cfg, SessionEvent::DeviceHybridKeyPublished { device_id: u(1), ka_public: vec![9; 32], mlkem_public: vec![10; 1184] }),
+        ("postQuantumSealsRequired", cfg, SessionEvent::PostQuantumSealsRequired { on: true }),
+        ("postQuantumSealsRequired/off", cfg, SessionEvent::PostQuantumSealsRequired { on: false }),
     ]
 }
 

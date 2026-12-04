@@ -31,6 +31,36 @@ The key is exchanged **out-of-band**:
 The old relay-brokered "short code" that published the key to the relay's
 pairing store has been **removed**; the relay is never a party to key exchange.
 
+## Quantum-safe key delivery {#quantum-safe-key-delivery}
+
+When the workspace key is rotated, or a box, computer or DM gets it, Ligus
+seals a copy to each receiving device, and the relay keeps those sealed copies.
+Someone who records them today could try to open them years from now with a
+quantum computer ("harvest now, decrypt later"). So each device also has a
+post-quantum key (ML-KEM-768, FIPS 203), and Ligus seals with both: X25519 and
+ML-KEM together. A sealed copy stays closed as long as either one holds.
+
+- Devices on this version publish their post-quantum key on their own, and
+  new keys are sealed to them with both from then on. A device on an older
+  Ligus still gets the X25519-only seal: **Settings → Profile → My devices**
+  marks your own such devices "update for quantum-safe keys", and the section
+  below lists everyone's.
+- An Admin can turn on **Require quantum-safe key delivery** in **Settings →
+  Passkeys & keys**, confirmed with a passkey. It waits until every device
+  that receives the key has a post-quantum key (the section lists the ones
+  that don't), and it **rotates the workspace key in the same step**:
+  protection starts with a key that was never sealed the old way. While it is
+  on, devices on an older Ligus get no new keys and can't be admitted or
+  linked until they update.
+- Messages sent before that rotation stay exactly as protected as before; no
+  setting can change what was already recorded.
+- Once a device runs this version, don't roll it back: an older Ligus can't
+  open the new seals, so it stops receiving new keys until it is updated
+  again.
+
+The design, the exact construction and its tests are in
+[`docs/design/hybrid-key-seal.md`](https://github.com/langstroth-ai/ligus/blob/main/docs/design/hybrid-key-seal.md).
+
 ## The relay is content-blind
 
 Every envelope is sealed with ChaCha20-Poly1305 *before* it leaves the device;
