@@ -9,7 +9,7 @@
     | `langstroth-relay` image | yes, 0.5.0 (amd64, arm64) | `ghcr.io/langstroth-ai/langstroth-relay:0.5.0` |
     | `langstroth-auth` chart | yes, 0.1.4 | `oci://ghcr.io/langstroth-ai/charts/langstroth-auth --version 0.1.4` |
     | `langstroth-auth` image | yes, 0.5.0 | `ghcr.io/langstroth-ai/langstroth-auth:0.5.0` |
-    | `ligus` chart | no | [`deploy/helm/ligus`](https://github.com/langstroth-ai/ligus/tree/main/deploy/helm/ligus) in this repository (chart 0.6.1) |
+    | `ligus` chart | no | [`deploy/helm/ligus`](https://github.com/langstroth-ai/ligus/tree/main/deploy/helm/ligus) in this repository (chart 0.7.0) |
     | `ligus` image | no | build it from [`deploy/container/Dockerfile`](https://github.com/langstroth-ai/ligus/blob/main/deploy/container/Dockerfile) |
 
     The relay pieces are pulled anonymously; no registry login is needed.
@@ -204,9 +204,9 @@ pull from. The relay chart and image are published, so the relay needs no
 build:
 
 ```sh
-# in a ligus checkout at v0.6.1
-docker build -f deploy/container/Dockerfile -t registry.example.com/ligus:0.6.1 .
-docker push registry.example.com/ligus:0.6.1
+# in a ligus checkout at v0.7.0
+docker build -f deploy/container/Dockerfile -t registry.example.com/ligus:0.7.0 .
+docker push registry.example.com/ligus:0.7.0
 ```
 
 ### Relay
@@ -296,7 +296,7 @@ Create the workspace on a desktop first (**Add workspace → Create**) and take
 the room and key from its invite, or from **Settings → Team sync**. Then:
 
 ```sh
-# in a ligus checkout at v0.6.1: fetch the chart's one dependency, the
+# in a ligus checkout at v0.7.0: fetch the chart's one dependency, the
 # published langstroth-relay chart (optional at runtime, needed to render)
 helm dependency build deploy/helm/ligus
 
@@ -309,7 +309,7 @@ kubectl -n ligus-ws-acme create secret generic acme-workspace \
 kubectl -n ligus-ws-acme create secret generic acme-serve-admission \
   --from-file=admission=./serve-admission.txt
 helm install acme deploy/helm/ligus -n ligus-ws-acme \
-  --set image.repository=registry.example.com/ligus --set image.tag=0.6.1 \
+  --set image.repository=registry.example.com/ligus --set image.tag=0.7.0 \
   --set relayUrl=https://relay.example.com \
   --set workspace.existingSecret=acme-workspace \
   --set workspace.relayAccessToken=true \
@@ -421,6 +421,15 @@ workspace key itself.
    changes the StatefulSets' `volumeClaimTemplates`, which Kubernetes doesn't
    allow in place: delete the StatefulSet with `--cascade=orphan` first (its
    PVCs stay).
+6. **From 0.7, don't roll a pod back to an older image.** A 0.7 pod
+   publishes a quantum-safe key, and new workspace keys are sealed to it
+   with that key, which an older build can't open: rolled back, the pod
+   can't read anything after the next rotation until it runs 0.7 again.
+   Rebuild the image and roll every serve and worker pod **before** an
+   Admin turns on [quantum-safe key
+   delivery](../../ligus/concepts/security.md#quantum-safe-key-delivery);
+   the setting refuses while a pod lacks the key, and names it. A pod that
+   loses its PVC comes back with new keys and needs another rotation.
 
 ### Uninstalling is not revoking
 
