@@ -29,10 +29,10 @@
 
 # Base images are pinned by tag and index digest (multi-arch); bump the
 # version ARGs and both digests together.
-ARG RUST_VERSION=1.91
+ARG RUST_VERSION=1.94
 ARG DEBIAN_RELEASE=bookworm
 
-FROM rust:${RUST_VERSION}-${DEBIAN_RELEASE}@sha256:c1e5f19e773b7878c3f7a805dd00a495e747acbdc76fb2337a4ebf0418896b33 AS build
+FROM rust:${RUST_VERSION}-${DEBIAN_RELEASE}@sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba959f9685b308a55 AS build
 WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
